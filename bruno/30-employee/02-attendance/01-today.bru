@@ -1,0 +1,17 @@
+meta {
+  name: Employee Attendance Today
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/attendance/today
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

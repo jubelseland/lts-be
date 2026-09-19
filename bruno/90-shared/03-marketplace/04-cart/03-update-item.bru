@@ -1,0 +1,24 @@
+meta {
+  name: Update Marketplace Cart Item
+  type: http
+  seq: 24
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/cart/items/{{cartItemId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "quantity": 2
+  }
+}

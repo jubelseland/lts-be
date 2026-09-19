@@ -1,0 +1,21 @@
+meta {
+  name: Update Student Profile Photo
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/me/photo
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  photo: @file(./profile-photo.jpg)
+}

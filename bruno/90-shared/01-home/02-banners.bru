@@ -1,0 +1,21 @@
+meta {
+  name: Home Banners
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/home/banners
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Mengembalikan daftar banner aktif sesuai urutan tampil. Setiap item berisi
+  `description` dalam format HTML dan `image_path` yang sudah berupa URL publik S3.
+}

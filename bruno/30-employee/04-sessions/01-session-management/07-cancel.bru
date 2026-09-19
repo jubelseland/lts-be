@@ -1,0 +1,24 @@
+meta {
+  name: Batalkan Sesi Training Employee
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/cancel
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:json {
+  {
+    "reason": "Jadwal latihan dibatalkan."
+  }
+}

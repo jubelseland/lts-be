@@ -1,0 +1,17 @@
+meta {
+  name: Coach Employee Leave Detail
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/leaves/{{employeeLeaveId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

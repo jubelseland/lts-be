@@ -1,0 +1,17 @@
+meta {
+  name: Siswa Dalam Tim
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/team/students
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

@@ -1,0 +1,250 @@
+<?php
+
+namespace App\Imports;
+
+use App\Actions\Student\CreateStudentWithAccount;
+use App\Models\User;
+use App\Support\EmailNormalizer;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
+use Maatwebsite\Excel\Concerns\ToCollection;
+use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithValidation;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+
+final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
+{
+    private int $importedRows = 0;
+
+    public function __construct(private readonly User $actor) {}
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     */
+    public function collection(Collection $rows): void
+    {
+        $action = app(CreateStudentWithAccount::class);
+
+        DB::transaction(function () use ($action, $rows): void {
+            foreach ($rows as $row) {
+                $data = [
+                    'name' => $row['nama_lengkap'],
+                    'birth_date' => $row['tanggal_lahir'],
+                    'birth_place' => $row['tempat_lahir'] ?? null,
+                    'religion' => $this->normalizeReligion($row['agama'] ?? null),
+                    'nik' => $row['nik'] ?? null,
+                    'nisn' => $row['nisn'] ?? null,
+                    'gender' => $row['jenis_kelamin'] ?? null,
+                    'address' => $row['alamat'] ?? null,
+                    'phone' => $row['no_telp'] ?? null,
+                    'join_date' => $row['tanggal_bergabung'] ?? null,
+                    'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
+                    'player_status' => $row['status_pemain'] ?? 'pending',
+                    'account_mode' => 'create',
+                    'account_email' => $row['email_akun'] ?? null,
+                ];
+
+                $action($this->actor, $data);
+                $this->importedRows++;
+            }
+        });
+    }
+
+    /** @return array<int, object> */
+    public function sheets(): array
+    {
+        $import = $this;
+
+        return [0 => new class($import) implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithValidation
+        {
+            public function __construct(private readonly StudentImport $import) {}
+
+            /** @param Collection<int, array<string, mixed>> $rows */
+            public function collection(Collection $rows): void
+            {
+                $this->import->collection($rows);
+            }
+
+            /** @return array<string, array<int, mixed>> */
+            public function rules(): array
+            {
+                return $this->import->rules();
+            }
+
+            /** @param array<string, mixed> $data */
+            public function prepareForValidation(array $data, int $index): array
+            {
+                return $this->import->prepareForValidation($data, $index);
+            }
+
+            /** @return array<string, string> */
+            public function customValidationMessages(): array
+            {
+                return $this->import->customValidationMessages();
+            }
+        }];
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'nama_lengkap' => ['required', 'string', 'max:150'],
+            'tanggal_lahir' => ['required', 'date'],
+            'tempat_lahir' => ['nullable', 'string', 'max:150'],
+            'agama' => ['nullable', 'string', 'max:50'],
+            'nik' => [
+                'nullable',
+                'string',
+                'max:32',
+                'distinct',
+                Rule::unique('students', 'nik')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
+            ],
+            'nisn' => [
+                'nullable',
+                'string',
+                'max:32',
+                'distinct',
+                Rule::unique('students', 'nisn')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
+            ],
+            'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
+            'alamat' => ['nullable', 'string'],
+            'no_telp' => ['nullable', 'string', 'max:30'],
+            'tanggal_bergabung' => ['nullable', 'date'],
+            'status_pendaftaran' => [Rule::in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])],
+            'status_pemain' => [Rule::in(['pending', 'active', 'inactive', 'alumni'])],
+            'email_akun' => [
+                'nullable',
+                'email',
+                'max:150',
+                'distinct',
+                Rule::unique('users', 'email')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
+            ],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function customValidationMessages(): array
+    {
+        return [
+            '*.nama_lengkap.required' => 'Nama lengkap siswa wajib diisi.',
+            '*.tanggal_lahir.required' => 'Tanggal lahir siswa wajib diisi.',
+            '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',
+            '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
+            '*.nisn.unique' => 'NISN sudah digunakan oleh siswa lain.',
+            '*.nisn.distinct' => 'NISN tidak boleh sama di antara baris import.',
+            '*.email_akun.email' => 'Email akun siswa harus berupa email yang valid.',
+            '*.email_akun.unique' => 'Email akun siswa sudah digunakan.',
+            '*.email_akun.distinct' => 'Email akun siswa tidak boleh sama di antara baris import.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function prepareForValidation(array $data, int $index): array
+    {
+        $data['tanggal_lahir'] = $this->normalizeDate($data['tanggal_lahir'] ?? null);
+        $data['tempat_lahir'] = $this->normalizeString($data['tempat_lahir'] ?? null);
+        $data['agama'] = $this->normalizeString($data['agama'] ?? null);
+        $data['tanggal_bergabung'] = $this->normalizeDate($data['tanggal_bergabung'] ?? null);
+        $data['nik'] = $this->normalizeString($data['nik'] ?? null);
+        $data['nisn'] = $this->normalizeString($data['nisn'] ?? null);
+        $data['no_telp'] = $this->normalizeString($data['no_telp'] ?? null);
+        $data['email_akun'] = EmailNormalizer::normalize($data['email_akun'] ?? null);
+        $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);
+        $data['status_pendaftaran'] = $this->normalizeValue($data['status_pendaftaran'] ?? 'submitted', [
+            'draft' => 'draft',
+            'diajukan' => 'submitted',
+            'submitted' => 'submitted',
+            'sedang ditinjau' => 'under_review',
+            'under review' => 'under_review',
+            'under_review' => 'under_review',
+            'diterima' => 'accepted',
+            'accepted' => 'accepted',
+            'ditolak' => 'rejected',
+            'rejected' => 'rejected',
+            'daftar tunggu' => 'waitlisted',
+            'waitlisted' => 'waitlisted',
+        ]);
+        $data['status_pemain'] = $this->normalizeValue($data['status_pemain'] ?? 'pending', [
+            'menunggu' => 'pending',
+            'pending' => 'pending',
+            'aktif' => 'active',
+            'active' => 'active',
+            'tidak aktif' => 'inactive',
+            'inactive' => 'inactive',
+            'alumni' => 'alumni',
+        ]);
+
+        return $data;
+    }
+
+    public function importedRows(): int
+    {
+        return $this->importedRows;
+    }
+
+    private function normalizeDate(mixed $value): mixed
+    {
+        if (is_numeric($value)) {
+            return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
+        }
+
+        return $value;
+    }
+
+    private function normalizeString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value !== '' ? $value : null;
+    }
+
+    private function normalizeGender(mixed $value): ?string
+    {
+        $normalized = Str::lower(trim((string) $value));
+
+        return match ($normalized) {
+            'laki-laki', 'laki laki', 'male', 'm' => 'male',
+            'perempuan', 'female', 'f' => 'female',
+            '' => null,
+            default => $normalized,
+        };
+    }
+
+    private function normalizeReligion(mixed $value): ?string
+    {
+        return $this->normalizeValue($value, [
+            'islam' => 'islam',
+            'kristen' => 'kristen',
+            'katolik' => 'katolik',
+            'hindu' => 'hindu',
+            'buddha' => 'buddha',
+            'konghucu' => 'konghucu',
+            'lainnya' => 'lainnya',
+        ]);
+    }
+
+    /**
+     * @param  array<string, string>  $values
+     */
+    private function normalizeValue(mixed $value, array $values): ?string
+    {
+        $normalized = Str::lower(trim((string) $value));
+
+        return $values[$normalized] ?? ($normalized !== '' ? $normalized : null);
+    }
+}

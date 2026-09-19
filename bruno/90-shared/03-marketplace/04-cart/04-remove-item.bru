@@ -1,0 +1,17 @@
+meta {
+  name: Remove Marketplace Cart Item
+  type: http
+  seq: 25
+}
+
+delete {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/cart/items/{{cartItemId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

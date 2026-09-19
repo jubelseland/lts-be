@@ -1,0 +1,17 @@
+meta {
+  name: List Marketplace Favorites
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/favorites
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

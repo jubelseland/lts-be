@@ -1,0 +1,17 @@
+meta {
+  name: Squad Student Attendance Summary
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/squads/{{squadId}}/attendance/summary?date=2026-09-15
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

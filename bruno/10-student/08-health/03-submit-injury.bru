@@ -1,0 +1,24 @@
+meta {
+  name: Ajukan Cedera
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/injuries
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  category: Cedera kaki
+  detail: Kaki terasa sakit setelah latihan.
+  image: @file(./injury-image.jpg)
+}

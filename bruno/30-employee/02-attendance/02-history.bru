@@ -1,0 +1,17 @@
+meta {
+  name: Employee Attendance History
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/attendance
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

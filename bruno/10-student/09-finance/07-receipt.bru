@@ -1,0 +1,17 @@
+meta {
+  name: Student Bill Receipt
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

@@ -1,0 +1,17 @@
+meta {
+  name: Buka Absensi Sesi Employee
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/open
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

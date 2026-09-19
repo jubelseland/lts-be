@@ -1,0 +1,22 @@
+meta {
+  name: Upload Student Document
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  document_type: family_card
+  file: @file(./document-example.pdf)
+}

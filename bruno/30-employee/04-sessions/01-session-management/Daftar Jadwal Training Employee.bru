@@ -1,0 +1,22 @@
+meta {
+  name: Daftar Jadwal Training Employee
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions?age_class_id={{ageClassId}}&squad_id={{squadId}}
+  body: none
+  auth: none
+}
+
+params:query {
+  age_class_id: {{ageClassId}}
+  squad_id: {{squadId}}
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

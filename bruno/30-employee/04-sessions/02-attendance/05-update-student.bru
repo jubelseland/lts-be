@@ -1,0 +1,25 @@
+meta {
+  name: Koreksi Absensi Siswa Employee
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/{{studentId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:json {
+  {
+    "status": "hadir",
+    "notes": "Koreksi oleh admin."
+  }
+}

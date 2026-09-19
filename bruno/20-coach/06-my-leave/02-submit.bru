@@ -1,0 +1,25 @@
+meta {
+  name: Submit Coach Leave
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/leaves
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:multipart-form {
+  leave_type: sick
+  start_date: 2026-09-10
+  end_date: 2026-09-12
+  reason: Tidak enak badan
+  attachment: @file(./attachment-example.jpg)
+}

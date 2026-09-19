@@ -1,0 +1,23 @@
+meta {
+  name: Update Student Document
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents/{{documentId}}
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  _method: PATCH
+  document_type: family_card
+  file: @file(./document-example.pdf)
+}

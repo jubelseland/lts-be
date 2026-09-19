@@ -1,0 +1,17 @@
+meta {
+  name: Coach Attendance History
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/attendance
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

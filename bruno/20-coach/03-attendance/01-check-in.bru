@@ -1,0 +1,23 @@
+meta {
+  name: Coach Check-in Session
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/check-in
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:multipart-form {
+  latitude: {{attendanceLatitude}}
+  longitude: {{attendanceLongitude}}
+  selfie: @file(./selfie.jpg)
+}

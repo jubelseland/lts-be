@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+
+final class TenantTimezone
+{
+    public const DEFAULT = 'Asia/Jakarta';
+
+    public static function forUser(?User $user): string
+    {
+        return self::forTenant($user?->tenant);
+    }
+
+    public static function forTenant(?Tenant $tenant): string
+    {
+        $timezone = $tenant?->settings?->timezone;
+
+        return self::isValid($timezone) ? $timezone : self::DEFAULT;
+    }
+
+    public static function nowForUser(?User $user): Carbon
+    {
+        return Carbon::now(self::forUser($user));
+    }
+
+    public static function todayForUser(?User $user): Carbon
+    {
+        return self::nowForUser($user)->startOfDay();
+    }
+
+    public static function todayForTenant(?Tenant $tenant): Carbon
+    {
+        return Carbon::now(self::forTenant($tenant))->startOfDay();
+    }
+
+    /**
+     * Build UTC bounds for a date range selected in the tenant timezone.
+     *
+     * @return array{from: Carbon|null, until: Carbon|null}
+     */
+    public static function utcBounds(?string $from, ?string $until, string $timezone): array
+    {
+        return [
+            'from' => filled($from) ? Carbon::parse($from, $timezone)->startOfDay()->utc() : null,
+            'until' => filled($until) ? Carbon::parse($until, $timezone)->endOfDay()->utc() : null,
+        ];
+    }
+
+    private static function isValid(?string $timezone): bool
+    {
+        return filled($timezone) && in_array($timezone, timezone_identifiers_list(), true);
+    }
+}

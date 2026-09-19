@@ -1,0 +1,17 @@
+meta {
+  name: Student Leave Detail for Employee
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/student-leaves/{{studentLeaveId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

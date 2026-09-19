@@ -1,0 +1,18 @@
+meta {
+  name: Coach Squads
+  type: http
+  seq: 62
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/squads
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

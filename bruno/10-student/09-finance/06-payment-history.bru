@@ -1,0 +1,17 @@
+meta {
+  name: Student Payment History
+  type: http
+  seq: 50
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/payment-history
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

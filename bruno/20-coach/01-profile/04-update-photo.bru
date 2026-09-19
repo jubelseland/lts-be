@@ -1,0 +1,21 @@
+meta {
+  name: Update Coach Profile Photo
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/me/photo
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:multipart-form {
+  photo: @file(./profile-photo.jpg)
+}

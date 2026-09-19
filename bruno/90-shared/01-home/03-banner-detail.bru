@@ -1,0 +1,25 @@
+meta {
+  name: Home Banner Detail
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/home/banners/{{bannerId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+vars:pre-request {
+  bannerId: 01a0997c-aecd-710e-9243-ae44a7586ffc
+}
+
+docs {
+  Mengembalikan detail banner aktif dari tenant akun yang login. Isi `bannerId`
+  pada environment dengan UUID dari Home Banners. `image_path` berupa URL publik S3.
+}

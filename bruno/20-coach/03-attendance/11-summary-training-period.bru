@@ -1,0 +1,21 @@
+meta {
+  name: Coach Attendance Summary Periode Aktif
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/attendance/summary?period=training_period
+  body: none
+  auth: none
+}
+
+params:query {
+  period: training_period
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

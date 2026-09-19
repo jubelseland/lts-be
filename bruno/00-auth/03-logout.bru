@@ -1,0 +1,16 @@
+meta {
+  name: PWA Logout
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/auth/logout
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

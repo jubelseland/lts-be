@@ -1,0 +1,17 @@
+meta {
+  name: Approve Student Leave for Employee
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/student-leaves/{{studentLeaveId}}/approve
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

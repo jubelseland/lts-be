@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Filament\App\Resources\MarketplaceProducts\RelationManagers;
+
+use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
+use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductVariant;
+use App\Models\User;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+
+class MarketplaceProductVariantsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'variants';
+
+    protected static ?string $title = 'Varian produk';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        $user = auth()->user();
+
+        return $ownerRecord instanceof MarketplaceProduct
+            && $user instanceof User
+            && (string) $ownerRecord->tenant_id === (string) $user->tenant_id
+            && ($user->hasRole('admin') || $user->hasPermission('marketplace.product.view'));
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components($this->formComponents());
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('name')->label('Nama varian')->searchable(),
+                TextColumn::make('sku')->label('SKU')->searchable()->placeholder('-'),
+                TextColumn::make('sizes')
+                    ->label('Ukuran')
+                    ->state(fn (MarketplaceProductVariant $record): string => $record->sizes->pluck('size')->implode(', ') ?: '-'),
+                TextColumn::make('variant_sizes_sum_stock_quantity')
+                    ->label('Total stok')
+                    ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes->sum('stock_quantity'))
+                    ->numeric(),
+                TextColumn::make('is_active')->label('Aktif')->badge(),
+            ])
+            ->headerActions([
+                Action::make('createVariant')
+                    ->label('Tambah varian')
+                    ->schema($this->formComponents())
+                    ->visible(fn (): bool => self::canManage())
+                    ->action(function (array $data): void {
+                        $user = auth()->user();
+                        $product = $this->getOwnerRecord();
+                        abort_unless($user instanceof User && $product instanceof MarketplaceProduct, 403);
+                        abort_unless(self::canManage() && (string) $product->tenant_id === (string) $user->tenant_id, 403);
+
+                        $sizes = $data['sizes'] ?? [];
+                        unset($data['sizes'], $data['size_selection']);
+                        $variant = $product->variants()->create([...$data, 'tenant_id' => $user->tenant_id]);
+                        $variant->sizes()->createMany(array_map(
+                            fn (array $size): array => [...$size, 'tenant_id' => $user->tenant_id],
+                            $sizes,
+                        ));
+
+                        Notification::make()->success()->title('Varian produk ditambahkan')->send();
+                    }),
+            ])
+            ->recordActions([
+                EditAction::make()
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Edit varian')
+                    ->visible(fn (): bool => self::canManage()),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus varian')
+                    ->visible(fn (): bool => self::canManage()),
+            ]);
+    }
+
+    /** @return array<int, Component> */
+    private function formComponents(): array
+    {
+        $product = $this->getOwnerRecord();
+
+        return MarketplaceProductResource::variantFormComponents(
+            $product instanceof MarketplaceProduct ? $product->name_id : null,
+        );
+    }
+
+    private static function canManage(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('marketplace.product.manage'));
+    }
+}

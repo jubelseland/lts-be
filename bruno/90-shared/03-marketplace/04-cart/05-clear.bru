@@ -1,0 +1,17 @@
+meta {
+  name: Clear Marketplace Cart
+  type: http
+  seq: 26
+}
+
+delete {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/cart
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

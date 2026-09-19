@@ -1,0 +1,23 @@
+meta {
+  name: Employee Check-out
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/attendance/check-out
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:multipart-form {
+  latitude: {{attendanceLatitude}}
+  longitude: {{attendanceLongitude}}
+  selfie: @file(./selfie.jpg)
+}

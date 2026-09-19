@@ -1,0 +1,17 @@
+meta {
+  name: Add Marketplace Favorite
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/products/{{productId}}/favorite
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

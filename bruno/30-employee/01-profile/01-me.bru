@@ -1,0 +1,17 @@
+meta {
+  name: Employee Profile
+  type: http
+  seq: 73
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/me
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

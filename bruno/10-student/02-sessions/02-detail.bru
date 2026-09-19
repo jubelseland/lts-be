@@ -1,0 +1,17 @@
+meta {
+  name: Detail Jadwal Latihan Siswa
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/sessions/{{sessionId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

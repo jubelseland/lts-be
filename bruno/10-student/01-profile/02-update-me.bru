@@ -1,0 +1,31 @@
+meta {
+  name: Update Student Profile
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/me
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Nama Siswa",
+    "nationality": "wni",
+    "gender": "Laki-laki",
+    "address": "Alamat",
+    "religion": "Islam",
+    "birth_date": "2012-01-15",
+    "birth_place": "Jakarta",
+    "phone": "08123456789"
+  }
+}

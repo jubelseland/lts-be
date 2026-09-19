@@ -1,0 +1,17 @@
+meta {
+  name: Get Marketplace Cart
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/cart
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

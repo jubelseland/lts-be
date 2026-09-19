@@ -1,0 +1,17 @@
+meta {
+  name: Tutup Absensi Sesi Employee
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/close
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

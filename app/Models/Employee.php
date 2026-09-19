@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Models;
+
+use App\Services\EmployeeNumberService;
+use App\Support\EmployeePhotoStorage;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+class Employee extends Model
+{
+    use HasFactory;
+    use HasUuids;
+
+    protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'nik', 'ktp_number', 'kta_number', 'full_name', 'phone', 'address', 'birth_date', 'birth_place', 'gender', 'religion', 'join_date', 'employment_status', 'is_active', 'photo_path'];
+
+    protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'is_active' => 'boolean'];
+
+    protected ?string $oldPhotoPathPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::creating(function (Employee $employee): void {
+            if (! filled($employee->employee_number)) {
+                $employee->employee_number = app(EmployeeNumberService::class)->nextNumber(
+                    (string) $employee->tenant_id,
+                );
+            }
+        });
+
+        static::updating(function (Employee $employee): void {
+            if ($employee->isDirty('photo_path')) {
+                $employee->oldPhotoPathPendingDeletion = $employee->getRawOriginal('photo_path');
+            }
+        });
+
+        static::updated(function (Employee $employee): void {
+            EmployeePhotoStorage::delete($employee->oldPhotoPathPendingDeletion);
+        });
+
+        static::deleted(function (Employee $employee): void {
+            EmployeePhotoStorage::delete($employee->getRawOriginal('photo_path'));
+        });
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function delete(): ?bool
+    {
+        if ($this->hasRelatedRecords()) {
+            throw new LogicException($this->deletionRestrictionMessage());
+        }
+
+        $coachProfile = $this->coachProfile;
+        $user = $this->user_id !== null ? $this->user : null;
+
+        return DB::transaction(function () use ($coachProfile, $user): ?bool {
+            if ($coachProfile instanceof CoachProfile) {
+                $coachProfile->delete();
+            }
+
+            $deleted = parent::delete();
+
+            if ($deleted && $user instanceof User) {
+                $user->deleteIfNoProfilesRemain();
+            }
+
+            return $deleted;
+        });
+    }
+
+    public function coachProfile(): HasOne
+    {
+        return $this->hasOne(CoachProfile::class);
+    }
+
+    public function attendanceEntries(): HasMany
+    {
+        return $this->hasMany(EmployeeAttendanceEntry::class);
+    }
+
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeLeaveRequest::class);
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        return $this->relatedRecordCounts() !== [];
+    }
+
+    /** @return array<string, int> */
+    public function relatedRecordCounts(): array
+    {
+        $counts = [
+            'data kehadiran official' => $this->attendanceEntries()->count(),
+            'pengajuan izin official' => $this->leaveRequests()->count(),
+        ];
+        $coachProfile = $this->coachProfile;
+
+        if ($coachProfile instanceof CoachProfile) {
+            $counts += [
+                'penugasan tim pelatih' => $coachProfile->squadAssignments()->count(),
+                'template jadwal pelatih' => $coachProfile->scheduleTemplates()->count(),
+                'sesi latihan pelatih' => $coachProfile->trainingSessions()->count(),
+                'data kehadiran pelatih' => $coachProfile->attendanceEntries()->count(),
+            ];
+        }
+
+        return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        $relatedRecords = $this->relatedRecordSummary();
+
+        return "Ada data terkait Official atau Pelatih: {$relatedRecords}. Data tidak dapat dihapus; nonaktifkan Official/Pelatih.";
+    }
+
+    public function relatedRecordSummary(): string
+    {
+        $parts = [];
+
+        foreach ($this->relatedRecordCounts() as $label => $count) {
+            $parts[] = "{$label} ({$count})";
+        }
+
+        return implode(', ', $parts);
+    }
+}

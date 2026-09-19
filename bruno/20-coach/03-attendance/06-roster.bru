@@ -1,0 +1,17 @@
+meta {
+  name: Session Attendance Roster
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/attendance
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

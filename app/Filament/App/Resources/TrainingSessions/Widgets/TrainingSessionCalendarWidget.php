@@ -1,0 +1,875 @@
+<?php
+
+namespace App\Filament\App\Resources\TrainingSessions\Widgets;
+
+use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
+use App\Models\AgeClass;
+use App\Models\Squad;
+use App\Models\TrainingSession;
+use App\Models\User;
+use App\Services\AttendanceQrService;
+use App\Services\TrainingSessionService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TimePicker;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Guava\Calendar\Contracts\HasCalendar;
+use Guava\Calendar\Enums\CalendarViewType;
+use Guava\Calendar\Filament\CalendarWidget;
+use Guava\Calendar\ValueObjects\EventClickInfo;
+use Guava\Calendar\ValueObjects\FetchInfo;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
+
+class TrainingSessionCalendarWidget extends CalendarWidget
+{
+    protected string $view = 'filament.app.widgets.training-session-calendar';
+
+    protected CalendarViewType $calendarView = CalendarViewType::DayGridMonth;
+
+    protected bool $dateClickEnabled = false;
+
+    protected bool $eventClickEnabled = true;
+
+    protected bool $eventDragEnabled = false;
+
+    protected bool $eventResizeEnabled = false;
+
+    protected ?string $locale = 'id';
+
+    protected string | HtmlString | null | bool $heading = false;
+
+    public ?string $selectedAgeClassId = null;
+
+    public ?string $selectedSquadId = null;
+
+    public ?string $notificationSessionId = null;
+
+    public ?string $notificationDate = null;
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+        $sessionId = request()->query('notification_session_id');
+
+        if (! $user instanceof User || ! is_string($sessionId) || blank($sessionId)) {
+            return;
+        }
+
+        $session = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('squad')
+            ->whereKey($sessionId)
+            ->first();
+
+        if (! $session instanceof TrainingSession || ! TrainingSessionResource::canView($session)) {
+            return;
+        }
+
+        $this->notificationSessionId = (string) $session->getKey();
+        $this->notificationDate = $session->session_date?->toDateString();
+        $this->selectedSquadId = $session->squad_id;
+        $this->selectedAgeClassId = $session->squad?->age_class_id;
+    }
+
+    public function openSessionFromNotification(string $sessionId): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        $session = TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with('squad')
+            ->whereKey($sessionId)
+            ->firstOrFail();
+        abort_unless(TrainingSessionResource::canView($session), 403);
+
+        $this->notificationSessionId = (string) $session->getKey();
+        $this->notificationDate = $session->session_date?->toDateString();
+        $this->selectedSquadId = $session->squad_id;
+        $this->selectedAgeClassId = $session->squad?->age_class_id;
+        $this->setEventRecord($session);
+        $this->mountAction('sessionDetails');
+    }
+
+    protected function onEventClick(EventClickInfo $info, Model $event, ?string $action = null): void
+    {
+        abort_unless($event instanceof TrainingSession && TrainingSessionResource::canView($event), 403);
+
+        $this->mountAction('sessionDetails');
+    }
+
+    public function sessionDetailsAction(): Action
+    {
+        $sessionActions = [
+            $this->rescheduleSessionContextMenuAction(),
+            $this->openAttendanceContextMenuAction(),
+            $this->showQrContextMenuAction(),
+            $this->completeAttendanceContextMenuAction(),
+            $this->completeSessionContextMenuAction(),
+            $this->cancelSessionContextMenuAction(),
+        ];
+
+        foreach ($sessionActions as $sessionAction) {
+            $sessionAction->extraAttributes([]);
+
+            if ($sessionAction->getName() !== 'calendarContextShowQr') {
+                $sessionAction->cancelParentActions();
+            }
+        }
+
+        return $this->editSessionContextMenuAction()
+            ->name('sessionDetails')
+            ->extraAttributes([])
+            ->modalHeading('Sesi Latihan')
+            ->modalWidth(Width::FiveExtraLarge)
+            ->extraModalWindowAttributes([
+                'class' => 'ssb-training-session-modal',
+            ])
+            ->visible(fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                && TrainingSessionResource::canView($record))
+            ->modalSubmitAction(fn (Action $action, TrainingSession $record): Action => $action
+                ->visible($this->canEditSession($record)))
+            ->schema([
+                Grid::make(['default' => 1, 'lg' => 3])
+                    ->schema([
+                        Section::make('Ubah Data Sesi')
+                            ->description(fn (TrainingSession $record): ?string => $this->canEditSession($record)
+                                ? null
+                                : 'Data sesi ini hanya dapat dilihat.')
+                            ->schema(TrainingSessionResource::snapshotFormComponents())
+                            ->disabled(fn (TrainingSession $record): bool => ! $this->canEditSession($record))
+                            ->columnSpan(['default' => 1, 'lg' => 2]),
+                        Section::make('Aksi Sesi')
+                            ->description('Aksi berlaku pada data sesi yang sudah tersimpan.')
+                            ->schema(array_map(
+                                fn (Action $action): Actions => Actions::make([$action])->fullWidth()->columnSpanFull(),
+                                $sessionActions,
+                            ))
+                            ->columnSpan(1),
+                    ])
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    /**
+     * @return Collection<int, AgeClass>
+     */
+    public function ageClasses(): Collection
+    {
+        $user = auth()->user();
+
+        if (
+            ! $user instanceof User
+            || $user->tenant_id === null
+        ) {
+            return new Collection;
+        }
+
+        return AgeClass::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->orderBy('age')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, Squad>
+     */
+    public function squads(): Collection
+    {
+        $user = auth()->user();
+
+        if (
+            ! $user instanceof User
+            || $user->tenant_id === null
+            || blank($this->selectedAgeClassId)
+        ) {
+            return new Collection;
+        }
+
+        return Squad::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('age_class_id', $this->selectedAgeClassId)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function selectedAgeClass(): ?AgeClass
+    {
+        return $this->ageClasses()
+            ->firstWhere('id', $this->selectedAgeClassId);
+    }
+
+    public function selectedSquad(): ?Squad
+    {
+        return $this->squads()
+            ->firstWhere('id', $this->selectedSquadId);
+    }
+
+    public function updatedSelectedAgeClassId(?string $value = null): void
+    {
+        if (
+            filled($value)
+            && $this->ageClasses()->firstWhere('id', $value) === null
+        ) {
+            $this->selectedAgeClassId = null;
+
+            Notification::make()
+                ->warning()
+                ->title('Kelompok usia tidak ditemukan')
+                ->body('Silakan pilih kelompok usia yang tersedia.')
+                ->send();
+        }
+
+        $this->selectedSquadId = null;
+
+        $this->refreshRecords();
+    }
+
+    public function updatedSelectedSquadId(?string $value = null): void
+    {
+        if (
+            filled($value)
+            && $this->selectedSquad() === null
+        ) {
+            $this->selectedSquadId = null;
+
+            Notification::make()
+                ->warning()
+                ->title('Tim tidak ditemukan')
+                ->body('Tim tersebut tidak tersedia pada kelompok usia yang dipilih.')
+                ->send();
+        }
+
+        $this->refreshRecords();
+    }
+
+    /**
+     * @return Builder<TrainingSession>
+     */
+    protected function getEvents(FetchInfo $info): Builder
+    {
+        $user = auth()->user();
+
+        /*
+        |--------------------------------------------------------------------------
+        | PENTING
+        |--------------------------------------------------------------------------
+        |
+        | JANGAN:
+        |
+        | ->whereKey('__no_training_session_selection__')
+        |
+        | karena training_sessions.id = UUID PostgreSQL.
+        |
+        | Query 1 = 0 memberikan empty result tanpa mencoba memasukkan
+        | nilai palsu ke kolom UUID.
+        |
+        */
+
+        if (
+            ! $user instanceof User
+            || blank($this->selectedAgeClassId)
+            || blank($this->selectedSquadId)
+        ) {
+            return TrainingSession::query()
+                ->whereRaw('1 = 0');
+        }
+
+        return app(TrainingSessionService::class)
+            ->queryForWeb($user)
+            ->where('squad_id', $this->selectedSquadId)
+            ->whereHas(
+                'squad',
+                fn (Builder $query): Builder => $query
+                    ->where(
+                        'age_class_id',
+                        $this->selectedAgeClassId
+                    )
+                    ->where('is_active', true)
+            )
+            ->whereDate(
+                'session_date',
+                '>=',
+                $info->start->toDateString()
+            )
+            ->whereDate(
+                'session_date',
+                '<',
+                $info->end->toDateString()
+            )
+            ->orderBy('session_date')
+            ->orderBy('start_time');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | RIGHT CLICK MENU
+    |--------------------------------------------------------------------------
+    |
+    | Semua action di bawah akan dihitung server-side oleh Guava.
+    |
+    | Jadi action yang user tidak punya permission untuk jalankan
+    | tidak akan muncul.
+    |
+    */
+
+    protected function getEventClickContextMenuActions(): array
+    {
+        return [
+            $this->editSessionContextMenuAction(),
+
+            $this->rescheduleSessionContextMenuAction(),
+
+            $this->openAttendanceContextMenuAction(),
+
+            $this->showQrContextMenuAction(),
+
+            $this->completeAttendanceContextMenuAction(),
+
+            $this->completeSessionContextMenuAction(),
+
+            $this->cancelSessionContextMenuAction(),
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | EDIT SESI
+    |--------------------------------------------------------------------------
+    */
+
+    public function editSessionContextMenuAction(): Action
+    {
+        return Action::make('calendarContextEditSession')
+            ->label('Edit Sesi')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->modalHeading('Edit Sesi Latihan')
+            ->modalSubmitActionLabel('Simpan Perubahan')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->schema(
+                TrainingSessionResource::snapshotFormComponents()
+            )
+            ->fillForm(
+                fn (TrainingSession $record): array => $record->only([
+                    'session_date',
+                    'start_time',
+                    'end_time',
+                    'location',
+                    'training_focus',
+                    'training_focus_description',
+                    'notes',
+                ])
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && TrainingSessionResource::canEdit($record)
+                    && $record->status === TrainingSession::STATUS_SCHEDULED
+                    && $record->attendance_opened_at === null
+            )
+            ->action(function (
+                TrainingSession $record,
+                array $data
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canEditSession($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->update(
+                            $user,
+                            $record,
+                            $data,
+                        ),
+                    'Sesi berhasil diperbarui',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | JADWALKAN ULANG
+    |--------------------------------------------------------------------------
+    */
+
+    public function rescheduleSessionContextMenuAction(): Action
+    {
+        return Action::make('calendarContextRescheduleSession')
+            ->label('Jadwalkan Ulang')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->modalHeading('Jadwalkan Ulang Sesi')
+            ->modalSubmitActionLabel('Jadwalkan Ulang')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->schema([
+                DatePicker::make('session_date')
+                    ->label('Tanggal')
+                    ->required(),
+
+                TimePicker::make('start_time')
+                    ->label('Mulai')
+                    ->seconds(false)
+                    ->required(),
+
+                TimePicker::make('end_time')
+                    ->label('Selesai')
+                    ->seconds(false)
+                    ->after('start_time')
+                    ->required(),
+            ])
+            ->fillForm(
+                fn (TrainingSession $record): array => $record->only([
+                    'session_date',
+                    'start_time',
+                    'end_time',
+                ])
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && $this->canReschedule($record)
+            )
+            ->action(function (
+                TrainingSession $record,
+                array $data
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canReschedule($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->reschedule(
+                            $user,
+                            $record,
+                            $data,
+                        ),
+                    'Sesi berhasil dijadwalkan ulang',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | MULAI SESI / BUKA ABSENSI
+    |--------------------------------------------------------------------------
+    */
+
+    public function openAttendanceContextMenuAction(): Action
+    {
+        return Action::make('calendarContextOpenAttendance')
+            ->label('Mulai Sesi / Buka Absensi')
+            ->icon(Heroicon::OutlinedPlayCircle)
+            ->color('info')
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->requiresConfirmation()
+            ->modalHeading('Mulai Sesi')
+            ->modalDescription(
+                'Absensi pemain akan dibuka untuk sesi ini.'
+            )
+            ->modalSubmitActionLabel('Mulai Sesi')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && $this->canOpenAttendance($record)
+            )
+            ->action(function (
+                TrainingSession $record
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canOpenAttendance($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->openAttendance(
+                            $user,
+                            $record,
+                        ),
+                    'Sesi dimulai dan absensi berhasil dibuka',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | TAMPILKAN QR
+    |--------------------------------------------------------------------------
+    */
+
+    public function showQrContextMenuAction(): Action
+    {
+        return Action::make('calendarContextShowQr')
+            ->label('Tampilkan QR Absensi')
+            ->icon(Heroicon::OutlinedQrCode)
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->modalHeading('QR Absensi')
+            ->modalSubmitAction(false)
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->schema([
+                Placeholder::make('qr_preview')
+                    ->label('QR Absensi')
+                    ->content(fn (Get $get): HtmlString => new HtmlString(
+                        '<div class="flex flex-col items-center justify-center gap-4"><img src="' . e((string) $get('qr_image')) . '" alt="QR Absensi" class="h-72 w-72 rounded-lg"><a href="' . e((string) $get('qr_image')) . '" download="qr-absensi-' . e((string) $get('qr_code')) . '.svg" class="fi-btn fi-btn-size-md fi-color-primary inline-flex">Download QR</a></div>',
+                    )),
+                Placeholder::make('qr_code_display')
+                    ->label('Kode QR')
+                    ->content(fn (Get $get): HtmlString => new HtmlString(
+                        '<div class="text-center text-4xl font-bold tracking-[0.5em]">' . e((string) $get('qr_code')) . '</div>',
+                    )),
+                Hidden::make('qr_code'),
+                Hidden::make('qr_image'),
+            ])
+            ->fillForm(
+                function (TrainingSession $record): array {
+                    $code = app(AttendanceQrService::class)->issue($record);
+
+                    return [
+                        'qr_code' => $code,
+                        'qr_image' => app(AttendanceQrService::class)->imageDataUri($code),
+                    ];
+                }
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && TrainingSessionResource::canView($record)
+                    && $this->allowsPermission(
+                        'session.attendance.view'
+                    )
+                    && $record->attendance_opened_at !== null
+                    && $record->attendance_closed_at === null
+            )
+            ->action(fn (): null => null);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SELESAIKAN ABSENSI
+    |--------------------------------------------------------------------------
+    */
+
+    public function completeAttendanceContextMenuAction(): Action
+    {
+        return Action::make('calendarContextCompleteAttendance')
+            ->label('Tutup Absensi')
+            ->icon(Heroicon::OutlinedLockClosed)
+            ->color('warning')
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->requiresConfirmation()
+            ->modalHeading('Tutup Absensi')
+            ->modalDescription(
+                'QR absensi tidak dapat digunakan lagi setelah absensi ditutup.'
+            )
+            ->modalSubmitActionLabel('Tutup Absensi')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && $this->canCloseAttendance($record)
+            )
+            ->action(function (
+                TrainingSession $record
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canCloseAttendance($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->closeAttendance(
+                            $user,
+                            $record,
+                        ),
+                    'Absensi sesi berhasil ditutup',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SELESAIKAN SESI
+    |--------------------------------------------------------------------------
+    */
+
+    public function completeSessionContextMenuAction(): Action
+    {
+        return Action::make('calendarContextCompleteSession')
+            ->label('Selesaikan Sesi')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->color('success')
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->requiresConfirmation()
+            ->modalHeading('Selesaikan Sesi')
+            ->modalDescription(
+                'Sesi latihan akan ditandai sebagai selesai.'
+            )
+            ->modalSubmitActionLabel('Selesaikan Sesi')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && $this->canCompleteSession($record)
+            )
+            ->action(function (
+                TrainingSession $record
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canCompleteSession($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->complete(
+                            $user,
+                            $record,
+                        ),
+                    'Sesi berhasil diselesaikan',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | BATALKAN SESI
+    |--------------------------------------------------------------------------
+    */
+
+    public function cancelSessionContextMenuAction(): Action
+    {
+        return Action::make('calendarContextCancelSession')
+            ->label('Batalkan Sesi')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->extraAttributes([
+                'x-on:click' => 'closeMenu()',
+            ])
+            ->requiresConfirmation()
+            ->modalHeading('Batalkan Sesi')
+            ->modalDescription(
+                'Sesi latihan akan ditandai sebagai dibatalkan.'
+            )
+            ->modalSubmitActionLabel('Batalkan Sesi')
+            ->model(TrainingSession::class)
+            ->record(
+                fn (HasCalendar $livewire): ?Model => $livewire->getEventRecord()
+            )
+            ->schema([
+                Textarea::make('reason')
+                    ->label('Alasan')
+                    ->required()
+                    ->rows(3),
+            ])
+            ->visible(
+                fn (?TrainingSession $record): bool => $record instanceof TrainingSession
+                    && $this->canCancelSession($record)
+            )
+            ->action(function (
+                TrainingSession $record,
+                array $data
+            ): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && $this->canCancelSession($record),
+                    403
+                );
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)
+                        ->cancel(
+                            $user,
+                            $record,
+                            $data['reason'],
+                        ),
+                    'Sesi berhasil dibatalkan',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | EVENT RECORD RESOLVER
+    |--------------------------------------------------------------------------
+    */
+
+    protected function getEloquentQuery(
+        string $model
+    ): Builder {
+        $user = auth()->user();
+
+        /*
+        |--------------------------------------------------------------------------
+        | PENTING
+        |--------------------------------------------------------------------------
+        |
+        | Jangan gunakan:
+        |
+        | whereKey('__no_training_session_event__')
+        |
+        | karena PK menggunakan UUID PostgreSQL.
+        |
+        */
+
+        if (
+            $model !== TrainingSession::class
+            || ! $user instanceof User
+        ) {
+            return TrainingSession::query()
+                ->whereRaw('1 = 0');
+        }
+
+        return app(TrainingSessionService::class)
+            ->queryForWeb($user);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | AUTHORIZATION HELPERS
+    |--------------------------------------------------------------------------
+    */
+
+    private function allowsPermission(
+        string $permission
+    ): bool {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && (
+                $user->hasRole('admin')
+                || $user->hasPermission($permission)
+            );
+    }
+
+    private function canReschedule(
+        TrainingSession $record
+    ): bool {
+        return TrainingSessionResource::canView($record)
+            && $this->allowsPermission('session.reschedule')
+            && $record->status === TrainingSession::STATUS_SCHEDULED
+            && $record->attendance_opened_at === null;
+    }
+
+    private function canEditSession(TrainingSession $record): bool
+    {
+        return TrainingSessionResource::canEdit($record)
+            && $record->status === TrainingSession::STATUS_SCHEDULED
+            && $record->attendance_opened_at === null;
+    }
+
+    private function canOpenAttendance(
+        TrainingSession $record
+    ): bool {
+        return TrainingSessionResource::canView($record)
+            && $this->allowsPermission('session.attendance.open')
+            && $record->status === TrainingSession::STATUS_SCHEDULED
+            && $record->attendance_opened_at === null;
+    }
+
+    private function canCloseAttendance(
+        TrainingSession $record
+    ): bool {
+        return TrainingSessionResource::canView($record)
+            && $this->allowsPermission('session.attendance.close')
+            && $record->status === TrainingSession::STATUS_SCHEDULED
+            && $record->attendance_opened_at !== null
+            && $record->attendance_closed_at === null;
+    }
+
+    private function canCompleteSession(
+        TrainingSession $record
+    ): bool {
+        return TrainingSessionResource::canView($record)
+            && $this->allowsPermission('session.complete')
+            && $record->status === TrainingSession::STATUS_SCHEDULED;
+    }
+
+    private function canCancelSession(
+        TrainingSession $record
+    ): bool {
+        return TrainingSessionResource::canView($record)
+            && $this->allowsPermission('session.cancel')
+            && $record->status === TrainingSession::STATUS_SCHEDULED;
+    }
+}

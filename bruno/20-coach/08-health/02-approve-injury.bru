@@ -1,0 +1,24 @@
+meta {
+  name: Setujui Cedera Siswa Coach
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/injuries/{{injuryId}}/approve
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:json {
+  {
+    "note": "Cedera sudah dikonfirmasi."
+  }
+}

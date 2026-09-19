@@ -1,0 +1,17 @@
+meta {
+  name: Employee Leave Types
+  type: http
+  seq: 0
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/leaves/types
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

@@ -1,0 +1,17 @@
+meta {
+  name: Open Student Attendance
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/attendance/open
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

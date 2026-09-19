@@ -1,0 +1,17 @@
+meta {
+  name: Filter Jadwal Training Employee
+  type: http
+  seq: 0
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/filters?age_class_id={{ageClassId}}&squad_id={{squadId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

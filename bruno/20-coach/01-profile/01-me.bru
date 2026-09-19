@@ -1,0 +1,18 @@
+meta {
+  name: Coach Profile
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/me
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

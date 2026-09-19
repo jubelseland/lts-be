@@ -1,0 +1,29 @@
+meta {
+  name: Update Coach Profile
+  type: http
+  seq: 49
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/me
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "full_name": "Nama Coach",
+    "phone": "08123456789",
+    "address": "Alamat",
+    "birth_place": "Jakarta",
+    "gender": "laki-laki",
+    "religion": "islam"
+  }
+}

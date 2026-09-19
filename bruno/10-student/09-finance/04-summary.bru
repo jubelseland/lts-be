@@ -1,0 +1,17 @@
+meta {
+  name: Student Bills Summary
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/summary
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

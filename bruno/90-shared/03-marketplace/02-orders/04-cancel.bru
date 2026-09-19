@@ -1,0 +1,17 @@
+meta {
+  name: Cancel Own Pending Order
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/orders/{{orderId}}/cancel
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

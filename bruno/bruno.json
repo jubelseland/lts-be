@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "SIMS SSB API",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

@@ -1,0 +1,30 @@
+meta {
+  name: PWA Login Coach
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "login": "{{loginEmail}}",
+    "password": "{{password}}",
+    "active_actor": "{{activeActor}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.data && res.body.data.token) {
+    bru.setEnvVar("token", res.body.data.token);
+  }
+}

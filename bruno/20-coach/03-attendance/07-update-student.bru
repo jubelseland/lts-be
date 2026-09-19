@@ -1,0 +1,25 @@
+meta {
+  name: Update Student Attendance
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}/attendance/{{studentId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "hadir",
+    "notes": ""
+  }
+}

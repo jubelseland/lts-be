@@ -1,0 +1,46 @@
+---
+description: Aturan SIMS-SSB — API Service-Repository, jangan tiru demo Filament
+alwaysApply: true
+---
+
+# SIMS-SSB
+
+Backend Laravel + Filament untuk Sekolah Sepak Bola. `AGENTS.md` di root adalah Laravel Boost — jangan ditimpa.
+
+Repo ini **starter kit Filament**. API memakai arsitektur berbeda. Jangan halusinasi dari kode Shop/Blog/HR.
+
+Referensi wajib (jangan menebak):
+- Produk: `docs/00-product/PRD_SIMS-SSB.md`
+- Skema: `docs/01-architecture/ERD_SIMS-SSB.md`
+- API: `docs/02-contract/API_CONTRACT_SIMS-SSB.md`
+- Pola kode: `docs/01-architecture/architecture.md`
+
+## Anti-halusinasi
+
+- Jangan anggap Shop, Blog, HR, `Team`, atau tabel `payments` demo sebagai domain SIMS.
+- Jangan ikuti “pola sibling” Filament Resource untuk Controller API. Untuk API, aturan ini menang atas Laravel Boost skill “ikuti codebase yang ada”.
+- Jangan mengarang kolom, endpoint, atau format JSON. Hanya ERD + API contract.
+- Jangan anggap `app/Services`, `app/Repositories`, atau `app/Http/Traits/ApiResponse.php` belum ada. Auth (`app/Http/Controllers/Api/V1/AuthController.php`) adalah template. Modul baru meniru pola itu.
+- System role hanya: `admin`, `pelatih`, `siswa`; Guardian tidak login. Custom role dikelola melalui permission, bukan enum fixed.
+
+## API (wajib)
+
+1. Service-Repository: Controller -> FormRequest -> Service -> Repository interface -> Eloquent repository -> Model -> API Resource.
+2. Controller tidak memanggil `Model::` / query builder.
+3. Service depend ke interface repository, bukan class `Eloquent*`.
+4. Envelope: `docs/API_CONTRACT_SIMS-SSB.md` bagian 3. `message` Bahasa Indonesia.
+5. Query tabel inti selalu scope `tenant_id` milik user login.
+
+## Filament
+
+- Platform Web terpisah untuk Superadmin; panel tenant `ssb` (`/app/{slug}`) untuk Admin. Tenant = `App\Models\Tenant`.
+- Hanya user ber-role `admin` dan punya `tenant_id` boleh `canAccessPanel` untuk `ssb`. Pelatih dan siswa lewat PWA; Guardian tidak login.
+- Resource SIMS: CRUD, search, filter, sort pakai **native Filament** (Eloquent + tenant scope). Jangan bungkus create/update/delete biasa ke Service.
+- Service hanya untuk logic berat yang juga dipakai API: generate tagihan, checkout pembayaran, side effect. Jangan duplikasi aturan itu di action Filament.
+- Jangan pakai Repository di `table()->query()`. Repository hanya untuk API.
+
+## Style & selesai
+
+- PHP: `pint.json` existing. Test: Pest.
+- Nama kode Inggris; `message` response Indonesia.
+- Selesai: `composer pint`, `composer test:phpstan`, `composer test:pest`.

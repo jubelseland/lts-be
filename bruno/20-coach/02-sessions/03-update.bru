@@ -1,0 +1,26 @@
+meta {
+  name: Update Jadwal Latihan Coach
+  type: http
+  seq: 53
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions/{{sessionId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:json {
+  {
+    "training_focus": "Teknik passing",
+    "training_focus_description": "Latihan passing pendek dan kontrol bola.",
+    "notes": "Bawa bola latihan dan rompi."
+  }
+}

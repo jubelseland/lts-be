@@ -1,0 +1,17 @@
+meta {
+  name: Ambil QR Absensi Sesi Employee
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/qr
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

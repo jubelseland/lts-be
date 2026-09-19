@@ -1,0 +1,17 @@
+meta {
+  name: Marketplace Order Detail
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/orders/{{orderId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

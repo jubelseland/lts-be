@@ -1,0 +1,17 @@
+meta {
+  name: Marketplace Products - Filter
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/marketplace/products?q={{productSearch}}&category_id={{categoryId}}&min_price={{minPrice}}&max_price={{maxPrice}}&in_stock={{inStock}}&sort={{productSort}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: {{marketplaceActor}}
+}

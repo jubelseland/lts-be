@@ -1,0 +1,18 @@
+meta {
+  name: Student Leave Detail for Coach
+  type: http
+  seq: 66
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/student-leaves/{{studentLeaveId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

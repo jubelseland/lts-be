@@ -1,0 +1,25 @@
+meta {
+  name: Register Push Token
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/push-tokens
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "token": "{{pushToken}}",
+    "platform": "{{pushPlatform}}"
+  }
+}
+

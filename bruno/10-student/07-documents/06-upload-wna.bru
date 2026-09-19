@@ -1,0 +1,22 @@
+meta {
+  name: Upload WNA Student Document (KITAS)
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+body:multipart-form {
+  document_type: kitas
+  file: @file(./document-example.pdf)
+}

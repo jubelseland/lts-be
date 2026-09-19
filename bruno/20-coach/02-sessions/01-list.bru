@@ -1,0 +1,17 @@
+meta {
+  name: Jadwal Latihan Coach
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/sessions
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

@@ -1,0 +1,17 @@
+meta {
+  name: Detail Cedera Siswa Employee
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/injuries/{{injuryId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

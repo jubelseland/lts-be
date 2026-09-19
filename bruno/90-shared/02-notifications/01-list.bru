@@ -1,0 +1,20 @@
+meta {
+  name: Notification List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/notifications?per_page=15
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}

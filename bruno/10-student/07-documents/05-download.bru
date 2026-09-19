@@ -1,0 +1,17 @@
+meta {
+  name: Download Student Document
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents/{{documentId}}/download
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

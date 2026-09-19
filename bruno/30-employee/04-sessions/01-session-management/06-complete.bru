@@ -1,0 +1,17 @@
+meta {
+  name: Selesaikan Sesi Training Employee
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/complete
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

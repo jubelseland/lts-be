@@ -1,0 +1,17 @@
+meta {
+  name: Daftar Siswa Team Employee
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/squads/{{squadId}}/students
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

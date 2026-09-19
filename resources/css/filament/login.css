@@ -1,0 +1,410 @@
+@keyframes sky-login-drift {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-50%, 0, 0);
+    }
+}
+
+.sky-login-page,
+.sky-login-page.fi-body {
+    background: #1a2744;
+}
+
+.sky-login {
+    position: relative;
+    min-height: 100dvh;
+}
+
+.sky-login-sky {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.sky-login-sky-fill {
+    position: absolute;
+    inset: 0;
+    background: #1a2744;
+}
+
+.sky-login-sky-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 28%;
+}
+
+.sky-login-photo-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top,
+        rgb(6 12 28 / 0.84) 0%,
+        rgb(8 16 36 / 0.48) 28%,
+        rgb(8 16 36 / 0.12) 48%,
+        transparent 62%
+    );
+}
+
+.sky-login-cloud-layer {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24%;
+    overflow: hidden;
+    opacity: 0.7;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+}
+
+.sky-login-cloud-strip {
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    height: 100%;
+    background-repeat: repeat-x;
+    background-position: center top;
+    background-size: 80vw auto;
+    filter: brightness(1.2) contrast(1.04);
+    animation: sky-login-drift 90s linear infinite;
+    will-change: transform;
+}
+
+.sky-login-copy {
+    display: none;
+}
+
+.sky-login-sky-veil-left {
+    display: none;
+}
+
+.sky-login-form {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    padding: 1.25rem;
+    background: transparent;
+}
+
+.sky-login-form-inner {
+    display: flex;
+    width: 100%;
+    max-width: 24rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1.75rem 1.35rem 1.5rem;
+    background: rgb(255 255 255 / 0.84);
+    border: 1px solid rgb(255 255 255 / 0.9);
+    border-radius: 1.75rem;
+    box-shadow:
+        0 18px 50px rgb(15 40 80 / 0.22),
+        inset 0 1px 0 rgb(255 255 255 / 0.95),
+        inset 0 -1px 0 rgb(255 255 255 / 0.2);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+
+.sky-login-brand {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    align-self: center !important;
+    width: 100%;
+    margin-inline: auto !important;
+    margin-bottom: 0.25rem !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-decoration: none;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sky-login-brand:hover {
+    transform: scale(1.05);
+}
+
+.sky-login-page .sky-login-brand .brand-marks {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.sky-login-page .sky-login-brand img {
+    display: block !important;
+    width: auto !important;
+    height: 4.75rem !important;
+    max-width: 16rem !important;
+    max-height: 5.5rem !important;
+    flex-shrink: 0 !important;
+    border-radius: 0 !important;
+    object-fit: contain !important;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.08));
+}
+
+.sky-login-page .sky-login-brand img:last-of-type {
+    object-fit: contain;
+}
+
+.sky-login-page .sky-login-brand .brand-marks > span {
+    position: static !important;
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+.sky-login-main {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+}
+
+.sky-login-footnote {
+    margin: 0;
+    color: #6b7280;
+    font-size: 0.8125rem;
+    text-align: center;
+}
+
+.sky-login-page .fi-simple-page,
+.sky-login-page .fi-simple-page-content,
+.sky-login-page .fi-simple-main {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+}
+
+.sky-login-page .fi-simple-header {
+    margin-top: 0 !important;
+    margin-bottom: 1.25rem !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center !important;
+    text-align: center !important;
+    width: 100%;
+}
+
+.sky-login-page .fi-simple-header-heading {
+    color: #16141c;
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    text-align: center !important;
+    margin-inline: auto !important;
+}
+
+.sky-login-page .fi-simple-header-subheading {
+    max-width: 24rem;
+    margin-inline: auto !important;
+    color: #6b7280;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    text-align: center !important;
+}
+
+.sky-login-page .fi-input-wrp {
+    background: rgb(255 255 255 / 0.42);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.sky-login-page .fi-btn,
+.sky-login-page button[type='submit'] {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-height: 3rem !important;
+    padding: 0.75rem 2rem !important;
+    border-radius: 9999px !important;
+    background: linear-gradient(135deg, #C91D2E 0%, #D82638 50%, #A31624 100%) !important;
+    background-color: #C91D2E !important;
+    color: #ffffff !important;
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.025em !important;
+    border: none !important;
+    box-shadow: 0 10px 22px -3px rgba(201, 29, 46, 0.38), 0 4px 6px -2px rgba(201, 29, 46, 0.2) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    cursor: pointer !important;
+}
+
+.sky-login-page .fi-btn:hover,
+.sky-login-page button[type='submit']:hover {
+    background: linear-gradient(135deg, #d82638 0%, #e03244 50%, #b31a29 100%) !important;
+    background-color: #a81524 !important;
+    box-shadow: 0 14px 28px -4px rgba(201, 29, 46, 0.48), 0 6px 10px -2px rgba(201, 29, 46, 0.25) !important;
+    transform: translateY(-1px) scale(1.01) !important;
+}
+
+.sky-login-page .fi-btn:active,
+.sky-login-page button[type='submit']:active {
+    transform: translateY(0) scale(0.98) !important;
+    box-shadow: 0 4px 10px -2px rgba(201, 29, 46, 0.35) !important;
+}
+
+.sky-login-page .fi-simple-main a:hover,
+.sky-login-page a.fi-link:hover {
+    color: #C91D2E !important;
+}
+
+@media (min-width: 1024px) {
+    .sky-login {
+        display: grid;
+        grid-template-columns: minmax(28rem, 42%) 1fr;
+    }
+
+    .sky-login-sky {
+        position: relative;
+        grid-column: 2;
+        grid-row: 1;
+        min-height: 100dvh;
+    }
+
+    .sky-login-sky-photo {
+        object-position: center 32%;
+    }
+
+    .sky-login-copy {
+        display: flex;
+        position: absolute;
+        z-index: 4;
+        right: 3.5rem;
+        bottom: 3.25rem;
+        left: 7.5rem;
+        flex-direction: column;
+        align-items: flex-start;
+        max-width: 32rem;
+        color: #fff;
+    }
+
+    .sky-login-copy-badge {
+        margin: 0 0 0.85rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        background: rgb(8 16 36 / 0.45);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+    }
+
+    .sky-login-copy-title {
+        margin: 0;
+        font-size: 2.15rem;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.12;
+    }
+
+    .sky-login-copy-text {
+        margin: 0.85rem 0 0;
+        max-width: 28rem;
+        color: rgb(255 255 255 / 0.82);
+        font-size: 1rem;
+        line-height: 1.55;
+    }
+
+    .sky-login-form {
+        grid-column: 1;
+        grid-row: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem 1.5rem;
+        background: #fff;
+    }
+
+    .sky-login-form-inner {
+        max-width: 28rem;
+        width: 100%;
+        margin-inline: auto;
+        justify-content: center;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 1.5rem 0;
+        background: transparent;
+        border-radius: 0;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        border: 0;
+    }
+
+    .sky-login-page .fi-input-wrp {
+        background: #f4f6f8;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .sky-login-brand {
+        align-self: center !important;
+        justify-content: center !important;
+        margin-inline: auto !important;
+        margin-bottom: 0.25rem !important;
+    }
+
+    .sky-login-main {
+        flex: 0 0 auto;
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .sky-login-footnote {
+        text-align: center;
+    }
+
+    .sky-login-sky-veil-left {
+        display: block;
+        position: absolute;
+        z-index: 1;
+        inset: 0 auto 0 0;
+        width: 3rem;
+        background: linear-gradient(to right, #fff 0%, rgb(255 255 255 / 0.28) 40%, transparent 100%);
+        pointer-events: none;
+    }
+
+    .sky-login-page .fi-simple-header {
+        align-items: center !important;
+        text-align: center !important;
+    }
+
+    .sky-login-page .fi-simple-header-heading {
+        font-size: 2.5rem;
+        text-align: center !important;
+        margin-inline: auto !important;
+    }
+
+    .sky-login-page .fi-simple-header-subheading {
+        text-align: center !important;
+        margin-inline: auto !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sky-login-cloud-strip {
+        animation: none;
+    }
+}

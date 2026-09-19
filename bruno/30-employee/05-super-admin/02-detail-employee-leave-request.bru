@@ -1,0 +1,17 @@
+meta {
+  name: Super Admin - Detail Izin Official & Pelatih
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/leave-requests/{{employeeLeaveRequestId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

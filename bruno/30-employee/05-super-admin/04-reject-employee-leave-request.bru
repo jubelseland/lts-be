@@ -1,0 +1,24 @@
+meta {
+  name: Super Admin - Tolak Izin Official & Pelatih
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/leave-requests/{{employeeLeaveRequestId}}/reject
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:json {
+  {
+    "review_notes": "Mohon lengkapi lampiran izin."
+  }
+}

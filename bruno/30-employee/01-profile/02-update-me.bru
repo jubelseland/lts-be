@@ -1,0 +1,29 @@
+meta {
+  name: Update Employee Profile
+  type: http
+  seq: 74
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/me
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "full_name": "Nama Pegawai",
+    "phone": "08123456789",
+    "address": "Alamat",
+    "birth_place": "Jakarta",
+    "gender": "laki-laki",
+    "religion": "islam"
+  }
+}

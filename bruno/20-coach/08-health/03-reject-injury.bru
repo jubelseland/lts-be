@@ -1,0 +1,24 @@
+meta {
+  name: Tolak Cedera Siswa Coach
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/injuries/{{injuryId}}/reject
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+
+body:json {
+  {
+    "note": "Mohon lengkapi detail cedera."
+  }
+}

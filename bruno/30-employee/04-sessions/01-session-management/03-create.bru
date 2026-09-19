@@ -1,0 +1,31 @@
+meta {
+  name: Buat Jadwal Training Employee
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:json {
+  {
+    "squad_id": "{{squadId}}",
+    "session_date": "2026-09-15",
+    "start_time": "16:00",
+    "end_time": "18:00",
+    "location": "Lapangan Utama",
+    "training_focus": "Teknik passing",
+    "training_focus_description": "Latihan passing pendek dan kontrol bola.",
+    "notes": "Bawa bola latihan."
+  }
+}

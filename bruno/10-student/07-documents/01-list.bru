@@ -1,0 +1,17 @@
+meta {
+  name: Student Documents
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/documents
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}

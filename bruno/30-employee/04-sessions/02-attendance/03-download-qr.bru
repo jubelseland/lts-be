@@ -1,0 +1,17 @@
+meta {
+  name: Download Employee Attendance QR
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance/qr/download
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: image/svg+xml
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

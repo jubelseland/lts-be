@@ -1,0 +1,25 @@
+meta {
+  name: Update Student Guardian
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/guardians/{{guardianId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "occupation": "Guru",
+    "address": "Alamat wali"
+  }
+}

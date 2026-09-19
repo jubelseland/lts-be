@@ -1,0 +1,21 @@
+meta {
+  name: Update Employee Profile Photo
+  type: http
+  seq: 78
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/me/photo
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}
+
+body:multipart-form {
+  photo: @file(./profile-photo.jpg)
+}

@@ -1,0 +1,22 @@
+meta {
+  name: Coach Attendance Summary
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/attendance/summary?from=2026-09-01&until=2026-09-30
+  body: none
+  auth: none
+}
+
+params:query {
+  from: 2026-09-01
+  until: 2026-09-30
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}

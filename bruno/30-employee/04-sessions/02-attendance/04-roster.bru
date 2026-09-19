@@ -1,0 +1,17 @@
+meta {
+  name: Daftar Absensi Siswa Employee
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/employee/sessions/{{sessionId}}/attendance
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: employee
+}

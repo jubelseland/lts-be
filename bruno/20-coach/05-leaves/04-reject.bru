@@ -1,0 +1,18 @@
+meta {
+  name: Reject Student Leave
+  type: http
+  seq: 68
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/coach/student-leaves/{{studentLeaveId}}/reject
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: coach
+}
+

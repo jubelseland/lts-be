@@ -1,0 +1,26 @@
+meta {
+  name: Announcement List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/announcements?per_page=15
+  body: none
+  auth: none
+}
+
+params:query {
+  per_page: 15
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Mengembalikan seluruh pengumuman terbit yang ditujukan kepada akun yang sedang
+  login. `title` dan `content` adalah konten bilingual (`id`, `en`),
+  sedangkan `attachment_path` adalah temporary URL S3 bila lampiran tersedia.
+}

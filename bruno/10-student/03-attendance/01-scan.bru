@@ -1,0 +1,28 @@
+meta {
+  name: Scan Student Attendance QR
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/attendance/scan
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "qr_code": "{{qrCode}}"
+  }
+}
+
+vars:pre-request {
+  qrCode: 74305
+}
