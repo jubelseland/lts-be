@@ -26,6 +26,7 @@
                         {{-- Button Daftar --}}
                         <a
                             href="{{ url('/app/login') }}"
+                            rel="prefetch"
                             class="group inline-flex h-12 md:h-13 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#C91D2E] to-[#A31624] px-8 text-base font-bold text-white shadow-lg shadow-red-900/25 transition-all duration-200 hover:scale-105 hover:shadow-xl hover:shadow-red-900/35 active:scale-95"
                         >
                             <span>Daftar Sekarang</span>

@@ -50,7 +50,9 @@ class AppPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/ssb/theme.css')
             ->renderHook(
                 PanelsRenderHook::HEAD_START,
-                fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
+                fn (): string => request()->routeIs('filament.ssb.auth.*')
+                    ? ''
+                    : '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" media="print" onload="this.media=\'all\'" referrerpolicy="no-referrer">',
             )
             ->darkMode(false)
             ->topbar(false)
@@ -93,11 +95,13 @@ class AppPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn (): string => Vite::withEntryPoints([
-                    'resources/js/ssb-tour.js',
-                    'resources/js/ssb-google-map-picker.js',
-                    'resources/js/training-session-calendar.js',
-                ])->toHtml(),
+                fn (): string => request()->routeIs('filament.ssb.auth.*')
+                    ? ''
+                    : Vite::withEntryPoints([
+                        'resources/js/ssb-tour.js',
+                        'resources/js/ssb-google-map-picker.js',
+                        'resources/js/training-session-calendar.js',
+                    ])->toHtml(),
             )
             ->navigationGroups([
                 NavigationGroup::make('Data Master')

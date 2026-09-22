@@ -57,6 +57,7 @@
         <div class="pointer-events-auto flex items-center gap-3">
             <a
                 href="{{ $loginUrl }}"
+                rel="prefetch"
                 class="hidden h-10 items-center justify-center rounded-full bg-[#C91D2E] px-7 text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all duration-200 hover:bg-[#a81524] hover:shadow-lg hover:shadow-red-900/20 active:scale-95 md:inline-flex"
             >
                 Masuk
@@ -120,6 +121,7 @@
             <div class="mt-auto border-t border-slate-100 p-4">
                 <a
                     href="{{ $loginUrl }}"
+                    rel="prefetch"
                     class="flex h-11 w-full items-center justify-center rounded-full bg-[#C91D2E] text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all hover:bg-[#a81524]"
                 >
                     Masuk

@@ -18,6 +18,10 @@
             rel="stylesheet"
         >
 
+        <link rel="prefetch" href="{{ url('/app/login') }}" as="document">
+        <link rel="prefetch" href="{{ asset('images/lts/lapangan-1.jpeg') }}" as="image">
+        <link rel="prefetch" href="{{ asset('images/landing/clouds-photo.jpg') }}" as="image">
+
         <script>
             if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 document.documentElement.classList.add('js-landing')
