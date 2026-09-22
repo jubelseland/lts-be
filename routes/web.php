@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/ssb/{slug}', [HomeController::class, 'showSsb'])->name('ssb.detail');
+Route::get('/berita/{slug}', [HomeController::class, 'showNews'])->name('news.detail');
+Route::get('/news/{slug}', [HomeController::class, 'showNews']);
 
 Route::redirect('login-redirect', 'login')->name('login');
 

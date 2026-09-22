@@ -1,36 +1,5 @@
 @php
-    $articles = [
-        [
-            'id' => 1,
-            'title' => 'Liga TopSkor National Championship 2026: Pendaftaran Resmi Dibuka',
-            'category' => 'Turnamen & Liga',
-            'category_badge' => 'bg-red-50 text-[#C91D2E] border-red-200/80',
-            'date' => '18 September 2026',
-            'read_time' => '4 menit baca',
-            'image' => asset('images/landing/sec1.jpeg'),
-            'summary' => 'Sebanyak 32 tim akademi sepak bola terbaik bersiap memperebutkan gelar bergengsi putaran nasional di Jakarta dengan sistem pemantauan talent scouting resmi.',
-        ],
-        [
-            'id' => 2,
-            'title' => 'Pola Latihan & Nutrisi Optimal bagi Pemain Grassroots di Masa Pertumbuhan',
-            'category' => 'Tips & Pelatihan',
-            'category_badge' => 'bg-blue-50 text-[#293B91] border-blue-200/80',
-            'date' => '16 September 2026',
-            'read_time' => '5 menit baca',
-            'image' => asset('images/landing/sec2.jpeg'),
-            'summary' => 'Panduan komprehensif bagi pelatih dan orang tua dalam menjaga daya tahan fisik, fleksibilitas otot, serta pola makan seimbang atlet muda.',
-        ],
-        [
-            'id' => 3,
-            'title' => 'Modernisasi Akademi: Mengapa Rapor Digital Menjadi Standar Baru Pembinaan',
-            'category' => 'Inovasi Digital',
-            'category_badge' => 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-            'date' => '14 September 2026',
-            'read_time' => '3 menit baca',
-            'image' => asset('images/landing/sec4.jpeg'),
-            'summary' => 'Evaluasi berkala berbasis data statistik mempermudah pelatih mendiagnosis kelebihan dan area perkembangan teknik setiap pemain sejak usia dini.',
-        ],
-    ];
+    $articles = \App\Support\NewsArticles::all();
 @endphp
 
 <section
@@ -79,7 +48,11 @@
             @foreach ($articles as $article)
                 <article class="group relative flex flex-col overflow-hidden rounded-3xl bg-white border border-slate-200/80 shadow-md shadow-slate-200/50 transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-[#293B91]/30">
                     {{-- Article Image Thumbnail --}}
-                    <div class="relative h-52 sm:h-56 w-full overflow-hidden bg-slate-100">
+                    <a
+                        href="{{ route('news.detail', $article['slug']) }}"
+                        class="block relative h-52 sm:h-56 w-full overflow-hidden bg-slate-100"
+                        aria-label="{{ $article['title'] }}"
+                    >
                         <img
                             src="{{ $article['image'] }}"
                             alt="{{ $article['title'] }}"
@@ -91,7 +64,7 @@
                                 {{ $article['category'] }}
                             </span>
                         </div>
-                    </div>
+                    </a>
 
                     {{-- Card Body --}}
                     <div class="flex-1 flex flex-col p-6 sm:p-7">
@@ -102,7 +75,9 @@
                         </div>
 
                         <h3 class="text-lg sm:text-xl font-bold text-[#172033] leading-snug group-hover:text-[#293B91] transition-colors line-clamp-2">
-                            {{ $article['title'] }}
+                            <a href="{{ route('news.detail', $article['slug']) }}">
+                                {{ $article['title'] }}
+                            </a>
                         </h3>
 
                         <p class="mt-3 text-sm text-slate-600 leading-relaxed line-clamp-3">
@@ -112,7 +87,7 @@
                         {{-- Card Action Footer --}}
                         <div class="mt-auto pt-6 border-t border-slate-100 flex items-center justify-between">
                             <a
-                                href="{{ url('/app/login') }}"
+                                href="{{ route('news.detail', $article['slug']) }}"
                                 class="inline-flex items-center gap-1.5 text-xs font-bold text-[#293B91] group-hover:text-[#C91D2E] transition-colors"
                             >
                                 <span>Baca Selengkapnya</span>

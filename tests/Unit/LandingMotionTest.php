@@ -23,7 +23,7 @@ test('landing page wires lenis and fade reveals onto each section', function ():
         ->and(file_get_contents(base_path('vite.config.js')))->toContain('resources/js/landing.js');
 });
 
-test('landing page renders complete 10 features ecosystem section placed before temukan ssb', function (): void {
+test('landing page renders complete 10 features ecosystem section placed after temukan ssb', function (): void {
     $response = $this->get(route('home'))->assertSuccessful();
     $html = $response->getContent();
 
@@ -55,13 +55,13 @@ test('landing page renders complete 10 features ecosystem section placed before 
             ->toContain($badge);
     }
 
-    // Verify sequence: #fitur comes before #temukan-ssb
+    // Verify sequence: #temukan-ssb comes before #fitur
     $fiturPos = strpos($html, 'id="fitur"');
     $temukanSsbPos = strpos($html, 'id="temukan-ssb"');
 
     expect($fiturPos)->not->toBeFalse()
         ->and($temukanSsbPos)->not->toBeFalse()
-        ->and($fiturPos)->toBeLessThan($temukanSsbPos);
+        ->and($temukanSsbPos)->toBeLessThan($fiturPos);
 });
 
 test('landing page renders tournaments section with 3 statuses, age badges, and correct sequence', function (): void {
@@ -99,13 +99,16 @@ test('landing page renders tournaments section with 3 statuses, age badges, and 
         ->toContain('Stadion Bea Cukai Rawamangun, Jakarta Timur')
         ->toContain('Sport Center BSD City, Tangerang Selatan');
 
-    // Verify sequence: #temukan-ssb comes before #turnamen
+    // Verify sequence: #temukan-ssb and #fitur come before #turnamen
     $temukanSsbPos = strpos($html, 'id="temukan-ssb"');
+    $fiturPos = strpos($html, 'id="fitur"');
     $turnamenPos = strpos($html, 'id="turnamen"');
 
     expect($temukanSsbPos)->not->toBeFalse()
+        ->and($fiturPos)->not->toBeFalse()
         ->and($turnamenPos)->not->toBeFalse()
-        ->and($temukanSsbPos)->toBeLessThan($turnamenPos);
+        ->and($temukanSsbPos)->toBeLessThan($fiturPos)
+        ->and($fiturPos)->toBeLessThan($turnamenPos);
 });
 
 test('landing page renders drifting cloud animations in hero and section headlines', function (): void {
@@ -148,4 +151,27 @@ test('landing page renders news section and navbar news link', function (): void
         ->toContain('Liga TopSkor National Championship 2026: Pendaftaran Resmi Dibuka')
         ->toContain('Pola Latihan & Nutrisi Optimal bagi Pemain Grassroots di Masa Pertumbuhan')
         ->toContain('Modernisasi Akademi: Mengapa Rapor Digital Menjadi Standar Baru Pembinaan');
+});
+
+test('landing page renders top banner slide carousel with banner.png and banner-1.png at the very beginning', function (): void {
+    $response = $this->get(route('home'))->assertSuccessful();
+    $html = $response->getContent();
+
+    expect($html)
+        ->toContain('id="home-banner"')
+        ->toContain('images/lts/banner.png')
+        ->toContain('images/lts/banner-1.png')
+        ->toContain('aria-roledescription="carousel"')
+        ->toContain('aria-label="Slide sebelumnya"')
+        ->toContain('aria-label="Slide berikutnya"');
+
+    // Verify it is placed at the very top of main content (before #fitur and before Platform Digital hero text)
+    $bannerPos = strpos($html, 'id="home-banner"');
+    $heroTextPos = strpos($html, 'Platform Digital');
+    $fiturPos = strpos($html, 'id="fitur"');
+
+    expect($bannerPos)->not->toBeFalse()
+        ->and($heroTextPos)->not->toBeFalse()
+        ->and($bannerPos)->toBeLessThan($heroTextPos)
+        ->and($bannerPos)->toBeLessThan($fiturPos);
 });

@@ -1,10 +1,12 @@
 @php
     $loginUrl = url('/app/login');
+    $isHome = request()->routeIs('home');
+    $prefix = $isHome ? '' : route('home');
     $links = [
-        ['id' => 'fitur', 'href' => '#fitur', 'label' => 'Fitur', 'active' => true],
-        ['id' => 'temukan-ssb', 'href' => '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
-        ['id' => 'turnamen', 'href' => '#turnamen', 'label' => 'Turnamen', 'active' => false],
-        ['id' => 'news', 'href' => '#news', 'label' => 'News', 'active' => false],
+        ['id' => 'fitur', 'href' => $prefix . '#fitur', 'label' => 'Fitur', 'active' => true],
+        ['id' => 'temukan-ssb', 'href' => $prefix . '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
+        ['id' => 'turnamen', 'href' => $prefix . '#turnamen', 'label' => 'Turnamen', 'active' => false],
+        ['id' => 'news', 'href' => $prefix . '#news', 'label' => 'News', 'active' => false],
     ];
 @endphp
 

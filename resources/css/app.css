@@ -505,11 +505,8 @@ html.js-landing .landing-reveal.is-visible .reveal-content {
 }
 
 .landing-cloud-sky-canopy {
-    transform: translate3d(0, var(--cloud-parallax-y, 0px), 0);
-    will-change: transform;
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgba(0, 0, 0, 0.65) 70%, rgba(0, 0, 0, 0.18) 88%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgba(0, 0, 0, 0.65) 70%, rgba(0, 0, 0, 0.18) 88%, transparent 100%);
-    transition: transform 0.15s ease-out;
 }
 
 .landing-cloud-strip-header {
@@ -523,6 +520,19 @@ html.js-landing .landing-reveal.is-visible .reveal-content {
     background-position: 25% 65%;
     opacity: 0.45;
     animation-duration: 190s;
+}
+
+.hero-cloud-drift-1 {
+    animation-duration: 48s;
+    background-size: min(850px, 80vw) auto;
+    filter: blur(1.5px) brightness(1.08);
+}
+
+.hero-cloud-drift-2 {
+    animation-duration: 76s;
+    background-size: min(1100px, 100vw) auto;
+    opacity: 0.55;
+    filter: blur(2px) brightness(1.05);
 }
 
 details summary::-webkit-details-marker {

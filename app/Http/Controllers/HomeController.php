@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Student;
 use App\Models\Tenant;
+use App\Support\NewsArticles;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Throwable;
@@ -739,5 +740,34 @@ class HomeController extends Controller
         $ssb = $database[$normalizedSlug] ?? $database['young-tigers'];
 
         return view('ssb-detail', compact('ssb'));
+    }
+
+    /**
+     * Display the detailed news article page.
+     */
+    public function showNews(string $slug): View
+    {
+        $article = NewsArticles::find($slug);
+
+        if (! $article) {
+            abort(404, 'Artikel berita tidak ditemukan.');
+        }
+
+        $relatedArticles = NewsArticles::related($article['id'], 2);
+        $allArticles = NewsArticles::all();
+
+        $currentIndex = 0;
+        foreach ($allArticles as $idx => $art) {
+            if ($art['id'] === $article['id']) {
+                $currentIndex = $idx;
+
+                break;
+            }
+        }
+        $totalArticles = count($allArticles);
+        $prevArticle = $allArticles[($currentIndex - 1 + $totalArticles) % $totalArticles];
+        $nextArticle = $allArticles[($currentIndex + 1) % $totalArticles];
+
+        return view('news-detail', compact('article', 'relatedArticles', 'prevArticle', 'nextArticle'));
     }
 }

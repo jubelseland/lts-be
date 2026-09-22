@@ -4,12 +4,19 @@
     <x-marketing.header />
 
     <main id="main-content">
-        <section class="landing-reveal is-visible relative overflow-hidden bg-white" data-landing-reveal>
-            {{-- Background Sky and Clouds Animation --}}
+        {{-- Banner Slide Home (Paling Awal / Paling Atas) --}}
+        <section class="relative w-full overflow-hidden bg-white pt-24 md:pt-28 pb-4 sm:pb-6">
+            <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8">
+                <x-marketing.banner-slider />
+            </div>
+        </section>
+
+        {{-- Hero Section (Setelah Banner) --}}
+        <section class="landing-reveal is-visible relative overflow-hidden bg-white pt-4 pb-6 sm:pt-6 sm:pb-8 md:pt-8 md:pb-10" data-landing-reveal>
             <x-marketing.hero-sky />
             <x-marketing.splash-cursor />
 
-            <div class="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8 pt-32 pb-24 md:pt-44 md:pb-40">
+            <div class="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8">
                 <div class="flex max-w-3xl flex-col items-start text-left">
                     <h1 class="text-4xl leading-[1.08] font-bold tracking-tight text-[#172033] md:text-6xl lg:text-7xl">
                         Platform Digital
@@ -91,7 +98,7 @@
                 </div>
             </div>
 
-            <div class="relative z-10 pt-4 pb-10 md:pb-12" aria-label="Mitra visual">
+            <div class="relative z-10 pt-10 sm:pt-16 md:pt-24 pb-2 sm:pb-3 md:pb-4" aria-label="Mitra visual">
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
                 <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
                     <div class="landing-logo-marquee flex shrink-0 items-center">
@@ -116,9 +123,7 @@
             </div>
         </section>
 
-        {{-- FITUR EKOSISTEM UNGGULAN (10 FITUR LENGKAP) --}}
-        <x-marketing.features-ecosystem />
-
+        {{-- DIREKTORI RESMI TEMUKAN SSB --}}
         <section
             id="temukan-ssb"
             class="landing-reveal relative scroll-mt-28 overflow-hidden bg-[#F8FAFC]/80 py-16 md:py-24 border-y border-slate-100"
@@ -550,6 +555,9 @@
                 </div>
             </div>
         </section>
+
+        {{-- FITUR EKOSISTEM UNGGULAN (10 FITUR LENGKAP) --}}
+        <x-marketing.features-ecosystem />
 
         {{-- SECTION KOMPETISI & TURNAMEN USIA DINI --}}
         <x-marketing.tournaments-section />
