@@ -31,7 +31,7 @@ jobs:
 
       - name: Login to GHCR
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GHCR_PAT }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io \
             -u "${{ github.actor }}" \
@@ -164,3 +164,4 @@ jobs:
             > /dev/null
 
           echo "LOGIN_PAGE_OK"
+
