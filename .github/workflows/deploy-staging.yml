@@ -1,73 +1,88 @@
-name: Deploy Staging
+﻿name: Deploy Staging
 
 on:
   push:
     branches:
-      - staging
+      - dev
   workflow_dispatch:
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
-  group: ssb-be-staging
+  group: liga-topskor-staging
   cancel-in-progress: false
 
 env:
-  IMAGE_REPOSITORY: ghcr.io/jubelseland/ssb-be
+  IMAGE_REPOSITORY: ghcr.io/jubelseland/liga-topskor
 
 jobs:
   build:
-    name: Build and Push GHCR
+    name: Build and Push Image
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Login to GHCR
         env:
-          GHCR_TOKEN: ${{ github.token }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          printf '%s' "$GHCR_TOKEN" |
-            docker login ghcr.io \
-              -u "${{ github.actor }}" \
-              --password-stdin
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            -u "${{ github.actor }}" \
+            --password-stdin
 
-      - name: Build immutable Docker image
+      - name: Build immutable image
         env:
           IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
         run: |
           docker build \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --pull \
+            --build-arg VCS_REF="${{ github.sha }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.version=${{ github.sha }}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.ref.name=${{ github.ref_name }}" \
             -t "$IMAGE" \
             .
 
-      - name: Push immutable Docker image
+      - name: Verify OCI revision
+        env:
+          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+        run: |
+          REVISION="$(
+            docker image inspect "$IMAGE" \
+              --format='{{index .Config.Labels "org.opencontainers.image.revision"}}'
+          )"
+
+          echo "EXPECTED=${{ github.sha }}"
+          echo "ACTUAL=$REVISION"
+
+          test "$REVISION" = "${{ github.sha }}"
+
+      - name: Push immutable image
         env:
           IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
         run: |
           docker push "$IMAGE"
 
-      - name: Logout GHCR
-        if: always()
-        run: |
-          docker logout ghcr.io || true
-
   deploy:
-    name: Deploy to Staging VPS
+    name: Deploy Staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs:
       - build
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
     environment:
       name: staging
+      url: https://dev-liga-topskor.jubelse.com
+
+    permissions:
+      contents: read
 
     steps:
       - name: Configure SSH
@@ -75,49 +90,77 @@ jobs:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
+          install -m 700 -d ~/.ssh
 
-          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" \
+            > ~/.ssh/liga_topskor_deploy
 
-          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/liga_topskor_deploy
+
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" \
+            > ~/.ssh/known_hosts
+
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Verify SSH
+      - name: Verify SSH connectivity
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           ssh \
-            -i ~/.ssh/id_ed25519 \
+            -i ~/.ssh/liga_topskor_deploy \
             -p "$VPS_PORT" \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=20 \
             "$VPS_USER@$VPS_HOST" \
             "echo GITHUB_ACTIONS_SSH_OK"
 
-      - name: Deploy exact commit SHA
+      - name: Deploy exact image
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          GHCR_TOKEN: ${{ github.token }}
-          DEPLOY_SHA: ${{ github.sha }}
-          GHCR_USER: ${{ github.actor }}
         run: |
-          printf '%s' "$GHCR_TOKEN" |
-            ssh \
-              -i ~/.ssh/id_ed25519 \
-              -p "$VPS_PORT" \
-              -o IdentitiesOnly=yes \
-              -o BatchMode=yes \
-              -o StrictHostKeyChecking=yes \
-              "$VPS_USER@$VPS_HOST" \
-              "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null &&
-               /srv/platform/scripts/deploy/ssb-be-staging.sh '$DEPLOY_SHA';
-               RC=\$?;
-               docker logout ghcr.io >/dev/null 2>&1 || true;
-               exit \$RC"
+          ssh \
+            -i ~/.ssh/liga_topskor_deploy \
+            -p "$VPS_PORT" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=20 \
+            "$VPS_USER@$VPS_HOST" \
+            "/srv/platform/scripts/deploy/liga-topskor-staging.sh '${{ github.sha }}'"
+
+      - name: Public health check
+        run: |
+          curl \
+            --fail \
+            --show-error \
+            --silent \
+            --retry 10 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            https://dev-liga-topskor.jubelse.com/up \
+            > /dev/null
+
+          echo "PUBLIC_HEALTH_OK"
+
+      - name: Login page smoke test
+        run: |
+          curl \
+            --fail \
+            --show-error \
+            --silent \
+            --retry 5 \
+            --retry-delay 3 \
+            https://dev-liga-topskor.jubelse.com/app/login \
+            > /dev/null
+
+          echo "LOGIN_PAGE_OK"
