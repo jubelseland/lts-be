@@ -19,7 +19,7 @@ test('landing page wires lenis and fade reveals onto each section', function ():
         ->and(file_exists(base_path('resources/js/landing.js')))->toBeTrue()
         ->and(file_exists(base_path('resources/js/landing/smooth-scroll.js')))->toBeTrue()
         ->and(file_exists(base_path('resources/js/landing/section-reveal.js')))->toBeTrue()
-        ->and(file_get_contents(base_path('resources/js/landing/smooth-scroll.js')))->toContain('new Lenis')
+        ->and(file_get_contents(base_path('resources/js/landing/smooth-scroll.js')))->toContain('mountSmoothScroll')
         ->and(file_get_contents(base_path('vite.config.js')))->toContain('resources/js/landing.js');
 });
 
@@ -33,26 +33,26 @@ test('landing page renders complete 10 features ecosystem section placed after t
         ->toContain('Sepak Bola Terlengkap')
         ->toContain('Nikmati kemudahan layanan manajemen sepak bola terpadu');
 
-    // Verify all 10 features and their badges
+    // Verify all 10 features and their categories
     $features = [
-        ['Rapor Digital', 'Real-time'],
-        ['Manajemen Akademi', 'Terintegrasi'],
-        ['Info & Liga Turnamen', 'Update Aktif'],
-        ['Pembayaran SPP', 'Bebas Antre'],
-        ['Sparing antar SSB', 'Komunitas'],
-        ['Berita & Artikel', 'Terbaru'],
-        ['Absensi & Kehadiran', 'Disiplin'],
-        ['Catatan Pelanggaran', 'Evaluasi'],
-        ['Prestasi & Penghargaan', 'Hall of Fame'],
-        ['Merchandise Marketplace', 'Official Store'],
+        ['RAPOR DIGITAL', 'Pembinaan'],
+        ['AKADEMI SSB', 'Administrasi'],
+        ['TURNAMEN RESMI', 'Kompetisi'],
+        ['SPP & KASIR', 'Operasional'],
+        ['ANTAR SSB', 'Uji Coba'],
+        ['SEPAK BOLA', 'Edukasi'],
+        ['ABSENSI DIGITAL', 'Presensi'],
+        ['FAIR PLAY', 'Karakter'],
+        ['AWARDS SSB', 'Prestasi'],
+        ['MERCHANDISE', 'Store'],
     ];
 
     $decodedHtml = html_entity_decode($html);
 
-    foreach ($features as [$title, $badge]) {
+    foreach ($features as [$title, $category]) {
         expect($decodedHtml)
             ->toContain($title)
-            ->toContain($badge);
+            ->toContain($category);
     }
 
     // Verify sequence: #temukan-ssb comes before #fitur

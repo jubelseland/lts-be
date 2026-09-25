@@ -1,4 +1,7 @@
-import gsap from 'gsap'
+// High-performance Vanilla JS 3D Image Stream Hero (No GSAP / Zero External Dependencies)
+function lerp(start, end, t) {
+    return start + (end - start) * t
+}
 
 export class ImageStreamHero {
     constructor(element) {
@@ -23,7 +26,8 @@ export class ImageStreamHero {
         this.leftCards = []
         this.rightCards = []
         this.progress = 0
-        this.ctx = gsap.context(() => {}, this.element)
+        this.rafId = null
+        this.lastTime = null
 
         this.init()
     }
@@ -161,10 +165,10 @@ export class ImageStreamHero {
         const t = Math.pow(u, 1.3)
 
         // 3D Depth (Z) - from distant horizon to foreground
-        const z = gsap.utils.interpolate(conf.startZ, conf.endZ, t)
+        const z = lerp(conf.startZ, conf.endZ, t)
 
         // Horizontal position (X in vw) - expands outward from center
-        const spreadVw = gsap.utils.interpolate(conf.startSpread, conf.endSpread, t)
+        const spreadVw = lerp(conf.startSpread, conf.endSpread, t)
         const xVw = isLeft ? -spreadVw : spreadVw
 
         // Upright Y rotation facing inward towards center
@@ -219,14 +223,22 @@ export class ImageStreamHero {
     }
 
     animate() {
-        this.tickerFn = (time, deltaTime) => {
+        const tick = (time) => {
+            if (this.lastTime === null) {
+                this.lastTime = time
+            }
+            const deltaTime = time - this.lastTime
+            this.lastTime = time
+
             const deltaSec = deltaTime / 1000
             const step = deltaSec / Math.max(this.speed, 0.1)
             this.progress = (this.progress + step) % 1
             this.renderFrame()
+
+            this.rafId = requestAnimationFrame(tick)
         }
 
-        gsap.ticker.add(this.tickerFn)
+        this.rafId = requestAnimationFrame(tick)
     }
 
     bindEvents() {
@@ -239,14 +251,12 @@ export class ImageStreamHero {
     }
 
     destroy() {
-        if (this.tickerFn) {
-            gsap.ticker.remove(this.tickerFn)
+        if (this.rafId) {
+            cancelAnimationFrame(this.rafId)
+            this.rafId = null
         }
         if (this.resizeHandler) {
             window.removeEventListener('resize', this.resizeHandler)
-        }
-        if (this.ctx) {
-            this.ctx.revert()
         }
     }
 }

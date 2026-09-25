@@ -11,8 +11,8 @@
             </div>
         </section>
 
-        {{-- Hero Section (Setelah Banner) --}}
-        <section class="landing-reveal is-visible relative overflow-hidden bg-white pt-4 pb-6 sm:pt-6 sm:pb-8 md:pt-8 md:pb-10" data-landing-reveal>
+        {{-- Hero Section (Setelah Banner - Static & Permanently Visible) --}}
+        <section class="relative overflow-hidden bg-white pt-4 pb-6 sm:pt-6 sm:pb-8 md:pt-8 md:pb-10">
             <x-marketing.hero-sky />
             <x-marketing.splash-cursor />
 
@@ -42,7 +42,7 @@
                             </svg>
                         </a>
 
-                        {{-- Stats Dividers & Counters --}}
+                        {{-- Connected Stats with Vertical Divider --}}
                         <div class="flex items-center gap-6 sm:gap-8 sm:border-l sm:border-slate-300/80 sm:pl-8">
                             {{-- Stat 1: Siswa Terdaftar --}}
                             <div
@@ -98,35 +98,40 @@
                 </div>
             </div>
 
-            <div class="relative z-10 pt-10 sm:pt-16 md:pt-24 pb-2 sm:pb-3 md:pb-4" aria-label="Mitra visual">
-                <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
-                <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
+        </section>
+
+        {{-- PARTNER & EKOSISTEM MARQUEE (CLEAN SOLID WHITE SECTION - NO BORDER) --}}
+        <section class="relative z-10 w-full bg-[#FFFFFF] py-7 sm:py-8" aria-label="Mitra visual">
+            <p class="px-6 text-center text-xs md:text-sm font-extrabold tracking-widest text-[#172033]/85 uppercase">
+                Dirancang untuk Ekosistem Sepak Bola Indonesia
+            </p>
+
+                <div class="landing-logo-mask relative mt-6 sm:mt-7 flex w-full overflow-hidden select-none">
                     <div class="landing-logo-marquee flex shrink-0 items-center">
                         @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
-                            <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                <img src="{{ asset('images/landing/' . $file) }}" alt=""
+                            <div class="mx-6 sm:mx-8 md:mx-10 flex shrink-0 items-center gap-2.5">
+                                <img src="{{ asset('images/landing/' . $file) }}" alt="{{ $name }}"
                                     class="h-8 w-auto object-contain md:h-9">
-                                <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $name }}</span>
+                                <span class="text-base md:text-lg font-bold tracking-tight text-[#172033] whitespace-nowrap">{{ $name }}</span>
                             </div>
                         @endforeach
                     </div>
                     <div class="landing-logo-marquee flex shrink-0 items-center" aria-hidden="true">
                         @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
-                            <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                <img src="{{ asset('images/landing/' . $file) }}" alt=""
+                            <div class="mx-6 sm:mx-8 md:mx-10 flex shrink-0 items-center gap-2.5">
+                                <img src="{{ asset('images/landing/' . $file) }}" alt="{{ $name }}"
                                     class="h-8 w-auto object-contain md:h-9">
-                                <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $name }}</span>
+                                <span class="text-base md:text-lg font-bold tracking-tight text-[#172033] whitespace-nowrap">{{ $name }}</span>
                             </div>
                         @endforeach
                     </div>
                 </div>
-            </div>
         </section>
 
-        {{-- DIREKTORI RESMI TEMUKAN SSB --}}
+        {{-- DIREKTORI RESMI TEMUKAN SSB (SECTION 2: SOLID WHITE #FFFFFF) --}}
         <section
             id="temukan-ssb"
-            class="landing-reveal relative scroll-mt-28 overflow-hidden bg-[#F8FAFC]/80 py-16 md:py-24 border-y border-slate-100"
+            class="landing-reveal relative z-10 scroll-mt-28 bg-[#FFFFFF] py-16 md:py-24"
             data-landing-reveal
             x-data="{
                 search: '',
@@ -170,23 +175,12 @@
                 }
             }"
         >
-            {{-- FULL-WIDTH Sky and Clouds Animation Banner across Section Header --}}
-            <x-marketing.headline-clouds variant="light" class="pointer-events-none absolute top-0 inset-x-0 h-[480px] sm:h-[540px] md:h-[580px] z-0" />
-
-            <div class="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 sm:px-6">
+            <div class="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 sm:px-6 md:px-8">
                 {{-- Section Header --}}
                 <div class="relative text-center max-w-3xl mx-auto py-2" data-headline-reveal>
                     <div class="relative z-10">
                         {{-- Eyebrow Badge --}}
-                        <div class="reveal-badge inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#293B91]/10 via-[#293B91]/5 to-[#C91D2E]/10 px-4 py-1.5 border border-[#293B91]/15 mb-4 shadow-2xs">
-                            <svg class="size-3.5 text-[#293B91]" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                            </svg>
-                            <span class="text-xs font-extrabold uppercase tracking-widest bg-gradient-to-r from-[#293B91] to-[#C91D2E] bg-clip-text text-transparent">
-                                Direktori Resmi SSB
-                            </span>
-                        </div>
+                        <x-marketing.brush-badge text="Direktori Resmi SSB" class="mb-4" />
 
                         {{-- Headline 1 & 2 --}}
                         <h2 class="reveal-title text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-[#172033] leading-[1.15]">
@@ -214,7 +208,7 @@
                 </div>
 
                 {{-- Unified Modern Search & Filter Capsule --}}
-                <div class="reveal-content mx-auto w-full max-w-4xl">
+                <div class="reveal-content mx-auto w-full max-w-4xl relative z-30">
                     <div class="relative flex flex-col md:flex-row items-stretch md:items-center rounded-2xl md:rounded-full bg-white p-2 shadow-lg shadow-slate-200/60 border border-slate-200/90 transition-all focus-within:border-[#293B91]/50 focus-within:ring-4 focus-within:ring-[#293B91]/10">
                         
                         {{-- 1. Input Pencarian --}}
@@ -277,7 +271,7 @@
                                 x-transition:leave="transition ease-in duration-100"
                                 x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                                 x-transition:leave-end="opacity-0 translate-y-1 scale-95"
-                                class="absolute left-0 md:left-auto md:right-0 top-full mt-2 w-full md:w-68 rounded-2xl bg-white shadow-2xl border border-slate-200/80 p-2 z-50 ring-1 ring-black/5"
+                                class="absolute left-0 right-0 md:left-auto md:right-0 top-full mt-2 w-full md:w-72 rounded-2xl bg-white shadow-2xl border border-slate-200 p-2 z-50 ring-1 ring-black/5"
                                 style="display: none;"
                             >
                                 {{-- Mini Search Bar inside Dropdown --}}
@@ -373,154 +367,155 @@
                     </div>
                 </div>
 
-                {{-- Cards Grid (1/4 Image Banner + Metadata Layout) --}}
-                <div class="grid gap-6 md:gap-8 lg:grid-cols-2" x-show="filteredList.length > 0">
+                {{-- Cards Grid (3 Columns on Desktop) --}}
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 items-stretch" x-show="filteredList.length > 0">
                     <template x-for="ssb in filteredList" :key="ssb.id">
-                        <article class="relative flex flex-col overflow-hidden rounded-[2rem] bg-white border border-slate-200/90 shadow-sm transition-all duration-300 hover:shadow-xl hover:border-slate-300 group">
+                        <article class="reveal-card relative flex flex-col h-full overflow-hidden rounded-[2rem] bg-white border border-slate-200/90 shadow-sm transition-all duration-500 hover:-translate-y-2 hover:shadow-xl hover:border-slate-300 group">
                             
                             {{-- 1/4 Top Banner Image --}}
                             <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900 shrink-0 block">
                                 <img
                                     :src="ssb.image"
                                     :alt="ssb.name"
-                                    class="size-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                    class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                                 >
                                 {{-- Subtle Gradient Overlay --}}
-                                <div class="absolute inset-0 bg-gradient-to-t from-black/65 via-black/25 to-black/35"></div>
+                                <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/35"></div>
 
                                 {{-- Top Left Tagline --}}
-                                <div class="absolute top-4 left-4 z-10" x-show="ssb.tagline">
-                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-black/40 backdrop-blur-md px-3 py-1 text-[11px] font-medium text-white/90 border border-white/20">
-                                        <span class="size-1.5 rounded-full bg-emerald-400"></span>
+                                <div class="absolute top-3.5 left-3.5 z-10" x-show="ssb.tagline">
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-black/40 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-white/90 border border-white/20">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                         <span x-text="ssb.tagline"></span>
                                     </span>
                                 </div>
 
                                 {{-- Top Right Badge "Tersedia" --}}
-                                <div class="absolute top-4 right-4 z-10">
+                                <div class="absolute top-3.5 right-3.5 z-10">
                                     <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/95 backdrop-blur-md px-3 py-1 text-xs font-bold text-white shadow-sm ring-1 ring-white/20">
-                                        <span class="size-2 rounded-full bg-white animate-pulse"></span>
+                                        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
                                         <span x-text="ssb.badge || 'Tersedia'"></span>
                                     </span>
                                 </div>
                             </a>
 
                             {{-- Card Body Content --}}
-                            <div class="p-5 sm:p-6 flex-1 flex flex-col">
-                                
-                                {{-- Overlapping Logo & Rating Row --}}
-                                <div class="flex items-end justify-between -mt-12 sm:-mt-14 mb-4 relative z-10">
-                                    {{-- Logo Avatar --}}
-                                    <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="size-18 sm:size-20 rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-slate-900/5 shrink-0 flex items-center justify-center overflow-hidden border border-slate-100 transition-transform group-hover:scale-105">
-                                        <img :src="ssb.logo" :alt="ssb.name" class="size-full object-contain rounded-xl">
-                                    </a>
-
-                                    {{-- Right Header Badges: Resmi & Rating --}}
-                                    <div class="flex items-center gap-2 flex-wrap justify-end">
-                                        {{-- Badge Resmi --}}
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-xs font-bold text-emerald-700 shadow-2xs">
-                                            <svg class="size-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20">
-                                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" />
-                                            </svg>
-                                            <span>Resmi</span>
-                                        </span>
-
-                                        {{-- Rating & Ulasan --}}
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-xs font-bold text-amber-800 shadow-2xs">
-                                            <svg class="size-3.5 text-amber-500 fill-amber-500" viewBox="0 0 20 20">
-                                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                                            </svg>
-                                            <span x-text="ssb.rating"></span>
-                                            <span class="text-amber-700/80 font-normal text-[11px]" x-text="'(' + (ssb.reviews_count || '120 ulasan') + ')'"></span>
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {{-- Title & Location --}}
+                            <div class="p-5 sm:p-6 flex-1 flex flex-col justify-between">
                                 <div>
-                                    <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))">
-                                        <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-[#172033] group-hover:text-[#293B91] transition-colors line-clamp-1" x-text="ssb.name"></h3>
-                                    </a>
-                                    <div class="mt-1 flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500">
-                                        <svg class="size-4 text-[#C91D2E] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                                        </svg>
-                                        <span class="font-semibold text-slate-700" x-text="ssb.city"></span>
-                                        <span class="text-slate-300">•</span>
-                                        <span class="text-slate-500" x-text="ssb.province"></span>
-                                    </div>
-                                    <p class="mt-2.5 text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed" x-text="ssb.description"></p>
-                                </div>
+                                    {{-- Overlapping Logo & Rating Row --}}
+                                    <div class="flex items-end justify-between -mt-12 sm:-mt-14 mb-4 relative z-10">
+                                        {{-- Logo Avatar --}}
+                                        <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-2 shadow-md ring-1 ring-slate-900/5 shrink-0 flex items-center justify-center overflow-hidden border border-slate-100 transition-transform group-hover:scale-105">
+                                            <img :src="ssb.logo" :alt="ssb.name" class="w-full h-full object-contain rounded-xl">
+                                        </a>
 
-                                {{-- 4 Info Grid / Specifications --}}
-                                <div class="mt-5 grid grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/90 p-3.5 border border-slate-200/60">
-                                    {{-- 1. Homebase --}}
-                                    <div class="flex items-start gap-2.5 min-w-0">
-                                        <div class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-[#293B91]">
-                                            <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
-                                            </svg>
-                                        </div>
-                                        <div class="min-w-0">
-                                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Homebase</p>
-                                            <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.homebase"></p>
+                                        {{-- Right Header Badges: Resmi & Rating --}}
+                                        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                                            {{-- Badge Resmi --}}
+                                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-xs font-bold text-emerald-700 shadow-2xs">
+                                                <svg class="w-3.5 h-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" />
+                                                </svg>
+                                                <span>Resmi</span>
+                                            </span>
+
+                                            {{-- Rating & Ulasan --}}
+                                            <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-1 text-xs font-bold text-amber-800 shadow-2xs">
+                                                <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 20 20">
+                                                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                                </svg>
+                                                <span x-text="ssb.rating"></span>
+                                                <span class="text-amber-700/80 font-normal text-xs" x-text="'(' + (ssb.reviews_count || '120 ulasan') + ')'"></span>
+                                            </span>
                                         </div>
                                     </div>
 
-                                    {{-- 2. Kelompok Usia --}}
-                                    <div class="flex items-start gap-2.5 min-w-0">
-                                        <div class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-[#C91D2E]">
-                                            <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
+                                    {{-- Title & Location --}}
+                                    <div>
+                                        <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))">
+                                            <h3 class="text-lg sm:text-xl font-bold tracking-tight text-[#172033] group-hover:text-[#293B91] transition-colors line-clamp-1" x-text="ssb.name"></h3>
+                                        </a>
+                                        <div class="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                                            <svg class="w-3.5 h-3.5 text-[#C91D2E] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
                                             </svg>
+                                            <span class="font-semibold text-slate-700 truncate" x-text="ssb.city"></span>
+                                            <span class="text-slate-300">•</span>
+                                            <span class="text-slate-500 truncate" x-text="ssb.province"></span>
                                         </div>
-                                        <div class="min-w-0">
-                                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kelompok Usia</p>
-                                            <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.ku"></p>
-                                        </div>
+                                        <p class="mt-2 text-xs text-slate-600 line-clamp-2 leading-relaxed" x-text="ssb.description"></p>
                                     </div>
 
-                                    {{-- 3. Pelatih Kepala --}}
-                                    <div class="flex items-start gap-2.5 min-w-0">
-                                        <div class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-emerald-600">
-                                            <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
-                                            </svg>
+                                    {{-- 4 Info Grid / Specifications --}}
+                                    <div class="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50/90 p-3 border border-slate-200/60">
+                                        {{-- 1. Homebase --}}
+                                        <div class="flex items-start gap-2 min-w-0">
+                                            <div class="flex w-7 h-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-[#293B91]">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
+                                                </svg>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Homebase</p>
+                                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.homebase"></p>
+                                            </div>
                                         </div>
-                                        <div class="min-w-0">
-                                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pelatih Kepala</p>
-                                            <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.head_coach"></p>
-                                        </div>
-                                    </div>
 
-                                    {{-- 4. Siswa Aktif --}}
-                                    <div class="flex items-start gap-2.5 min-w-0">
-                                        <div class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-purple-600">
-                                            <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                                            </svg>
+                                        {{-- 2. Kelompok Usia --}}
+                                        <div class="flex items-start gap-2 min-w-0">
+                                            <div class="flex w-7 h-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-[#C91D2E]">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
+                                                </svg>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kelompok Usia</p>
+                                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.ku"></p>
+                                            </div>
                                         </div>
-                                        <div class="min-w-0">
-                                            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Siswa Aktif</p>
-                                            <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.active_students"></p>
+
+                                        {{-- 3. Pelatih Kepala --}}
+                                        <div class="flex items-start gap-2 min-w-0">
+                                            <div class="flex w-7 h-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-emerald-600">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                                                </svg>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pelatih Kepala</p>
+                                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.head_coach"></p>
+                                            </div>
+                                        </div>
+
+                                        {{-- 4. Siswa Aktif --}}
+                                        <div class="flex items-start gap-2 min-w-0">
+                                            <div class="flex w-7 h-7 shrink-0 items-center justify-center rounded-lg bg-white shadow-2xs border border-slate-200/70 text-purple-600">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                                </svg>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Siswa Aktif</p>
+                                                <p class="text-xs font-semibold text-slate-800 truncate" x-text="ssb.active_students"></p>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
 
                                 {{-- Card Footer: Status & Button Daftar Trial --}}
-                                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span class="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                                        <span class="text-xs font-bold text-emerald-700 truncate">Trial Terbuka Minggu Ini</span>
+                                <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                                        <span class="text-xs font-bold text-emerald-700 truncate">Trial Terbuka</span>
                                     </div>
 
                                     <a
                                         :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))"
-                                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#293B91] to-[#1E2B6B] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:from-[#C91D2E] hover:to-[#A31624] hover:shadow-md hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#293B91] to-[#1E2B6B] px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:from-[#C91D2E] hover:to-[#A31624] hover:shadow-md hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
                                     >
                                         <span>Daftar Trial</span>
-                                        <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                                         </svg>
                                     </a>

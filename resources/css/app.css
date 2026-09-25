@@ -23,6 +23,8 @@
         'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --font-athletic:
+        'Chakra Petch', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 
     --color-paper: #f6f3ee;
     --color-ink: #16141c;
@@ -55,13 +57,46 @@
     display: none !important;
 }
 
+/* Hide scrollbar for Chrome, Safari, Edge, Firefox while keeping scroll functionality */
+.no-scrollbar::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none !important;
+    scrollbar-width: none !important;
+}
+
 html.js-landing .landing-reveal {
     opacity: 0;
-    transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    transform: translate3d(0, 32px, 0);
+    transition:
+        opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.js-landing .landing-reveal[data-reveal-from="top"] {
+    transform: translate3d(0, -32px, 0);
 }
 
 html.js-landing .landing-reveal.is-visible {
     opacity: 1;
+    transform: translate3d(0, 0, 0);
+}
+
+html.js-landing .landing-reveal[data-reveal-from="top"] .reveal-content,
+html.js-landing .landing-reveal[data-reveal-from="top"] .reveal-card {
+    transform: translate3d(0, -24px, 0);
+}
+
+html.js-landing [data-headline-reveal][data-reveal-from="top"] .headline-line-inner {
+    transform: translate3d(0, -115%, 0);
+}
+
+html.js-landing [data-headline-reveal][data-reveal-from="top"] .reveal-subtitle {
+    transform: translate3d(0, -20px, 0);
 }
 
 /* Footer Curved Button Card & Scroll Entrance Animation */
@@ -246,17 +281,48 @@ html.js-landing [data-headline-reveal].is-revealed .reveal-subtitle {
 /* Content Fade In */
 html.js-landing .landing-reveal .reveal-content {
     opacity: 0;
-    transform: translate3d(0, 28px, 0);
+    transform: translate3d(0, 24px, 0);
     transition:
-        opacity 0.95s cubic-bezier(0.16, 1, 0.3, 1),
-        transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+        opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
     will-change: opacity, transform;
 }
 
 html.js-landing .landing-reveal.is-visible .reveal-content {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    transition-delay: 0.34s;
+    transition-delay: 0.22s;
+}
+
+/* Staggered Card Entrance Animation */
+html.js-landing .landing-reveal .reveal-card {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+    transition:
+        opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity, transform;
+}
+
+html.js-landing .landing-reveal.is-visible .reveal-card {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+}
+
+html.js-landing .landing-reveal.is-visible .reveal-card:nth-child(1) {
+    transition-delay: 0.24s;
+}
+
+html.js-landing .landing-reveal.is-visible .reveal-card:nth-child(2) {
+    transition-delay: 0.36s;
+}
+
+html.js-landing .landing-reveal.is-visible .reveal-card:nth-child(3) {
+    transition-delay: 0.48s;
+}
+
+html.js-landing .landing-reveal.is-visible .reveal-card:nth-child(n+4) {
+    transition-delay: 0.56s;
 }
 
 /* Continuous Living Gradient Shimmer Sweep */

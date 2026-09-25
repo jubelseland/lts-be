@@ -2,27 +2,21 @@
     $articles = \App\Support\NewsArticles::all();
 @endphp
 
+{{-- SECTION 5: BERITA & ARTIKEL (SEAMLESS GRADIENT BLEND) --}}
 <section
     id="news"
-    class="landing-reveal scroll-mt-28 relative bg-[#F8FAFC]/80 py-20 sm:py-28 overflow-hidden border-t border-slate-100"
+    class="landing-reveal scroll-mt-28 relative z-40 bg-gradient-to-b from-white via-[#F4F8FC] to-white py-20 sm:py-28 overflow-hidden"
     data-landing-reveal
 >
-    {{-- FULL-WIDTH Sky and Clouds Animation Banner across Section Header --}}
-    <x-marketing.headline-clouds variant="light" class="pointer-events-none absolute top-0 inset-x-0 h-[480px] sm:h-[540px] md:h-[580px] z-0" />
+    {{-- SECTION 5: SKY + CLOUD CANOPY (Feathered Top & Bottom) --}}
+    <x-marketing.headline-clouds variant="light" class="pointer-events-none absolute top-0 inset-x-0 h-[520px] sm:h-[580px] md:h-[640px] z-0" />
 
     <div class="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {{-- Section Header --}}
         <div class="relative text-center max-w-3xl mx-auto py-2" data-headline-reveal>
             <div class="relative z-10">
                 {{-- Eyebrow Badge --}}
-                <div class="reveal-badge inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#293B91]/10 via-[#293B91]/5 to-[#C91D2E]/10 px-4 py-1.5 border border-[#293B91]/15 mb-4 shadow-2xs">
-                    <svg class="size-4 text-[#293B91]" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
-                    </svg>
-                    <span class="text-xs font-extrabold uppercase tracking-widest bg-gradient-to-r from-[#293B91] to-[#C91D2E] bg-clip-text text-transparent">
-                        Kabar & Berita Terkini
-                    </span>
-                </div>
+                <x-marketing.brush-badge text="Kabar & Berita Terkini" class="mb-4" />
 
                 {{-- Headline 1 --}}
                 <h2 class="reveal-title text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-[#172033] leading-[1.15] uppercase">

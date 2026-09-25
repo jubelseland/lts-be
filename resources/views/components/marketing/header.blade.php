@@ -13,7 +13,31 @@
 <header
     x-data="{ 
         open: false,
-        activeTab: 'fitur'
+        activeTab: '',
+        init() {
+            const sectionIds = ['temukan-ssb', 'fitur', 'turnamen', 'news'];
+            const observer = new IntersectionObserver((entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        this.activeTab = entry.target.id;
+                    }
+                }
+            }, {
+                rootMargin: '-80px 0px -60% 0px',
+                threshold: 0.05
+            });
+
+            sectionIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) observer.observe(el);
+            });
+
+            window.addEventListener('scroll', () => {
+                if (window.pageYOffset < 180) {
+                    this.activeTab = '';
+                }
+            }, { passive: true });
+        }
     }"
     {{ $attributes->merge(['class' => 'pointer-events-none fixed inset-x-0 top-0 z-50 p-4 md:py-5 md:px-8']) }}
 >
