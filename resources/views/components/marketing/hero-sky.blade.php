@@ -1,5 +1,5 @@
 <div {{ $attributes->merge(['class' => 'pointer-events-none absolute inset-0 z-0 overflow-hidden']) }} data-hero-sky aria-hidden="true">
-    <div class="absolute inset-0 bg-[#dbeaf5]"></div>
+    <div class="absolute inset-0 bg-white"></div>
 
     {{-- Stadium & Field Scenic Background (bg.png) --}}
     <img
@@ -25,20 +25,21 @@
     </div>
 
     {{-- Soft atmospheric left wash for headline & stats readability without hard boundaries --}}
-    <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/65 via-35% to-transparent to-65%"></div>
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-white via-white/85 via-50% to-white/20 sm:via-white/70 sm:via-35% sm:to-transparent sm:to-65%"></div>
 
-    {{-- Player Cutout on Right Side (lts-player.png) - Scaled & Positioned with Clear Headroom --}}
-    <div class="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex h-full w-full max-w-7xl items-end justify-end px-4 sm:px-6 md:px-8">
+    {{-- Player Cutout shifted to the right on mobile so it doesn't collide with text --}}
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex h-full w-full max-w-7xl items-end justify-end px-4 sm:px-6 md:px-8 overflow-hidden">
         <img
             src="{{ asset('images/lts/lts-player.png') }}"
             alt="Pemain Liga TopSkor"
-            class="h-[300px] sm:h-[370px] md:h-[430px] lg:h-[490px] w-auto object-contain object-bottom drop-shadow-2xl translate-y-1 sm:translate-y-2"
+            class="h-[240px] xs:h-[280px] sm:h-[370px] md:h-[430px] lg:h-[490px] w-auto object-contain object-bottom drop-shadow-2xl translate-x-24 xs:translate-x-20 sm:translate-x-0 translate-y-1 sm:translate-y-2"
         >
     </div>
 
     {{-- Seamless top gradient fade connecting white banner section into hero sky --}}
-    <div class="pointer-events-none absolute inset-x-0 top-0 h-20 sm:h-24 md:h-32 bg-gradient-to-b from-white via-white/80 via-30% to-transparent z-10"></div>
+    <div class="pointer-events-none absolute inset-x-0 top-0 h-24 sm:h-28 md:h-36 bg-gradient-to-b from-white via-white/90 via-30% to-transparent z-10"></div>
 
-    {{-- Subtle bottom edge blend into page --}}
-    <div class="absolute inset-x-0 bottom-0 h-20 sm:h-28 bg-gradient-to-t from-white via-white/50 to-transparent"></div>
+    {{-- Seamless bottom edge blend into white page --}}
+    <div class="absolute inset-x-0 bottom-0 h-20 sm:h-28 bg-gradient-to-t from-white via-white/80 to-transparent"></div>
 </div>
+
