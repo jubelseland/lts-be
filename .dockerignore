@@ -1,5 +1,6 @@
 .git
 .gitignore
+.github
 
 .env
 .env.*
@@ -15,6 +16,7 @@ storage/framework/sessions/*
 storage/framework/views/*
 
 public/storage
+public/build
 
 npm-debug.log*
 yarn-error.log*

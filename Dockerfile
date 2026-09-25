@@ -103,6 +103,10 @@ RUN npm run build
 
 FROM php-base AS runtime
 
+ARG VCS_REF
+
+LABEL org.opencontainers.image.revision="${VCS_REF}"
+
 WORKDIR /var/www/html
 
 COPY --from=backend --chown=www-data:www-data \
