@@ -175,3 +175,39 @@ test('landing page renders top banner slide carousel with banner.png and banner-
         ->and($bannerPos)->toBeLessThan($heroTextPos)
         ->and($bannerPos)->toBeLessThan($fiturPos);
 });
+
+test('landing page renders ecosystem showcase slider with pwa and dashboard mockups and descriptions after 10 feature cards', function (): void {
+    $response = $this->get(route('home'))->assertSuccessful();
+    $html = $response->getContent();
+    $decodedHtml = html_entity_decode($html);
+
+    // Assert images exist
+    expect($html)
+        ->toContain('images/lts/pwa.png')
+        ->toContain('images/lts/dashboard.png');
+
+    // Assert PWA copy matches user prompt
+    expect($decodedHtml)
+        ->toContain('PWA PELATIH & ORANG TUA')
+        ->toContain('Pantau perkembangan anak dari HP.')
+        ->toContain('Jadwal, absensi, rapor skill, tagihan, dan hasil turnamen ada di genggaman — sesuai peran masing-masing.')
+        ->toContain('Jadwal latihan yang selalu sama dengan panel admin.')
+        ->toContain('Absensi dan penilaian skill dari lapangan, bukan dari ingatan.')
+        ->toContain('Tagihan SPP dan notifikasi penting sampai ke orang tua.')
+        ->not->toContain('Unduh aplikasi');
+
+    // Assert Dashboard copy
+    expect($decodedHtml)
+        ->toContain('PANEL WEB ADMIN & PENGELOLA SSB')
+        ->toContain('Kendali penuh manajemen SSB dalam satu layar.')
+        ->not->toContain('Akses Panel Admin');
+
+    // Assert position sequence: comes after 10th feature card (MERCHANDISE)
+    $merchandisePos = strpos($decodedHtml, 'MERCHANDISE');
+    $pwaPos = strpos($decodedHtml, 'Pantau perkembangan anak dari HP.');
+
+    expect($merchandisePos)->not->toBeFalse()
+        ->and($pwaPos)->not->toBeFalse()
+        ->and($pwaPos)->toBeGreaterThan($merchandisePos)
+        ->and($decodedHtml)->not->toContain('Siap Mengembangkan Akademi Sepak Bola Anda?');
+});

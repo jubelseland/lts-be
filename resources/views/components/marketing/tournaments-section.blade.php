@@ -60,7 +60,7 @@
 {{-- SECTION 4: KOMPETISI & TURNAMEN (SOLID WHITE #FFFFFF) --}}
 <section
     id="turnamen"
-    class="landing-reveal scroll-mt-28 relative z-30 bg-[#FFFFFF] py-20 sm:py-28 overflow-hidden"
+    class="landing-reveal scroll-mt-28 relative z-30 bg-white pt-10 sm:pt-14 pb-20 sm:pb-28 overflow-hidden"
     data-landing-reveal
     x-data="{
         activeFilter: 'all',
@@ -72,12 +72,6 @@
         }
     }"
 >
-    {{-- Ambient Decorative Lighting Background --}}
-    <div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-50">
-        <div class="absolute -top-32 right-1/4 size-96 rounded-full bg-blue-100/50 blur-3xl"></div>
-        <div class="absolute bottom-10 left-10 size-80 rounded-full bg-rose-100/40 blur-3xl"></div>
-    </div>
-
     <div class="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {{-- Section Header --}}
         <div class="relative text-center max-w-3xl mx-auto py-2" data-headline-reveal>

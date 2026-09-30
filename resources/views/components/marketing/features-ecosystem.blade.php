@@ -85,7 +85,7 @@
 
 <section
     id="fitur"
-    class="landing-reveal scroll-mt-28 relative z-20 bg-gradient-to-b from-white via-[#F4F8FC] to-white pt-16 pb-20 sm:pt-20 sm:pb-28 md:pt-24 overflow-hidden"
+    class="landing-reveal scroll-mt-28 relative z-20 bg-gradient-to-b from-white via-[#F4F8FC] to-white pt-16 pb-0 sm:pt-20 sm:pb-0 md:pt-24 overflow-hidden"
     data-landing-reveal
 >
     {{-- Ambient Decorative Lighting Background --}}
@@ -227,44 +227,7 @@
             @endforeach
         </div>
 
-        {{-- Interactive CTA Bottom Banner with Bright Photo Background --}}
-        <div class="group relative mt-16 sm:mt-20 overflow-hidden rounded-3xl sm:rounded-[2.5rem] p-8 sm:p-12 text-white shadow-2xl border border-slate-700/60 flex flex-col md:flex-row items-center justify-between gap-6">
-            {{-- Background Photo with Bright, Non-Dark Treatment --}}
-            <div class="absolute inset-0 z-0">
-                <img
-                    src="{{ asset('images/champion.png') }}"
-                    alt="Juara Garuda International Cup"
-                    class="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    style="object-position: center 52%;"
-                >
-                {{-- Balanced soft gradient: preserves bright photo visibility while keeping left-side text crisp --}}
-                <div class="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/40 via-50% to-transparent transition-opacity duration-300"></div>
-                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-black/20"></div>
-            </div>
-
-            <div class="relative z-10 text-center md:text-left max-w-xl">
-                <span class="inline-block text-xs font-bold uppercase tracking-wider text-amber-300 mb-2 drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
-                    Siap Mengembangkan Akademi Sepak Bola Anda?
-                </span>
-                <h3 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-                    Gabung dengan Ratusan SSB & Ribuan Siswa di LTS
-                </h3>
-                <p class="mt-2.5 text-xs sm:text-sm text-slate-100 leading-relaxed font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
-                    Nikmati kemudahan seluruh 10 fitur di atas hanya dalam satu ekosistem terpadu.
-                </p>
-            </div>
-
-            <div class="relative z-10 shrink-0">
-                <a
-                    href="{{ url('/app/login') }}"
-                    class="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#293B91] to-[#1E2B6B] hover:from-[#C91D2E] hover:to-[#A31624] px-8 py-3.5 text-xs sm:text-sm font-bold text-white shadow-xl shadow-blue-900/50 hover:shadow-red-900/50 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer border border-white/25 backdrop-blur-xs"
-                >
-                    <span>Daftarkan Akademi Sekarang</span>
-                    <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                    </svg>
-                </a>
-            </div>
-        </div>
+        {{-- SHOWCASE SLIDER: PWA & DASHBOARD ADMIN --}}
+        <x-marketing.ecosystem-slider />
     </div>
 </section>
