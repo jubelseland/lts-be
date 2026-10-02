@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Tenant;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\QueryException;
@@ -12,8 +13,9 @@ final class UsernameGenerator
 {
     private const MAX_ATTEMPTS = 20;
 
-    public function generate(string $tenantId, string $name, ?Closure $suffixGenerator = null): string
+    public function generate(Tenant | string $tenant, string $name, ?Closure $suffixGenerator = null): string
     {
+        $tenantId = $tenant instanceof Tenant ? (string) $tenant->id : $tenant;
         $base = $this->baseFromName($name);
 
         for ($attempt = 0; $attempt < self::MAX_ATTEMPTS; $attempt++) {

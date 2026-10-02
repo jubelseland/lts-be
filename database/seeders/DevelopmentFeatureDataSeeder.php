@@ -292,7 +292,7 @@ class DevelopmentFeatureDataSeeder extends Seeder
                 [
                     'password' => Hash::make($password),
                     'is_active' => true,
-                    'username' => app(UsernameGenerator::class)->generate($tenant, $info['name']),
+                    'username' => app(UsernameGenerator::class)->generate($tenant->id, $info['name']),
                 ],
             );
 
