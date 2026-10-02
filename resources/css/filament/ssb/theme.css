@@ -35,7 +35,7 @@
 
 @layer components {
     .fi-panel-ssb .ssb-marketplace-category-picker {
-        gap: 0.85rem;
+        gap: 0.85rem !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn {
@@ -43,54 +43,153 @@
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label {
-        width: 100%;
-        min-height: 7rem;
-        flex-direction: column;
-        justify-content: center;
-        gap: 0.7rem;
-        border: 1px solid #dbe3ee;
-        border-radius: 1rem;
-        background: linear-gradient(145deg, #ffffff, #f8fafc);
-        color: #334155;
-        text-align: center;
-        transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease, background 150ms ease;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 100% !important;
+        min-height: 6.75rem !important;
+        padding: 1.15rem 0.75rem 1rem !important;
+        gap: 0.65rem !important;
+        border: 1.5px solid #e2e8f0 !important;
+        border-radius: 0.875rem !important;
+        background: #ffffff !important;
+        color: #1e293b !important;
+        text-align: center !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+        cursor: pointer !important;
+        position: relative !important;
+        transition: all 0.18s ease-in-out !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label .fi-btn-label,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label span:not(.fi-icon) {
+        color: #1e293b !important;
+        font-weight: 600 !important;
+        font-size: 0.875rem !important;
+        line-height: 1.25rem !important;
+        transition: color 0.15s ease-in-out !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:hover:not(.fi-disabled),
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:focus-visible {
-        border-color: #93c5fd;
-        box-shadow: 0 8px 18px rgb(37 99 235 / 0.12);
-        transform: translateY(-1px);
+        border-color: #94a3b8 !important;
+        background: #f8fafc !important;
+        transform: translateY(-2px) !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:hover:not(.fi-disabled) .fi-btn-label {
+        color: #293B91 !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:hover:not(.fi-disabled) > .fi-icon {
+        background: #e0e7ff !important;
+        color: #293B91 !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label {
-        border-color: #2563eb;
-        background: linear-gradient(145deg, #eff6ff, #dbeafe);
-        box-shadow: 0 8px 20px rgb(37 99 235 / 0.16);
-        color: #1d4ed8;
+        border-color: #293B91 !important;
+        border-width: 2px !important;
+        background: #eff6ff !important;
+        box-shadow: 0 4px 14px rgba(41, 59, 145, 0.16) !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label .fi-btn-label,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label span:not(.fi-icon) {
+        color: #293B91 !important;
+        font-weight: 700 !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > .fi-icon,
-    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > i {
-        display: grid;
-        width: 2.5rem;
-        height: 2.5rem;
-        place-items: center;
-        border-radius: 0.8rem;
-        background: #fef3c7;
-        color: #d97706;
-        font-size: 1.25rem;
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > i,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label svg {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 2.75rem !important;
+        height: 2.75rem !important;
+        border-radius: 0.75rem !important;
+        background: #f1f5f9 !important;
+        color: #293B91 !important;
+        font-size: 1.25rem !important;
+        line-height: 1 !important;
+        margin: 0 auto !important;
+        transition: all 0.18s ease-in-out !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > .fi-icon > i,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > i::before {
+        color: #293B91 !important;
+        font-size: 1.25rem !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > .fi-icon,
-    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > i {
-        background: #ffffff;
-        color: #2563eb;
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > i,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label svg {
+        background: #293B91 !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(41, 59, 145, 0.3) !important;
     }
 
-    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled {
-        cursor: not-allowed;
-        opacity: 0.5;
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > .fi-icon > i,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > i::before {
+        color: #ffffff !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:disabled + label {
+        cursor: not-allowed !important;
+        opacity: 0.45 !important;
+        background: #f8fafc !important;
+        border-color: #e2e8f0 !important;
+        box-shadow: none !important;
+        transform: none !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled .fi-btn-label,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:disabled + label .fi-btn-label {
+        color: #94a3b8 !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled > .fi-icon,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:disabled + label > .fi-icon {
+        background: #f1f5f9 !important;
+        color: #94a3b8 !important;
+    }
+
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled > .fi-icon > i,
+    .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:disabled + label > .fi-icon > i {
+        color: #94a3b8 !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label .fi-btn-label {
+        color: #f1f5f9 !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > .fi-icon {
+        background: #0f172a !important;
+        color: #60a5fa !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label {
+        background: #172554 !important;
+        border-color: #3b82f6 !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label .fi-btn-label {
+        color: #93c5fd !important;
+    }
+
+    .dark .fi-panel-ssb .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > .fi-icon {
+        background: #2563eb !important;
+        color: #ffffff !important;
     }
 
     .fi-panel-ssb .ssb-marketplace-category-icon {
@@ -700,11 +799,11 @@
     }
 
     /* All dashboard action & primary buttons styled with official Liga TopSkor blue (#293B91) */
-    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined),
-    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined),
-    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined),
-    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined),
-    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined) {
+    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *),
+    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *),
+    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *),
+    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *),
+    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) {
         background-color: #293B91 !important;
         color: #ffffff !important;
         border: 1px solid #293B91 !important;
@@ -713,19 +812,19 @@
         transition: all 0.15s ease-in-out;
     }
 
-    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined) > .fi-icon,
-    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined) > .fi-icon,
-    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined) > .fi-icon,
-    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined) > .fi-icon,
-    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined) > .fi-icon {
+    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) > .fi-icon,
+    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) > .fi-icon,
+    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) > .fi-icon,
+    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) > .fi-icon,
+    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *) > .fi-icon {
         color: #ffffff !important;
     }
 
-    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):hover,
-    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):hover,
-    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):hover,
-    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):hover,
-    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):hover {
+    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover,
+    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover,
+    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover,
+    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover,
+    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover {
         background-color: #1E2A68 !important;
         border-color: #1E2A68 !important;
         color: #ffffff !important;
@@ -733,19 +832,19 @@
         transform: translateY(-1px);
     }
 
-    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):hover > .fi-icon,
-    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):hover > .fi-icon,
-    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):hover > .fi-icon,
-    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):hover > .fi-icon,
-    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):hover > .fi-icon {
+    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover > .fi-icon,
+    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover > .fi-icon,
+    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover > .fi-icon,
+    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover > .fi-icon,
+    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):hover > .fi-icon {
         color: #ffffff !important;
     }
 
-    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):active,
-    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):active,
-    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):active,
-    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):active,
-    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):active {
+    .fi-panel-ssb .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):active,
+    .fi-panel-ssb .fi-header-actions-ctn .fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):active,
+    .fi-panel-ssb .fi-form-actions .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):active,
+    .fi-panel-ssb .fi-modal .fi-btn.fi-color-primary:not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):active,
+    .fi-panel-ssb button[type="submit"].fi-btn:not(.fi-color-gray):not(.fi-color-danger):not(.fi-color-warning):not(.fi-color-success):not(.fi-outlined):not(.fi-fo-toggle-buttons-btn):not(.ssb-marketplace-category-picker *):active {
         background-color: #172052 !important;
         border-color: #172052 !important;
         transform: translateY(0);

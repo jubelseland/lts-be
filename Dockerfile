@@ -46,6 +46,11 @@ RUN apt-get update \
         '</Directory>' \
         > /etc/apache2/conf-available/laravel.conf \
     && a2enconf laravel \
+    && printf '%s\n' \
+        'upload_max_filesize = 20M' \
+        'post_max_size = 25M' \
+        'memory_limit = 256M' \
+        > /usr/local/etc/php/conf.d/uploads.ini \
     && rm -rf /var/lib/apt/lists/*
 
 

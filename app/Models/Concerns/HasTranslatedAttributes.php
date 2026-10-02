@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Jobs\TranslateModelAttribute;
+use App\Services\TranslationService;
 use Illuminate\Database\Eloquent\Model;
 
 trait HasTranslatedAttributes
@@ -58,14 +59,49 @@ trait HasTranslatedAttributes
     {
         unset($this->pendingTranslationAttributes[$attribute]);
 
-        // Bilingual storage is disabled: the value is persisted verbatim so the
-        // Filament forms and rich editors keep receiving plain strings. Arrays are
-        // still accepted so existing callers stay compatible.
-        if (is_array($value)) {
-            $value = $value['id'] ?? $value['en'] ?? null;
+        if ($value === null) {
+            $this->attributes[$attribute] = null;
+
+            return;
         }
 
-        $this->attributes[$attribute] = $value;
+        if (is_string($value) && str_starts_with(trim($value), '{')) {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded) && (isset($decoded['id']) || isset($decoded['en']))) {
+                $value = $decoded;
+            }
+        }
+
+        if (is_array($value)) {
+            $indonesian = $value['id'] ?? null;
+            $english = $value['en'] ?? null;
+        } else {
+            $indonesian = $value;
+            $english = null;
+
+            if (blank($value)) {
+                $indonesian = null;
+            } elseif ($this->shouldQueueTranslations()) {
+                $english = (string) $value;
+                $this->pendingTranslationAttributes[$attribute] = (string) $value;
+            } else {
+                $english = app(TranslationService::class)->translateToEnglish(
+                    (string) $value,
+                    $attribute === 'content' ? 'html' : 'text',
+                );
+            }
+        }
+
+        if ($indonesian === null && $english === null) {
+            $this->attributes[$attribute] = null;
+
+            return;
+        }
+
+        $this->attributes[$attribute] = json_encode([
+            'id' => $indonesian,
+            'en' => $english ?? $indonesian,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     protected function shouldQueueTranslations(): bool
