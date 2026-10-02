@@ -9,6 +9,7 @@ use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\MarketplaceProductService;
+use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -187,8 +188,7 @@ class MarketplaceProductResource extends TenantResource
             ->columns([
                 ImageColumn::make('image_path')
                     ->label('Gambar')
-                    ->disk('s3')
-                    ->visibility('public')
+                    ->state(fn (MarketplaceProduct $record): ?string => ImageStorage::publicUrl($record->image_path))
                     ->square()
                     ->imageSize(48),
                 TextColumn::make('name_id')

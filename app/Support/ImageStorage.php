@@ -58,12 +58,15 @@ final class ImageStorage
                 'ContentType' => 'image/webp',
             ]);
         } catch (Throwable $e) {
-            Log::error('Gambar gagal disimpan ke S3: ' . $e->getMessage(), [
-                'path' => $path,
-                'exception' => $e,
-            ]);
+            Log::warning('Gambar gagal disimpan ke S3, mencoba fallback ke disk public: ' . $e->getMessage());
 
-            throw new RuntimeException('Gambar gagal disimpan: ' . $e->getMessage(), 0, $e);
+            try {
+                $stored = Storage::disk('public')->put($path, ImageOptimizer::optimizeToWebp($realPath));
+            } catch (Throwable $fallbackError) {
+                Log::error('Fallback ke disk public juga gagal: ' . $fallbackError->getMessage());
+
+                throw new RuntimeException('Gambar gagal disimpan: ' . $fallbackError->getMessage(), 0, $fallbackError);
+            }
         }
 
         if (! $stored) {
@@ -99,7 +102,11 @@ final class ImageStorage
             return $path;
         }
 
-        $url = Storage::disk('s3')->url($path);
+        try {
+            $url = Storage::disk('s3')->url($path);
+        } catch (Throwable) {
+            $url = Storage::disk('public')->url($path);
+        }
 
         return Str::startsWith($url, ['http://', 'https://', 'data:'])
             ? $url

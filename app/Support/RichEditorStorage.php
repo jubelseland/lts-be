@@ -77,6 +77,13 @@ final class RichEditorStorage
     /** @return list<string> */
     public static function pathsInContent(mixed $content): array
     {
+        if (is_string($content) && str_starts_with(trim($content), '{')) {
+            $decoded = json_decode($content, true);
+            if (is_array($decoded)) {
+                $content = $decoded;
+            }
+        }
+
         if (is_array($content)) {
             return collect($content)
                 ->flatMap(fn (mixed $value): array => self::pathsInContent($value))

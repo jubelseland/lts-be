@@ -66,12 +66,15 @@ final class DocumentStorage
                 'ContentDisposition' => 'attachment',
             ]);
         } catch (Throwable $e) {
-            Log::error('Dokumen gagal disimpan ke S3: ' . $e->getMessage(), [
-                'path' => $path,
-                'exception' => $e,
-            ]);
+            Log::warning('Dokumen gagal disimpan ke S3, mencoba fallback ke disk local: ' . $e->getMessage());
 
-            throw new RuntimeException('Dokumen gagal disimpan: ' . $e->getMessage(), 0, $e);
+            try {
+                $stored = Storage::disk('local')->put($path, $contents);
+            } catch (Throwable $fallbackError) {
+                Log::error('Fallback ke disk local juga gagal: ' . $fallbackError->getMessage());
+
+                throw new RuntimeException('Dokumen gagal disimpan: ' . $fallbackError->getMessage(), 0, $fallbackError);
+            }
         }
 
         if (! $stored) {

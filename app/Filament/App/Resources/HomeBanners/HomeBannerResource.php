@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\HomeBanners;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\HomeBanner;
+use App\Support\ImageStorage;
 use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Forms\Components\RichEditor;
@@ -94,8 +95,7 @@ class HomeBannerResource extends TenantResource
         return parent::table($table)->columns([
             ImageColumn::make('image_path')
                 ->label('Gambar banner')
-                ->disk('s3')
-                ->visibility('public'),
+                ->state(fn (HomeBanner $record): ?string => ImageStorage::publicUrl($record->image_path)),
             TextColumn::make('description')
                 ->label('Deskripsi')
                 ->html()

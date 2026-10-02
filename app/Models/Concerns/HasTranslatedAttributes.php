@@ -35,7 +35,7 @@ trait HasTranslatedAttributes
     /** @return array{id: ?string, en: ?string} */
     public function translationPayload(string $attribute): array
     {
-        $value = $this->getAttribute($attribute);
+        $value = $this->attributes[$attribute] ?? null;
 
         if (is_string($value)) {
             $decoded = json_decode($value, true);
@@ -53,17 +53,66 @@ trait HasTranslatedAttributes
         return $this->translationPayload($attribute)[$locale] ?? null;
     }
 
+    public function isTranslatedAttribute(string $key): bool
+    {
+        return in_array($key, [
+            'name',
+            'title',
+            'description',
+            'content',
+            'message',
+            'notes',
+            'product_name_snapshot',
+        ], true);
+    }
+
+    public function getAttributeValue($key)
+    {
+        $value = parent::getAttributeValue($key);
+
+        if ($this->isTranslatedAttribute($key)) {
+            return $this->translated($key);
+        }
+
+        return $value;
+    }
+
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
     protected function setTranslatedAttribute(string $attribute, string | array | null $value): void
     {
-        // Bilingual storage is disabled: the value is persisted verbatim so the
-        // Filament forms and rich editors keep receiving plain strings. Arrays are
-        // still accepted so existing callers stay compatible.
-        if (is_array($value)) {
-            $value = $value['id'] ?? $value['en'] ?? null;
+        unset($this->pendingTranslationAttributes[$attribute]);
+
+        if ($value === null) {
+            $this->attributes[$attribute] = null;
+
+            return;
         }
 
-        $this->attributes[$attribute] = $value;
+        if (is_string($value) && str_starts_with(trim($value), '{')) {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded) && (isset($decoded['id']) || isset($decoded['en']))) {
+                $value = $decoded;
+            }
+        }
+
+        if (is_array($value)) {
+            $indonesian = $value['id'] ?? null;
+            $english = $value['en'] ?? null;
+        } else {
+            $indonesian = $value;
+            $english = null;
+        }
+
+        if ($indonesian === null && $english === null) {
+            $this->attributes[$attribute] = null;
+
+            return;
+        }
+
+        $this->attributes[$attribute] = json_encode([
+            'id' => $indonesian,
+            'en' => $english ?? $indonesian,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     protected function shouldQueueTranslations(): bool
