@@ -43,15 +43,17 @@ return [
         ],
 
         's3' => [
-            'driver' => 's3',
+            'driver' => env('AWS_BUCKET') && env('AWS_ACCESS_KEY_ID') ? 's3' : 'local',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
-            'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL'),
+            'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+            'bucket' => env('AWS_BUCKET', 'public'),
+            'url' => env('AWS_URL', env('APP_URL') . '/storage'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
-            'throw' => (bool) env('AWS_THROW', true),
+            'throw' => (bool) env('AWS_THROW', false),
+            'root' => storage_path('app/public'),
+            'visibility' => 'public',
             'http' => [
                 'verify' => env('AWS_VERIFY', env('APP_ENV') === 'production'),
             ],

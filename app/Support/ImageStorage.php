@@ -79,10 +79,14 @@ final class ImageStorage
             return null;
         }
 
-        return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes(10), [
-            'ResponseContentDisposition' => 'inline',
-            'ResponseContentType' => 'image/webp',
-        ]);
+        try {
+            return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes(10), [
+                'ResponseContentDisposition' => 'inline',
+                'ResponseContentType' => 'image/webp',
+            ]);
+        } catch (Throwable) {
+            return self::publicUrl($path);
+        }
     }
 
     public static function publicUrl(?string $path): ?string

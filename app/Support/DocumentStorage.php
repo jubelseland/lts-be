@@ -157,7 +157,11 @@ final class DocumentStorage
             'ResponseContentType' => $mimeType,
         ]);
 
-        return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes(10), $options);
+        try {
+            return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes(10), $options);
+        } catch (Throwable) {
+            return Storage::disk('s3')->url($path);
+        }
     }
 
     public static function download(string $path, ?string $downloadName = null, ?string $mimeType = null): mixed
