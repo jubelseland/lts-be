@@ -58,6 +58,11 @@ class HomeBanner extends Model
         $this->setTranslatedAttribute('description', $value);
     }
 
+    public function getDescriptionAttribute(): ?string
+    {
+        return $this->translated('description');
+    }
+
     public function getDescriptionIdAttribute(): ?string
     {
         return $this->translated('description');

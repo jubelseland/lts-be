@@ -59,6 +59,11 @@ class Announcement extends Model
         $this->setTranslatedAttribute('content', $value);
     }
 
+    public function getTitleAttribute(): ?string
+    {
+        return $this->translated('title');
+    }
+
     public function getTitleIdAttribute(): ?string
     {
         return $this->translated('title');
@@ -67,6 +72,11 @@ class Announcement extends Model
     public function setTitleIdAttribute(?string $value): void
     {
         $this->setTranslatedAttribute('title', $value);
+    }
+
+    public function getContentAttribute(): ?string
+    {
+        return $this->translated('content');
     }
 
     public function getContentIdAttribute(): ?string

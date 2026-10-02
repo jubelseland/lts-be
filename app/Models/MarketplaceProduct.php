@@ -122,6 +122,11 @@ class MarketplaceProduct extends Model
         $this->setTranslatedAttribute('description', $value);
     }
 
+    public function getNameAttribute(): ?string
+    {
+        return $this->translated('name');
+    }
+
     public function getNameIdAttribute(): ?string
     {
         return $this->translated('name');
@@ -130,6 +135,11 @@ class MarketplaceProduct extends Model
     public function setNameIdAttribute(?string $value): void
     {
         $this->setTranslatedAttribute('name', $value);
+    }
+
+    public function getDescriptionAttribute(): ?string
+    {
+        return $this->translated('description');
     }
 
     public function getDescriptionIdAttribute(): ?string

@@ -13,6 +13,27 @@ final class RichEditorStorage
     public static function configure(RichEditor $editor, string $directory): RichEditor
     {
         return $editor
+            ->formatStateUsing(function (mixed $state): ?string {
+                if (is_array($state)) {
+                    $state = $state['id'] ?? $state['en'] ?? null;
+                }
+
+                if (is_string($state) && str_starts_with(trim($state), '{')) {
+                    $decoded = json_decode($state, true);
+                    if (is_array($decoded) && (isset($decoded['id']) || isset($decoded['en']))) {
+                        $state = $decoded['id'] ?? $decoded['en'] ?? null;
+                    }
+                }
+
+                return is_string($state) ? $state : null;
+            })
+            ->dehydrateStateUsing(function (mixed $state): ?string {
+                if (is_array($state)) {
+                    $state = $state['id'] ?? $state['en'] ?? null;
+                }
+
+                return is_string($state) ? $state : null;
+            })
             ->fileAttachmentsDisk('s3')
             ->fileAttachmentsDirectory($directory)
             ->fileAttachmentsVisibility('public')

@@ -43,6 +43,11 @@ class FinanceBill extends Model
         $this->setTranslatedAttribute('title', $value);
     }
 
+    public function getTitleAttribute(): ?string
+    {
+        return $this->translated('title');
+    }
+
     public function getTitleIdAttribute(): ?string
     {
         return $this->translated('title');
@@ -57,6 +62,11 @@ class FinanceBill extends Model
     public function setNotesAttribute(string | array | null $value): void
     {
         $this->setTranslatedAttribute('notes', $value);
+    }
+
+    public function getNotesAttribute(): ?string
+    {
+        return $this->translated('notes');
     }
 
     public function getNotesIdAttribute(): ?string
