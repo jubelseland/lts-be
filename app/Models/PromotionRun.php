@@ -14,7 +14,7 @@ class PromotionRun extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['tenant_id', 'effective_date', 'idempotency_key', 'executed_by', 'executed_at', 'promoted_count', 'summary', 'created_at'];
+    protected $fillable = ['tenant_id', 'effective_date', 'executed_by', 'executed_at', 'promoted_count', 'summary', 'created_at'];
 
     protected $casts = ['effective_date' => 'date', 'executed_at' => 'datetime', 'promoted_count' => 'integer', 'summary' => 'array', 'created_at' => 'datetime'];
 

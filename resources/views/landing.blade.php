@@ -31,12 +31,19 @@
 
                     {{-- Action & Animated Stats --}}
                     <div class="mt-8 md:mt-10 flex flex-wrap items-center gap-6 sm:gap-8">
-                        {{-- Button Daftar --}}
+                        @php
+                            $isUserLoggedIn = auth()->check() || auth('platform')->check();
+                            $heroCtaUrl = $isUserLoggedIn
+                                ? (auth('platform')->check() ? url('/platform') : url('/app'))
+                                : url('/app/login');
+                            $heroCtaLabel = $isUserLoggedIn ? 'Masuk ke Dashboard' : 'Daftar Sekarang';
+                        @endphp
+                        {{-- Button Daftar / Dashboard --}}
                         <a
-                            href="{{ url('/app/login') }}"
+                            href="{{ $heroCtaUrl }}"
                             class="group inline-flex h-12 md:h-13 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#C91D2E] to-[#A31624] px-8 text-base font-bold text-white shadow-lg shadow-red-900/25 transition-all duration-200 hover:scale-105 hover:shadow-xl hover:shadow-red-900/35 active:scale-95"
                         >
-                            <span>Daftar Sekarang</span>
+                            <span>{{ $heroCtaLabel }}</span>
                             <svg class="size-4.5 transition-transform duration-200 group-hover:translate-x-1" viewBox="0 0 20 20" fill="currentColor">
                                 <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
                             </svg>

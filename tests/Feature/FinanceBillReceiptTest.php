@@ -28,7 +28,6 @@ test('paid bills can be rendered as receipts using tenant and payment data', fun
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'channel' => 'transfer',
         'external_reference' => 'VA-123456',
         'status' => 'paid',
     ]);

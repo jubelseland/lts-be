@@ -85,7 +85,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $this->timestamps($table);
             $table->unique(['training_session_id', 'coach_profile_id'], 'coach_attendance_session_coach_unique');
-            $table->index(['tenant_id', 'coach_profile_id', 'created_at'], 'coach_attendance_coach_created_idx');
+            $table->index(['tenant_id', 'coach_profile_id', 'created_at'], 'coach_attendance_tenant_coach_created_index');
         });
 
         Schema::create('student_leave_requests', function (Blueprint $table): void {

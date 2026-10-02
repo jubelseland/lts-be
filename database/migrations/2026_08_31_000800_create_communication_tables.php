@@ -72,6 +72,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
+            // MySQL cannot build a unique key on a TEXT column without a prefix length.
             $table->string('token', 255)->unique();
             $table->string('platform', 20)->nullable();
             $table->boolean('is_active')->default(true);

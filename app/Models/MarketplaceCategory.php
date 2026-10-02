@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class MarketplaceCategory extends Model
 {
@@ -20,7 +21,7 @@ class MarketplaceCategory extends Model
 
     protected $fillable = ['tenant_id', 'code', 'icon', 'name', 'name_id', 'sort_order', 'is_active'];
 
-    protected $casts = ['name' => 'array', 'sort_order' => 'integer', 'is_active' => 'boolean'];
+    protected $casts = ['sort_order' => 'integer', 'is_active' => 'boolean'];
 
     protected static function booted(): void
     {
@@ -47,6 +48,12 @@ class MarketplaceCategory extends Model
             $category->sort_order = (int) static::query()
                 ->where('tenant_id', $category->tenant_id)
                 ->max('sort_order') + 1;
+        });
+
+        static::deleting(function (MarketplaceCategory $category): void {
+            if ($category->hasProducts()) {
+                throw new LogicException($category->deletionRestrictionMessage());
+            }
         });
     }
 
@@ -80,7 +87,7 @@ class MarketplaceCategory extends Model
 
     public function hasProducts(): bool
     {
-        return $this->products()->exists();
+        return (int) ($this->getAttribute('products_count') ?? $this->products()->count()) > 0;
     }
 
     public function deletionRestrictionMessage(): string

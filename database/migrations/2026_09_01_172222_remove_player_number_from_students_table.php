@@ -13,15 +13,12 @@ return new class extends Migration
             return;
         }
 
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            DB::statement('DROP INDEX IF EXISTS students_tenant_player_number_unique');
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'mysql') {
+            DB::statement('DROP INDEX students_tenant_player_number_unique ON students');
         } else {
-            try {
-                Schema::table('students', function (Blueprint $table): void {
-                    $table->dropUnique('students_tenant_player_number_unique');
-                });
-            } catch (Throwable) {
-            }
+            DB::statement('DROP INDEX IF EXISTS students_tenant_player_number_unique');
         }
 
         Schema::table('students', function (Blueprint $table): void {
@@ -39,10 +36,8 @@ return new class extends Migration
             $table->string('player_number', 50)->nullable();
         });
 
-        if (DB::connection()->getDriverName() === 'pgsql') {
+        if (DB::connection()->getDriverName() !== 'mysql') {
             DB::statement('CREATE UNIQUE INDEX students_tenant_player_number_unique ON students (tenant_id, player_number) WHERE player_number IS NOT NULL');
-        } else {
-            DB::statement('CREATE UNIQUE INDEX students_tenant_player_number_unique ON students (tenant_id, player_number)');
         }
     }
 };

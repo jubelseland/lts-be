@@ -16,15 +16,37 @@ class StudentAttendanceEntry extends Model
 
     public const SOURCE_MANUAL = 'manual';
 
+    public const SOURCE_SELFIE = 'selfie';
+
     /** @return list<string> */
     public static function statuses(): array
     {
         return ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'];
     }
 
-    protected $fillable = ['tenant_id', 'training_session_id', 'student_id', 'status', 'source', 'checked_at', 'recorded_by', 'notes'];
+    protected $fillable = [
+        'tenant_id',
+        'training_session_id',
+        'student_id',
+        'status',
+        'source',
+        'checked_at',
+        'recorded_by',
+        'notes',
+        'check_in_latitude',
+        'check_in_longitude',
+        'check_in_distance_meters',
+        'check_in_radius_snapshot',
+        'check_in_selfie_path',
+    ];
 
-    protected $casts = ['checked_at' => 'datetime'];
+    protected $casts = [
+        'checked_at' => 'datetime',
+        'check_in_latitude' => 'decimal:7',
+        'check_in_longitude' => 'decimal:7',
+        'check_in_distance_meters' => 'decimal:2',
+        'check_in_radius_snapshot' => 'integer',
+    ];
 
     public function tenant(): BelongsTo
     {

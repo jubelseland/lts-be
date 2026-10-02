@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Services\NameCodeGenerator;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class BillType extends Model
 {
@@ -30,6 +32,12 @@ class BillType extends Model
                     'code',
                     100,
                 );
+            }
+        });
+
+        static::deleting(function (BillType $billType): void {
+            if ($billType->hasRelatedRecords()) {
+                throw new LogicException($billType->deletionRestrictionMessage());
             }
         });
     }
@@ -57,5 +65,39 @@ class BillType extends Model
     public function scholarships(): BelongsToMany
     {
         return $this->belongsToMany(Scholarship::class, 'scholarship_bill_types')->using(ScholarshipBillType::class)->withTimestamps('created_at', false);
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        return $this->relatedRecordCounts() !== [];
+    }
+
+    /** @return array<string, int> */
+    public function relatedRecordCounts(): array
+    {
+        $counts = [
+            'aturan tagihan' => $this->relatedCount('billing_rules_count', fn (): int => $this->billingRules()->count()),
+            'penyesuaian tagihan siswa' => $this->relatedCount('student_fee_overrides_count', fn (): int => $this->studentFeeOverrides()->count()),
+            'tagihan siswa' => $this->relatedCount('finance_bills_count', fn (): int => $this->financeBills()->count()),
+            'program beasiswa' => $this->relatedCount('scholarships_count', fn (): int => $this->scholarships()->count()),
+        ];
+
+        return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        $relatedRecords = collect($this->relatedRecordCounts())
+            ->map(fn (int $count, string $label): string => "{$label} ({$count})")
+            ->implode(', ');
+
+        return "Jenis tagihan tidak dapat dihapus karena masih digunakan pada {$relatedRecords}.";
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback): int
+    {
+        return array_key_exists($attribute, $this->getAttributes())
+            ? (int) $this->getAttribute($attribute)
+            : $fallback();
     }
 }

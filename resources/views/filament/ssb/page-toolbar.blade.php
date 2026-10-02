@@ -47,6 +47,19 @@
     </div>
 
     <div class="ssb-page-toolbar__end">
+        <a
+            href="{{ url('/') }}"
+            class="ssb-toolbar-landing-btn"
+            title="Lihat Website"
+            aria-label="Lihat Website"
+        >
+            <x-filament::icon
+                :icon="\Filament\Support\Icons\Heroicon::OutlinedGlobeAlt"
+                class="h-4 w-4"
+            />
+            <span>Lihat Website</span>
+        </a>
+
         <div id="ssb-tour-help" class="ssb-help-menu">
             <button
                 type="button"

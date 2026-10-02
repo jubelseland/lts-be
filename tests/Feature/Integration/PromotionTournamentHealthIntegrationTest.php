@@ -59,17 +59,15 @@ test('promotion preview and execute move a student exactly once and preserve one
     $preview = app(PreviewPromotion::class)($this->admin, []);
     $run = app(ExecutePromotion::class)($this->admin, [
         'effective_date' => '2027-01-01',
-        'idempotency_key' => 'phase-12-promotion',
     ]);
-    $retry = app(ExecutePromotion::class)($this->admin, [
+
+    expect(fn (): mixed => app(ExecutePromotion::class)($this->admin, [
         'effective_date' => '2027-01-01',
-        'idempotency_key' => 'phase-12-promotion',
-    ]);
+    ]))->toThrow(ApiException::class, 'Kenaikan untuk tanggal tersebut sudah pernah dijalankan');
 
     expect(collect($preview)->firstWhere('student_id', $student->id)['status'])->toBe('ready')
         ->and($run->promoted_count)->toBe(1)
-        ->and($retry->id)->toBe($run->id)
-        ->and(PromotionRun::query()->where('idempotency_key', 'phase-12-promotion')->count())->toBe(1)
+        ->and(PromotionRun::query()->whereDate('effective_date', '2027-01-01')->count())->toBe(1)
         ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->count())->toBe(1)
         ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->value('squad_id'))->toBe($toSquad->id)
         ->and(StudentSquadMembership::query()->where('student_id', $student->id)->where('status', 'active')->value('source'))->toBe(StudentSquadMembership::SOURCE_PROMOTION);
@@ -77,7 +75,6 @@ test('promotion preview and execute move a student exactly once and preserve one
     $foreignSquad = Squad::factory()->create();
     expect(fn (): mixed => app(ExecutePromotion::class)($this->admin, [
         'effective_date' => '2027-01-01',
-        'idempotency_key' => 'phase-12-foreign-promotion',
         'overrides' => [['student_id' => $student->id, 'squad_id' => $foreignSquad->id]],
     ]))->toThrow(ApiException::class);
 });

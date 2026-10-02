@@ -23,7 +23,7 @@ class Notification extends Model
 
     protected $fillable = ['tenant_id', 'user_id', 'type', 'title', 'title_id', 'message', 'message_id', 'data', 'source_type', 'source_id', 'read_at', 'created_at'];
 
-    protected $casts = ['title' => 'array', 'message' => 'array', 'data' => 'array', 'read_at' => 'datetime', 'created_at' => 'datetime'];
+    protected $casts = ['data' => 'array', 'read_at' => 'datetime', 'created_at' => 'datetime'];
 
     protected $appends = ['status'];
 

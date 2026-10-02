@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Exceptions\ApiException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 final class ImageStorage
 {
@@ -50,10 +52,19 @@ final class ImageStorage
             throw new RuntimeException('Gambar tidak dapat dibaca.');
         }
 
-        $stored = Storage::disk('s3')->put($path, ImageOptimizer::optimizeToWebp($realPath), [
-            'visibility' => $visibility,
-            'ContentType' => 'image/webp',
-        ]);
+        try {
+            $stored = Storage::disk('s3')->put($path, ImageOptimizer::optimizeToWebp($realPath), [
+                'visibility' => $visibility,
+                'ContentType' => 'image/webp',
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Gambar gagal disimpan ke S3: ' . $e->getMessage(), [
+                'path' => $path,
+                'exception' => $e,
+            ]);
+
+            throw new RuntimeException('Gambar gagal disimpan: ' . $e->getMessage(), 0, $e);
+        }
 
         if (! $stored) {
             throw new RuntimeException('Gambar gagal disimpan.');

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use LogicException;
 
 class Role extends Model
 {
@@ -16,6 +17,15 @@ class Role extends Model
     protected $fillable = ['tenant_id', 'code', 'name', 'is_system'];
 
     protected $casts = ['is_system' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Role $role): void {
+            if ($role->is_system) {
+                throw new LogicException('Peran sistem tidak dapat dihapus.');
+            }
+        });
+    }
 
     public function tenant(): BelongsTo
     {

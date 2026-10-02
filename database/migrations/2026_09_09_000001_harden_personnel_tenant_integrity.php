@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
@@ -9,11 +8,17 @@ return new class extends Migration
     public function up(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {
-            DB::statement('CREATE UNIQUE INDEX employees_tenant_employee_number_unique ON employees (tenant_id, employee_number)');
+            // MySQL has no partial indexes; it already treats NULLs as distinct
+            // in unique keys, so the plain unique index is equivalent.
+            $predicate = DB::connection()->getDriverName() === 'sqlite' ? ' WHERE employee_number IS NOT NULL' : '';
+
+            DB::statement("CREATE UNIQUE INDEX employees_tenant_employee_number_unique ON employees (tenant_id, employee_number){$predicate}");
 
             return;
         }
 
+        // MySQL implicitly commits on DDL, so only PostgreSQL wraps this in a
+        // transaction.
         DB::transaction(function (): void {
             DB::statement('CREATE UNIQUE INDEX students_tenant_id_unique ON students (tenant_id, id)');
             DB::statement('CREATE UNIQUE INDEX squads_tenant_id_unique ON squads (tenant_id, id)');
@@ -35,12 +40,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {
-            try {
-                Schema::table('employees', function (Blueprint $table): void {
-                    $table->dropUnique('employees_tenant_employee_number_unique');
-                });
-            } catch (Throwable) {
-            }
+            DB::statement('DROP INDEX employees_tenant_employee_number_unique ON employees');
 
             return;
         }

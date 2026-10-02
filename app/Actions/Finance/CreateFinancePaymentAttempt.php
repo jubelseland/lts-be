@@ -5,10 +5,10 @@ namespace App\Actions\Finance;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\NotificationService;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 final class CreateFinancePaymentAttempt
@@ -17,82 +17,87 @@ final class CreateFinancePaymentAttempt
         private readonly NotificationService $notifications,
     ) {}
 
-    /** @param array{amount: int|float|string, channel: string, idempotency_key: string} $data */
+    /** @param array{amount: int|float|string, payment_method_id: string} $data */
     public function __invoke(User $user, FinanceBill $bill, array $data): FinancePaymentAttempt
     {
-        try {
-            $attempt = DB::transaction(function () use ($user, $bill, $data): FinancePaymentAttempt {
-                $existing = FinancePaymentAttempt::query()
-                    ->where('tenant_id', $user->tenant_id)
-                    ->where('idempotency_key', $data['idempotency_key'])
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($existing !== null) {
-                    if ((string) $existing->finance_bill_id !== (string) $bill->id || (float) $existing->amount !== (float) $data['amount']) {
-                        throw new ApiException('IDEMPOTENCY_CONFLICT', 'Idempotency key sudah digunakan untuk pembayaran lain', 409);
-                    }
-
-                    return $existing;
-                }
-
-                if (in_array($bill->status, ['paid', 'cancelled'], true)) {
-                    throw new ApiException('BILL_NOT_PAYABLE', 'Tagihan tidak dapat dibayar pada status saat ini', 422);
-                }
-
-                $outstanding = max((float) $bill->amount_due - (float) $bill->payments()->sum('amount_paid'), 0);
-                if ((float) $data['amount'] > $outstanding) {
-                    throw new ApiException('AMOUNT_EXCEEDS_OUTSTANDING', 'Nominal pembayaran melebihi sisa tagihan', 422);
-                }
-
-                return FinancePaymentAttempt::query()->create([
-                    'tenant_id' => $user->tenant_id,
-                    'finance_bill_id' => $bill->id,
-                    'provider' => 'offline',
-                    'channel' => $data['channel'],
-                    'amount' => $data['amount'],
-                    'idempotency_key' => $data['idempotency_key'],
-                    'status' => 'pending',
-                ]);
-            });
-
-            if ($attempt->wasRecentlyCreated) {
-                $bill->loadMissing('student');
-                $student = $bill->getRelation('student');
-                $studentName = $student instanceof Student ? $student->name : $user->getFilamentName();
-                $amount = 'Rp ' . number_format((float) $attempt->amount, 0, ',', '.');
-
-                $this->notifications->createForUsers(
-                    $this->notifications->admins((string) $user->tenant_id),
-                    'finance_payment_attempt_created',
-                    ['id' => 'Pembayaran baru · ' . $studentName, 'en' => 'New payment · ' . $studentName],
-                    ['id' => 'Siswa ' . $studentName . ' mengirim pembayaran ' . $amount . ' untuk tagihan "' . $bill->title . '". Pembayaran menunggu verifikasi Admin.', 'en' => 'Student ' . $studentName . ' submitted a payment of ' . $amount . ' for bill "' . $bill->title . '". The payment is awaiting administrator verification.'],
-                    [
-                        'finance_bill_id' => (string) $bill->id,
-                        'payment_attempt_id' => (string) $attempt->id,
-                        'status' => $attempt->status,
-                        'subject_name' => $studentName,
-                        'subject_label' => 'Siswa',
-                        'bill_title' => $bill->title,
-                        'amount' => $amount,
-                        'context' => 'Tagihan: ' . $bill->title . '; Nominal: ' . $amount . '.',
-                    ],
-                    $attempt,
-                );
-            }
-
-            return $attempt;
-        } catch (UniqueConstraintViolationException) {
-            $existing = FinancePaymentAttempt::query()
+        $attempt = DB::transaction(function () use ($user, $bill, $data): FinancePaymentAttempt {
+            $lockedBill = FinanceBill::query()
                 ->where('tenant_id', $user->tenant_id)
-                ->where('idempotency_key', $data['idempotency_key'])
+                ->whereKey($bill->id)
+                ->lockForUpdate()
                 ->firstOrFail();
 
-            if ((string) $existing->finance_bill_id !== (string) $bill->id || (float) $existing->amount !== (float) $data['amount']) {
-                throw new ApiException('IDEMPOTENCY_CONFLICT', 'Idempotency key sudah digunakan untuk pembayaran lain', 409);
+            if ($lockedBill->status === 'paid') {
+                throw new ApiException('BILL_ALREADY_PAID', 'Tagihan ini sudah lunas. Tidak perlu mengirim pembayaran lagi.', 409);
             }
 
-            return $existing;
-        }
+            if ($lockedBill->status === 'cancelled') {
+                throw new ApiException('BILL_NOT_PAYABLE', 'Tagihan ini tidak dapat dibayar lagi', 422);
+            }
+
+            $pendingAttemptExists = FinancePaymentAttempt::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('finance_bill_id', $lockedBill->id)
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->exists();
+
+            if ($pendingAttemptExists) {
+                throw new ApiException('PAYMENT_ALREADY_SUBMITTED', 'Anda sudah mengirim pembayaran untuk tagihan ini. Silakan menunggu verifikasi admin.', 409);
+            }
+
+            $outstanding = max((float) $lockedBill->amount_due - (float) $lockedBill->payments()->sum('amount_paid'), 0);
+            if ($outstanding <= 0) {
+                throw new ApiException('BILL_ALREADY_PAID', 'Pembayaran untuk tagihan ini sudah tercatat. Silakan menunggu pembaruan dari admin.', 409);
+            }
+
+            if ((float) $data['amount'] > $outstanding) {
+                throw new ApiException('AMOUNT_EXCEEDS_OUTSTANDING', 'Nominal pembayaran melebihi sisa tagihan', 422);
+            }
+
+            $paymentMethodExists = PaymentMethod::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($data['payment_method_id'])
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $paymentMethodExists) {
+                throw new ApiException('PAYMENT_METHOD_NOT_AVAILABLE', 'Metode pembayaran tidak tersedia', 422);
+            }
+
+            return FinancePaymentAttempt::query()->create([
+                'tenant_id' => $user->tenant_id,
+                'finance_bill_id' => $lockedBill->id,
+                'payment_method_id' => $data['payment_method_id'],
+                'provider' => 'offline',
+                'amount' => $data['amount'],
+                'status' => 'pending',
+            ]);
+        });
+
+        $bill->loadMissing('student');
+        $student = $bill->getRelation('student');
+        $studentName = $student instanceof Student ? $student->name : $user->getFilamentName();
+        $amount = 'Rp ' . number_format((float) $attempt->amount, 0, ',', '.');
+
+        $this->notifications->createForUsers(
+            $this->notifications->financePaymentReviewers((string) $user->tenant_id),
+            'finance_payment_attempt_created',
+            ['id' => 'Pembayaran baru · ' . $studentName, 'en' => 'New payment · ' . $studentName],
+            ['id' => 'Siswa ' . $studentName . ' mengirim pembayaran ' . $amount . ' untuk tagihan "' . $bill->title_id . '". Pembayaran menunggu verifikasi Admin.', 'en' => 'Student ' . $studentName . ' submitted a payment of ' . $amount . ' for bill "' . $bill->title_id . '". The payment is awaiting administrator verification.'],
+            [
+                'finance_bill_id' => (string) $bill->id,
+                'payment_attempt_id' => (string) $attempt->id,
+                'status' => $attempt->status,
+                'subject_name' => $studentName,
+                'subject_label' => 'Siswa',
+                'bill_title' => $bill->title_id,
+                'amount' => $amount,
+                'context' => 'Tagihan: ' . $bill->title_id . '; Nominal: ' . $amount . '.',
+            ],
+            $attempt,
+        );
+
+        return $attempt;
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Models\Concerns;
 
 use App\Jobs\TranslateModelAttribute;
-use App\Services\TranslationService;
 use Illuminate\Database\Eloquent\Model;
 
 trait HasTranslatedAttributes
@@ -57,31 +56,16 @@ trait HasTranslatedAttributes
     /** @param string|array{id?: string|null, en?: string|null}|null $value */
     protected function setTranslatedAttribute(string $attribute, string | array | null $value): void
     {
-        if (is_array($value)) {
-            unset($this->pendingTranslationAttributes[$attribute]);
-            $indonesian = $value['id'] ?? null;
-            $english = $value['en'] ?? null;
-        } else {
-            $indonesian = $value;
-            unset($this->pendingTranslationAttributes[$attribute]);
+        unset($this->pendingTranslationAttributes[$attribute]);
 
-            if (blank($value)) {
-                $english = null;
-            } elseif ($this->shouldQueueTranslations()) {
-                $english = (string) $value;
-                $this->pendingTranslationAttributes[$attribute] = (string) $value;
-            } else {
-                $english = app(TranslationService::class)->translateToEnglish(
-                    (string) $value,
-                    $attribute === 'content' ? 'html' : 'text',
-                );
-            }
+        // Bilingual storage is disabled: the value is persisted verbatim so the
+        // Filament forms and rich editors keep receiving plain strings. Arrays are
+        // still accepted so existing callers stay compatible.
+        if (is_array($value)) {
+            $value = $value['id'] ?? $value['en'] ?? null;
         }
 
-        $this->attributes[$attribute] = json_encode([
-            'id' => $indonesian,
-            'en' => $english,
-        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->attributes[$attribute] = $value;
     }
 
     protected function shouldQueueTranslations(): bool
@@ -89,5 +73,16 @@ trait HasTranslatedAttributes
         return filled(config('services.google_translate.key'))
             && (bool) config('services.google_translate.async', true)
             && config('queue.default') !== 'sync';
+    }
+
+    public function translationFormat(string $attribute): string
+    {
+        return static::translatedAttributeFormats()[$attribute] ?? 'text';
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['content' => 'html'];
     }
 }

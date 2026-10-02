@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\StudentPhotoStorage;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -95,19 +96,26 @@ class Student extends Model
     public function relatedRecordCounts(): array
     {
         $counts = [
-            'keanggotaan tim' => $this->squadMemberships()->count(),
-            'data kehadiran' => $this->attendanceEntries()->count(),
-            'pengajuan izin' => $this->leaveRequests()->count(),
-            'laporan pemain' => $this->reports()->count(),
-            'prestasi' => $this->achievements()->count(),
-            'tagihan keuangan' => $this->financeBills()->count(),
-            'penyesuaian biaya' => $this->feeOverrides()->count(),
-            'beasiswa' => $this->scholarships()->count(),
-            'data cedera' => $this->injuries()->count(),
-            'roster turnamen' => $this->tournamentRosters()->count(),
+            'keanggotaan tim' => $this->relatedCount('squad_memberships_count', fn (): int => $this->squadMemberships()->count()),
+            'data kehadiran' => $this->relatedCount('attendance_entries_count', fn (): int => $this->attendanceEntries()->count()),
+            'pengajuan izin' => $this->relatedCount('leave_requests_count', fn (): int => $this->leaveRequests()->count()),
+            'laporan pemain' => $this->relatedCount('reports_count', fn (): int => $this->reports()->count()),
+            'prestasi' => $this->relatedCount('achievements_count', fn (): int => $this->achievements()->count()),
+            'tagihan keuangan' => $this->relatedCount('finance_bills_count', fn (): int => $this->financeBills()->count()),
+            'penyesuaian biaya' => $this->relatedCount('fee_overrides_count', fn (): int => $this->feeOverrides()->count()),
+            'beasiswa' => $this->relatedCount('scholarships_count', fn (): int => $this->scholarships()->count()),
+            'data cedera' => $this->relatedCount('injuries_count', fn (): int => $this->injuries()->count()),
+            'roster turnamen' => $this->relatedCount('tournament_rosters_count', fn (): int => $this->tournamentRosters()->count()),
         ];
 
         return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback): int
+    {
+        return array_key_exists($attribute, $this->getAttributes())
+            ? (int) $this->getAttribute($attribute)
+            : $fallback();
     }
 
     public function deletionRestrictionMessage(): string

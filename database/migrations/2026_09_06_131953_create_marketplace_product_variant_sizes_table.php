@@ -16,7 +16,9 @@ return new class extends Migration
         Schema::create('marketplace_product_variant_sizes', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignUuid('marketplace_product_variant_id')->constrained('marketplace_product_variants', indexName: 'mp_sizes_variant_foreign')->cascadeOnDelete();
+            $table->uuid('marketplace_product_variant_id');
+            $table->foreign('marketplace_product_variant_id', 'mpvs_variant_fk')
+                ->references('id')->on('marketplace_product_variants')->cascadeOnDelete();
             $table->string('size', 40);
             $table->decimal('price', 14, 2)->nullable();
             $table->unsignedInteger('stock_quantity')->default(0);
@@ -60,8 +62,10 @@ return new class extends Migration
         }
 
         Schema::table('marketplace_product_variants', function (Blueprint $table): void {
-            $table->index('marketplace_product_id', 'mp_variants_product_id_idx');
-            $table->dropUnique('mp_product_variants_prod_color_size_unique');
+            // MySQL uses the composite unique as the supporting index for the
+            // marketplace_product_id foreign key, so index it before dropping.
+            $table->index('marketplace_product_id', 'mpv_product_index');
+            $table->dropUnique('marketplace_variants_product_color_size_unique');
             $table->dropColumn(['color', 'size', 'price', 'stock_quantity']);
         });
 
@@ -70,7 +74,9 @@ return new class extends Migration
         });
 
         Schema::table('marketplace_order_items', function (Blueprint $table): void {
-            $table->foreignUuid('marketplace_product_variant_size_id')->nullable()->after('marketplace_product_variant_id')->constrained('marketplace_product_variant_sizes', indexName: 'mp_order_items_variant_size_foreign')->nullOnDelete();
+            $table->uuid('marketplace_product_variant_size_id')->nullable()->after('marketplace_product_variant_id');
+            $table->foreign('marketplace_product_variant_size_id', 'moi_variant_size_fk')
+                ->references('id')->on('marketplace_product_variant_sizes')->nullOnDelete();
             $table->string('variant_name_snapshot', 100)->nullable()->after('product_name_snapshot');
         });
 
@@ -96,7 +102,9 @@ return new class extends Migration
         });
 
         Schema::table('marketplace_cart_items', function (Blueprint $table): void {
-            $table->foreignUuid('marketplace_product_variant_size_id')->nullable()->after('marketplace_product_variant_id')->constrained('marketplace_product_variant_sizes', indexName: 'mp_cart_items_variant_size_foreign')->nullOnDelete();
+            $table->uuid('marketplace_product_variant_size_id')->nullable()->after('marketplace_product_variant_id');
+            $table->foreign('marketplace_product_variant_size_id', 'mci_variant_size_fk')
+                ->references('id')->on('marketplace_product_variant_sizes')->nullOnDelete();
             $table->dropUnique('marketplace_cart_items_product_variant_unique');
             $table->unique([
                 'marketplace_cart_id',
@@ -136,7 +144,7 @@ return new class extends Migration
 
         Schema::table('marketplace_cart_items', function (Blueprint $table): void {
             $table->dropUnique('marketplace_cart_items_product_variant_size_unique');
-            $table->dropForeign('mp_cart_items_variant_size_foreign');
+            $table->dropForeign(['marketplace_product_variant_size_id']);
             $table->dropColumn('marketplace_product_variant_size_id');
             $table->unique([
                 'marketplace_cart_id',
@@ -146,7 +154,7 @@ return new class extends Migration
         });
 
         Schema::table('marketplace_order_items', function (Blueprint $table): void {
-            $table->dropForeign('mp_order_items_variant_size_foreign');
+            $table->dropForeign(['marketplace_product_variant_size_id']);
             $table->dropColumn(['marketplace_product_variant_size_id', 'variant_name_snapshot']);
             $table->string('color_snapshot', 80)->nullable();
         });
@@ -156,8 +164,7 @@ return new class extends Migration
             $table->string('size', 40)->nullable();
             $table->decimal('price', 14, 2)->nullable();
             $table->unsignedInteger('stock_quantity')->default(0);
-            $table->unique(['marketplace_product_id', 'color', 'size'], 'mp_product_variants_prod_color_size_unique');
-            $table->dropIndex('mp_variants_product_id_idx');
+            $table->unique(['marketplace_product_id', 'color', 'size'], 'marketplace_variant_sizes_product_color_size_unique');
             $table->dropColumn('name');
         });
 

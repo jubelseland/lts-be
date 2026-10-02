@@ -11,7 +11,6 @@ use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
@@ -32,7 +31,7 @@ class PromotionRunResource extends TenantResource
 
     protected static string $viewPermission = 'promotion.view';
 
-    protected static array $formFields = ['effective_date' => 'date', 'idempotency_key' => 'text', 'promoted_count' => 'number', 'summary' => 'textarea'];
+    protected static array $formFields = ['effective_date' => 'date', 'promoted_count' => 'number', 'summary' => 'textarea'];
 
     protected static array $tableFields = ['effective_date' => 'date', 'promoted_count' => 'text'];
 
@@ -57,7 +56,6 @@ class PromotionRunResource extends TenantResource
     {
         return [
             static::effectiveDateField(),
-            TextInput::make('idempotency_key')->label('Idempotency key')->required()->maxLength(120),
             static::overridesRepeater(),
         ];
     }

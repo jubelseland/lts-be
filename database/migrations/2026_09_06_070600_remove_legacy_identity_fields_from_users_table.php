@@ -15,24 +15,28 @@ return new class extends Migration
             return;
         }
 
-        if (Schema::getConnection()->getDriverName() === 'pgsql') {
+        $driver = Schema::getConnection()->getDriverName();
+
+        if ($driver === 'pgsql') {
             DB::statement('DROP INDEX IF EXISTS users_tenant_username_unique');
             DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_login_identifier_check');
-        } else {
+        }
+
+        if ($driver === 'mysql') {
+            // Drop the unique key before the column: MySQL would otherwise shrink
+            // UNIQUE (tenant_id, username) down to UNIQUE (tenant_id), which allows
+            // only a single user per tenant. MySQL also enforced the CHECK, which
+            // blocks dropping the username column.
             try {
-                Schema::table('users', function (Blueprint $table): void {
-                    $table->dropUnique('users_tenant_username_unique');
-                });
+                DB::statement('DROP INDEX users_tenant_username_unique ON users');
             } catch (Throwable) {
+                // Index was never created.
             }
 
             try {
                 DB::statement('ALTER TABLE users DROP CHECK users_login_identifier_check');
             } catch (Throwable) {
-                try {
-                    DB::statement('ALTER TABLE users DROP CONSTRAINT users_login_identifier_check');
-                } catch (Throwable) {
-                }
+                // Constraint was never created.
             }
         }
 

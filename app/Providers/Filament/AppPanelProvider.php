@@ -41,6 +41,12 @@ class AppPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        Vite::usePreloadTagAttributes(static function (?string $source, string $url): array | false {
+            $path = parse_url($url, PHP_URL_PATH) ?: $source;
+
+            return is_string($path) && str_ends_with($path, '.css') ? false : [];
+        });
+
         return $panel
             ->id('ssb')
             ->path('app')

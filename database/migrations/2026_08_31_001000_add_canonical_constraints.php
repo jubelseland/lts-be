@@ -150,6 +150,12 @@ return new class extends Migration
         ];
 
         foreach ($checks as $check) {
+            // SQLite cannot ALTER TABLE ... ADD CONSTRAINT; the equivalent CHECK
+            // constraints are declared inline by the create-table migrations.
+            if (DB::connection()->getDriverName() === 'sqlite') {
+                continue;
+            }
+
             DB::statement($check);
         }
 

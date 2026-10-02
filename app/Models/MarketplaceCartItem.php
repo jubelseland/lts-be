@@ -12,7 +12,7 @@ class MarketplaceCartItem extends Model
     use HasFactory;
     use HasUuids;
 
-    protected $fillable = ['marketplace_cart_id', 'marketplace_product_id', 'marketplace_product_variant_id', 'marketplace_product_variant_size_id', 'quantity'];
+    protected $fillable = ['marketplace_cart_id', 'marketplace_product_id', 'marketplace_product_variant_id', 'marketplace_product_variant_size_id', 'marketplace_product_size_id', 'quantity'];
 
     protected $casts = ['quantity' => 'integer'];
 
@@ -38,5 +38,11 @@ class MarketplaceCartItem extends Model
     public function variantSize(): BelongsTo
     {
         return $this->belongsTo(MarketplaceProductVariantSize::class, 'marketplace_product_variant_size_id');
+    }
+
+    /** @return BelongsTo<MarketplaceProductSize, $this> */
+    public function productSize(): BelongsTo
+    {
+        return $this->belongsTo(MarketplaceProductSize::class, 'marketplace_product_size_id');
     }
 }

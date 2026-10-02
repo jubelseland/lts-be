@@ -16,12 +16,11 @@ final class AutomaticSquadPromotionService
     public function runForYear(Tenant $tenant, int $year): ?PromotionRun
     {
         $effectiveDate = Carbon::create($year, 1, 1);
-        $idempotencyKey = 'automatic:' . $year;
 
-        return DB::transaction(function () use ($tenant, $effectiveDate, $idempotencyKey): ?PromotionRun {
+        return DB::transaction(function () use ($tenant, $effectiveDate): ?PromotionRun {
             $existing = PromotionRun::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('idempotency_key', $idempotencyKey)
+                ->whereDate('effective_date', $effectiveDate->toDateString())
                 ->lockForUpdate()
                 ->first();
 
@@ -99,7 +98,6 @@ final class AutomaticSquadPromotionService
             return PromotionRun::query()->create([
                 'tenant_id' => $tenant->getKey(),
                 'effective_date' => $effectiveDate->toDateString(),
-                'idempotency_key' => $idempotencyKey,
                 'executed_by' => $actor->getKey(),
                 'executed_at' => now(),
                 'promoted_count' => count($summary['promoted']),

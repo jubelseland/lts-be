@@ -67,7 +67,7 @@ return new class extends Migration
             $table->date('ends_on')->nullable();
             $table->boolean('is_active')->default(true);
             $this->timestamps($table);
-            $table->index(['tenant_id', 'student_id', 'bill_type_id', 'is_active'], 'student_fee_overrides_student_bill_active_idx');
+            $table->index(['tenant_id', 'student_id', 'bill_type_id', 'is_active'], 'student_fee_overrides_tenant_student_bill_active_index');
         });
 
         Schema::create('finance_bills', function (Blueprint $table): void {

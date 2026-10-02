@@ -15,6 +15,6 @@ class MarketplaceOrderItemFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'marketplace_order_id' => MarketplaceOrder::factory(), 'marketplace_product_id' => MarketplaceProduct::factory(), 'marketplace_product_variant_id' => null, 'marketplace_product_variant_size_id' => null, 'product_name_snapshot' => ['id' => 'Development Jersey', 'en' => 'Development Jersey'], 'variant_name_snapshot' => null, 'size_snapshot' => null, 'unit_price_snapshot' => 250000, 'quantity' => 1, 'created_at' => now()];
+        return ['tenant_id' => Tenant::factory(), 'marketplace_order_id' => MarketplaceOrder::factory(), 'marketplace_product_id' => MarketplaceProduct::factory(), 'marketplace_product_variant_id' => null, 'marketplace_product_variant_size_id' => null, 'marketplace_product_size_id' => null, 'product_name_snapshot' => ['id' => 'Development Jersey', 'en' => 'Development Jersey'], 'variant_name_snapshot' => null, 'size_snapshot' => null, 'unit_price_snapshot' => 250000, 'quantity' => 1, 'created_at' => now()];
     }
 }

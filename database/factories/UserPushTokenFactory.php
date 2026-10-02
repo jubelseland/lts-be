@@ -14,6 +14,6 @@ class UserPushTokenFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'user_id' => User::factory(), 'token' => fake()->unique()->sha256(), 'platform' => 'android', 'is_active' => true, 'last_used_at' => now()];
+        return ['tenant_id' => Tenant::factory(), 'user_id' => User::factory(), 'token' => fake()->unique()->sha256(), 'platform' => 'android', 'client_type' => UserPushToken::CLIENT_PWA, 'is_active' => true, 'last_used_at' => now()];
     }
 }

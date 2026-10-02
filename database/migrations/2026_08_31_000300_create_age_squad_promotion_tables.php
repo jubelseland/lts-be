@@ -77,7 +77,7 @@ return new class extends Migration
             $table->boolean('is_active')->default(true);
             $this->timestamps($table);
             $table->index(['tenant_id', 'squad_id', 'is_active']);
-            $table->index(['tenant_id', 'coach_profile_id', 'is_active'], 'coach_squad_assignments_coach_active_idx');
+            $table->index(['tenant_id', 'coach_profile_id', 'is_active'], 'coach_assignments_tenant_coach_active_index');
         });
 
         Schema::create('squad_progression_rules', function (Blueprint $table): void {

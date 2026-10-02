@@ -34,11 +34,23 @@ class EmployeeLeaveSummaryStats extends ModuleSummaryStats
             ? 'Sesuai rentang tanggal'
             : 'Seluruh periode';
 
+        $summary = (clone $query)
+            ->without(['employee', 'employee.user.roles', 'employee.coachProfile', 'reviewedBy'])
+            ->reorder()
+            ->selectRaw(
+                'COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN employee_leave_requests.status = ? THEN 1 ELSE 0 END), 0) as submitted,
+                COALESCE(SUM(CASE WHEN employee_leave_requests.status = ? THEN 1 ELSE 0 END), 0) as approved,
+                COALESCE(SUM(CASE WHEN employee_leave_requests.status = ? AND employee_leave_requests.start_date <= ? AND employee_leave_requests.end_date >= ? THEN 1 ELSE 0 END), 0) as active_today',
+                ['submitted', 'approved', 'approved', $today, $today],
+            )
+            ->first();
+
         return [
-            $this->stat('Total pengajuan', $this->countValue((clone $query)->count()), $periodDescription, Heroicon::OutlinedDocumentText, 'primary'),
-            $this->stat('Menunggu persetujuan', $this->countValue((clone $query)->where('status', 'submitted')->count()), 'Perlu ditinjau', Heroicon::OutlinedClock, 'warning'),
-            $this->stat('Disetujui', $this->countValue((clone $query)->where('status', 'approved')->count()), 'Pengajuan diterima', Heroicon::OutlinedCheckCircle, 'success'),
-            $this->stat('Izin aktif hari ini', $this->countValue((clone $query)->where('status', 'approved')->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today)->count()), 'Sedang berlangsung', Heroicon::OutlinedCalendarDays, 'info'),
+            $this->stat('Total pengajuan', $this->countValue((int) ($summary?->total ?? 0)), $periodDescription, Heroicon::OutlinedDocumentText, 'primary'),
+            $this->stat('Menunggu persetujuan', $this->countValue((int) ($summary?->submitted ?? 0)), 'Perlu ditinjau', Heroicon::OutlinedClock, 'warning'),
+            $this->stat('Disetujui', $this->countValue((int) ($summary?->approved ?? 0)), 'Pengajuan diterima', Heroicon::OutlinedCheckCircle, 'success'),
+            $this->stat('Izin aktif hari ini', $this->countValue((int) ($summary?->active_today ?? 0)), 'Sedang berlangsung', Heroicon::OutlinedCalendarDays, 'info'),
         ];
     }
 }

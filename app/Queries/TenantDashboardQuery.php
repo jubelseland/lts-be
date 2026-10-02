@@ -44,7 +44,21 @@ final class TenantDashboardQuery
             ->whereDate('session_date', '>=', $today->toDateString())
             ->whereDate('session_date', '<=', $today->copy()->addDays(6)->toDateString())
             ->where('status', '!=', TrainingSession::STATUS_CANCELLED)
-            ->with(['squad', 'coachProfile.employee'])
+            ->select([
+                'id',
+                'squad_id',
+                'coach_profile_id',
+                'session_date',
+                'start_time',
+                'end_time',
+                'location',
+                'status',
+            ])
+            ->with([
+                'squad:id,name',
+                'coachProfile:id,employee_id',
+                'coachProfile.employee:id,full_name',
+            ])
             ->orderBy('session_date')
             ->orderBy('start_time')
             ->limit(10)
@@ -58,7 +72,7 @@ final class TenantDashboardQuery
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['issued', 'partially_paid', 'overdue'])
             ->withSum('payments', 'amount_paid')
-            ->get();
+            ->get(['id', 'status', 'amount_due', 'due_date']);
         $outstandingAmount = $outstandingBills->sum(fn (FinanceBill $bill): float => max((float) $bill->amount_due - (float) ($bill->payments_sum_amount_paid ?? 0), 0));
         $outstandingCount = $outstandingBills->count();
         $overdueCount = $outstandingBills->filter(fn (FinanceBill $bill): bool => $bill->status === 'overdue'
@@ -106,10 +120,10 @@ final class TenantDashboardQuery
             'metrics' => [
                 ['label' => 'Siswa aktif', 'value' => number_format($activeStudents, 0, ',', '.'), 'description' => 'Peserta yang aktif mengikuti program', 'color' => 'primary'],
                 ['label' => 'Tim aktif', 'value' => number_format($activeSquads, 0, ',', '.'), 'description' => 'Tim yang sedang berjalan', 'color' => 'info'],
-                ['label' => 'Tingkat kehadiran', 'value' => $attendance['rate'], 'description' => sprintf('%d catatan absensi pada %s', $attendance['total'], $rangeLabel), 'color' => $attendance['total'] === 0 ? 'info' : (($attendance['present'] + $attendance['late']) / $attendance['total'] >= 0.75 ? 'success' : 'warning')],
+                ['label' => 'Tingkat kehadiran siswa', 'value' => $attendance['rate'], 'description' => sprintf('%d catatan absensi siswa pada %s', $attendance['total'], $rangeLabel), 'color' => $attendance['total'] === 0 ? 'info' : (($attendance['present'] + $attendance['late']) / $attendance['total'] >= 0.75 ? 'success' : 'warning')],
+                ['label' => 'Tingkat kehadiran official', 'value' => $officialAttendance['rate'], 'description' => sprintf('%d catatan absensi official pada %s', $officialAttendance['total'], $rangeLabel), 'color' => $officialAttendance['total'] === 0 ? 'info' : (($officialAttendance['present'] + $officialAttendance['late']) / $officialAttendance['total'] >= 0.75 ? 'success' : 'warning')],
+                ['label' => 'Tingkat kehadiran pelatih', 'value' => $coachAttendance['rate'], 'description' => sprintf('%d catatan absensi pelatih pada %s', $coachAttendance['total'], $rangeLabel), 'color' => $coachAttendance['total'] === 0 ? 'info' : (($coachAttendance['present'] + $coachAttendance['late']) / $coachAttendance['total'] >= 0.75 ? 'success' : 'warning')],
                 ['label' => 'Sesi latihan', 'value' => number_format($sessionCount, 0, ',', '.'), 'description' => sprintf('Sesi aktif pada %s', $rangeLabel), 'color' => $sessionCount === 0 ? 'info' : 'success'],
-                ['label' => 'Tagihan belum lunas', 'value' => $this->formatRupiah($outstandingAmount), 'description' => number_format($outstandingCount, 0, ',', '.') . ' tagihan aktif', 'color' => $outstandingCount === 0 ? 'success' : 'warning'],
-                ['label' => 'Pembayaran masuk', 'value' => $this->formatRupiah((float) $payments), 'description' => sprintf('Tercatat pada %s', $rangeLabel), 'color' => $payments > 0 ? 'success' : 'info'],
             ],
             'attendance' => $attendance,
             'officialAttendance' => $officialAttendance,
@@ -386,7 +400,7 @@ final class TenantDashboardQuery
             ->latest('created_at')
             ->latest('id')
             ->limit(30)
-            ->get()
+            ->get(['id', 'type', 'source_id', 'data', 'title', 'message', 'created_at'])
             ->unique(fn (Notification $notification): string => implode('|', [
                 $notification->type,
                 (string) $notification->source_id,
@@ -422,32 +436,53 @@ final class TenantDashboardQuery
     private function recentActivities(string $tenantId): array
     {
         $activities = collect();
-        $student = Student::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        $student = Student::query()
+            ->where('tenant_id', $tenantId)
+            ->latest('created_at')
+            ->first(['name', 'registration_status', 'created_at']);
         if ($student?->created_at !== null) {
             $activities->push(['title' => 'Siswa baru terdaftar', 'detail' => sprintf('%s · %s', $student->name, $this->statusLabel((string) $student->registration_status)), 'color' => 'success', 'occurred_at' => $student->created_at]);
         }
 
-        $leave = StudentLeaveRequest::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
+        $leave = StudentLeaveRequest::query()
+            ->where('tenant_id', $tenantId)
+            ->with('student:id,name')
+            ->latest('created_at')
+            ->first(['student_id', 'status', 'created_at']);
         if ($leave?->created_at !== null) {
             $activities->push(['title' => 'Pengajuan izin siswa', 'detail' => sprintf('%s · %s', $leave->student?->name ?? 'Siswa', $this->statusLabel($leave->status)), 'color' => 'warning', 'occurred_at' => $leave->created_at]);
         }
 
-        $bill = FinanceBill::query()->where('tenant_id', $tenantId)->with('student')->latest('created_at')->first();
+        $bill = FinanceBill::query()
+            ->where('tenant_id', $tenantId)
+            ->with('student:id,name')
+            ->latest('created_at')
+            ->first(['student_id', 'title', 'created_at']);
         if ($bill?->created_at !== null) {
-            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title), 'color' => 'info', 'occurred_at' => $bill->created_at]);
+            $activities->push(['title' => 'Tagihan siswa dibuat', 'detail' => sprintf('%s · %s', $bill->student?->name ?? 'Siswa', $bill->title_id), 'color' => 'info', 'occurred_at' => $bill->created_at]);
         }
 
-        $payment = FinancePayment::query()->where('tenant_id', $tenantId)->with('financeBill')->latest('paid_at')->first();
+        $payment = FinancePayment::query()
+            ->where('tenant_id', $tenantId)
+            ->with('financeBill:id,title')
+            ->latest('paid_at')
+            ->first(['finance_bill_id', 'amount_paid', 'paid_at', 'created_at']);
         if ($payment?->created_at !== null) {
-            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
+            $activities->push(['title' => 'Pembayaran diterima', 'detail' => sprintf('%s · %s', $payment->financeBill?->title_id ?? 'Tagihan', $this->formatRupiah((float) $payment->amount_paid)), 'color' => 'success', 'occurred_at' => $payment->paid_at ?? $payment->created_at]);
         }
 
-        $announcement = Announcement::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        $announcement = Announcement::query()
+            ->where('tenant_id', $tenantId)
+            ->latest('created_at')
+            ->first(['title', 'created_at']);
         if ($announcement?->created_at !== null) {
             $activities->push(['title' => 'Pengumuman diperbarui', 'detail' => $this->plainText($announcement->translated('title')), 'color' => 'primary', 'occurred_at' => $announcement->created_at]);
         }
 
-        $order = MarketplaceOrder::query()->where('tenant_id', $tenantId)->latest('created_at')->first();
+        $order = MarketplaceOrder::query()
+            ->where('tenant_id', $tenantId)
+            ->latest('created_at')
+            ->first(['order_number', 'status', 'created_at']);
         if ($order?->created_at !== null) {
             $activities->push(['title' => 'Pesanan merchandise dibuat', 'detail' => sprintf('%s · %s', $order->order_number, $this->statusLabel($order->status)), 'color' => 'primary', 'occurred_at' => $order->created_at]);
         }
@@ -506,10 +541,10 @@ final class TenantDashboardQuery
             'metrics' => [
                 ['label' => 'Siswa aktif', 'value' => '0', 'description' => 'Belum ada data siswa', 'color' => 'info'],
                 ['label' => 'Tim aktif', 'value' => '0', 'description' => 'Belum ada data tim', 'color' => 'info'],
-                ['label' => 'Tingkat kehadiran', 'value' => '—', 'description' => 'Belum ada catatan absensi', 'color' => 'info'],
+                ['label' => 'Tingkat kehadiran siswa', 'value' => '—', 'description' => 'Belum ada catatan absensi siswa', 'color' => 'info'],
+                ['label' => 'Tingkat kehadiran official', 'value' => '—', 'description' => 'Belum ada catatan absensi official', 'color' => 'info'],
+                ['label' => 'Tingkat kehadiran pelatih', 'value' => '—', 'description' => 'Belum ada catatan absensi pelatih', 'color' => 'info'],
                 ['label' => 'Sesi latihan', 'value' => '0', 'description' => 'Belum ada sesi latihan', 'color' => 'info'],
-                ['label' => 'Tagihan belum lunas', 'value' => 'Rp0', 'description' => 'Tidak ada tagihan aktif', 'color' => 'success'],
-                ['label' => 'Pembayaran masuk', 'value' => 'Rp0', 'description' => 'Belum ada pembayaran', 'color' => 'info'],
             ],
             'attendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],
             'officialAttendance' => ['rate' => '—', 'total' => 0, 'present' => 0, 'late' => 0, 'absent' => 0, 'trend' => []],

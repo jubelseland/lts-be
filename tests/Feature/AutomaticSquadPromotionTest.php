@@ -61,7 +61,7 @@ test('automatic promotion transfers every active student in a team and is idempo
         ->and(StudentSquadMembership::query()->where('squad_id', $fromSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(0)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('status', StudentSquadMembership::STATUS_ACTIVE)->count())->toBe(2)
         ->and(StudentSquadMembership::query()->where('squad_id', $toSquad->id)->where('source', StudentSquadMembership::SOURCE_PROMOTION)->count())->toBe(2)
-        ->and(PromotionRun::query()->where('idempotency_key', 'automatic:2027')->count())->toBe(1);
+        ->and(PromotionRun::query()->whereDate('effective_date', '2027-01-01')->count())->toBe(1);
 
     $u14 = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'age' => 14, 'code' => 'u_14_auto', 'name' => 'Under 14']);
     $u14Squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $u14->id, 'code' => 'tim_u14_auto']);

@@ -4,6 +4,7 @@ use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\FinanceBills\FinanceBillResource;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -55,8 +56,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
     $attempt = $this->withToken($token)
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 500000,
-            'channel' => 'transfer',
-            'idempotency_key' => 'finance-api-receipt-test',
+            'payment_method_id' => PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id])->id,
         ])
         ->assertCreated()
         ->assertJsonPath('data.status_code', 'pending')
@@ -118,8 +118,7 @@ test('student finance API rejects overpayment and hides receipts before settleme
     $this->withToken($token)
         ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', [
             'amount' => 100001,
-            'channel' => 'transfer',
-            'idempotency_key' => 'finance-api-overpayment-test',
+            'payment_method_id' => PaymentMethod::factory()->create(['tenant_id' => $this->tenant->id])->id,
         ])
         ->assertStatus(422)
         ->assertJsonPath('error_code', 'AMOUNT_EXCEEDS_OUTSTANDING');

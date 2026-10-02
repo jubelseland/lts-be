@@ -63,6 +63,7 @@ final class PermissionCatalog
         'finance_bill' => ['finance_bill.view', 'finance_bill.create', 'finance_bill.update', 'finance_bill.cancel'],
         'scholarship' => ['scholarship.view', 'scholarship.manage'],
         'finance_payment' => ['finance_payment.view', 'finance_payment.record'],
+        'payment_method' => ['payment_method.view', 'payment_method.manage'],
         'marketplace.category' => ['marketplace.category.view', 'marketplace.category.manage'],
         'marketplace.product' => ['marketplace.product.view', 'marketplace.product.manage', 'marketplace.product.stock_update'],
         'marketplace.order' => ['marketplace.order.view', 'marketplace.order.complete'],

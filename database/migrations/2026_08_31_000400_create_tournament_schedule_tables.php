@@ -98,7 +98,7 @@ return new class extends Migration
             $table->string('training_focus', 150)->nullable();
             $table->boolean('is_active')->default(true);
             $this->timestamps($table);
-            $table->index(['tenant_id', 'is_active', 'starts_on', 'ends_on'], 'sched_templates_tenant_active_dates_idx');
+            $table->index(['tenant_id', 'is_active', 'starts_on', 'ends_on'], 'training_schedule_templates_tenant_active_dates_index');
         });
 
         Schema::create('training_sessions', function (Blueprint $table): void {

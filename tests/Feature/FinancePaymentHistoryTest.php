@@ -39,7 +39,6 @@ test('payment history provides a date range sidebar filter and summary cards', f
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'idempotency_key' => 'payment-history-test',
     ]);
     $inside = FinancePayment::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -90,7 +89,6 @@ test('payment history summary follows the selected date range', function (): voi
         $attempt = FinancePaymentAttempt::factory()->create([
             'tenant_id' => $this->tenant->id,
             'finance_bill_id' => $bill->id,
-            'idempotency_key' => $idempotencyKey,
         ]);
 
         return FinancePayment::factory()->create([
@@ -132,7 +130,6 @@ test('payment history export applies the selected date range', function (): void
     $attempt = FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $bill->id,
-        'idempotency_key' => 'export-payment-history-test',
     ]);
     FinancePayment::factory()->create([
         'tenant_id' => $this->tenant->id,

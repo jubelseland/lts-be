@@ -1,5 +1,8 @@
 @php
-    $loginUrl = url('/app/login');
+    $isLoggedIn = auth()->check() || auth('platform')->check();
+    $dashboardUrl = auth('platform')->check() ? url('/platform') : url('/app');
+    $ctaUrl = $isLoggedIn ? $dashboardUrl : url('/app/login');
+    $ctaLabel = $isLoggedIn ? 'Masuk ke Dashboard' : 'Masuk';
     $isHome = request()->routeIs('home');
     $prefix = $isHome ? '' : route('home');
     $links = [
@@ -82,11 +85,11 @@
         {{-- Right CTA / Action Button --}}
         <div class="pointer-events-auto flex items-center gap-3">
             <a
-                href="{{ $loginUrl }}"
+                href="{{ $ctaUrl }}"
                 rel="prefetch"
                 class="hidden h-10 items-center justify-center rounded-full bg-[#C91D2E] px-7 text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all duration-200 hover:bg-[#a81524] hover:shadow-lg hover:shadow-red-900/20 active:scale-95 md:inline-flex"
             >
-                Masuk
+                {{ $ctaLabel }}
             </a>
 
             {{-- Mobile Menu Trigger --}}
@@ -146,11 +149,11 @@
 
             <div class="mt-auto border-t border-slate-100 p-4">
                 <a
-                    href="{{ $loginUrl }}"
+                    href="{{ $ctaUrl }}"
                     rel="prefetch"
                     class="flex h-11 w-full items-center justify-center rounded-full bg-[#C91D2E] text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all hover:bg-[#a81524]"
                 >
-                    Masuk
+                    {{ $ctaLabel }}
                 </a>
             </div>
         </div>

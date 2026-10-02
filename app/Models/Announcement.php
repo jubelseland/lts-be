@@ -20,7 +20,7 @@ class Announcement extends Model
 
     protected $fillable = ['tenant_id', 'created_by', 'title', 'title_id', 'content', 'content_id', 'attachment_path', 'status', 'published_at', 'expires_at'];
 
-    protected $casts = ['title' => 'array', 'content' => 'array', 'published_at' => 'datetime', 'expires_at' => 'datetime'];
+    protected $casts = ['published_at' => 'datetime', 'expires_at' => 'datetime'];
 
     protected ?string $oldAttachmentPathPendingDeletion = null;
 

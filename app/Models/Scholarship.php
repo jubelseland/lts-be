@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class Scholarship extends Model
 {
@@ -29,6 +31,12 @@ class Scholarship extends Model
                 $scholarship->discount_value = min((float) $scholarship->discount_value, 100);
             }
         });
+
+        static::deleting(function (Scholarship $scholarship): void {
+            if ($scholarship->hasRelatedRecords()) {
+                throw new LogicException($scholarship->deletionRestrictionMessage());
+            }
+        });
     }
 
     public function tenant(): BelongsTo
@@ -44,5 +52,37 @@ class Scholarship extends Model
     public function studentScholarships(): HasMany
     {
         return $this->hasMany(StudentScholarship::class);
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        return $this->relatedRecordCounts() !== [];
+    }
+
+    /** @return array<string, int> */
+    public function relatedRecordCounts(): array
+    {
+        $counts = [
+            'jenis tagihan' => $this->relatedCount('bill_types_count', fn (): int => $this->billTypes()->count()),
+            'penerima beasiswa' => $this->relatedCount('student_scholarships_count', fn (): int => $this->studentScholarships()->count()),
+        ];
+
+        return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        $relatedRecords = collect($this->relatedRecordCounts())
+            ->map(fn (int $count, string $label): string => "{$label} ({$count})")
+            ->implode(', ');
+
+        return "Beasiswa tidak dapat dihapus karena masih digunakan pada {$relatedRecords}.";
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback): int
+    {
+        return array_key_exists($attribute, $this->getAttributes())
+            ? (int) $this->getAttribute($attribute)
+            : $fallback();
     }
 }
