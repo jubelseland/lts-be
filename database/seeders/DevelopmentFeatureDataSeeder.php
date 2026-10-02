@@ -244,6 +244,17 @@ class DevelopmentFeatureDataSeeder extends Seeder
             $profiles[] = $profile;
 
             if (isset($squads[$data['squad']])) {
+                $assignmentType = $data['role_type'] === 'head_coach' ? CoachSquadAssignment::TYPE_HEAD : CoachSquadAssignment::TYPE_ASSISTANT;
+
+                if ($assignmentType === CoachSquadAssignment::TYPE_HEAD) {
+                    CoachSquadAssignment::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->where('squad_id', $squads[$data['squad']]->id)
+                        ->where('assignment_type', CoachSquadAssignment::TYPE_HEAD)
+                        ->where('coach_profile_id', '!=', $profile->id)
+                        ->update(['is_active' => false]);
+                }
+
                 CoachSquadAssignment::query()->updateOrCreate(
                     [
                         'tenant_id' => $tenant->id,
@@ -251,7 +262,7 @@ class DevelopmentFeatureDataSeeder extends Seeder
                         'squad_id' => $squads[$data['squad']]->id,
                     ],
                     [
-                        'assignment_type' => $data['role_type'] === 'head_coach' ? CoachSquadAssignment::TYPE_HEAD : CoachSquadAssignment::TYPE_ASSISTANT,
+                        'assignment_type' => $assignmentType,
                         'starts_at' => now()->subYear()->toDateString(),
                         'is_active' => true,
                     ],
@@ -336,9 +347,9 @@ class DevelopmentFeatureDataSeeder extends Seeder
                     [
                         'tenant_id' => $tenant->id,
                         'student_id' => $student->id,
-                        'squad_id' => $squads[$info['squad']]->id,
                     ],
                     [
+                        'squad_id' => $squads[$info['squad']]->id,
                         'starts_at' => now()->subMonths(6)->toDateString(),
                         'status' => StudentSquadMembership::STATUS_ACTIVE,
                         'source' => StudentSquadMembership::SOURCE_MANUAL,
@@ -359,14 +370,26 @@ class DevelopmentFeatureDataSeeder extends Seeder
      */
     private function seedTrainingSessions(Tenant $tenant, array $squads, array $coaches, ?User $adminUser): array
     {
-        $period = TrainingPeriod::query()->updateOrCreate(
-            ['tenant_id' => $tenant->id, 'name' => 'Periode Akademik 2026/2027'],
-            [
-                'start_date' => now()->startOfYear()->toDateString(),
-                'end_date' => now()->endOfYear()->toDateString(),
-                'is_active' => true,
-            ],
-        );
+        $period = TrainingPeriod::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('is_active', true)
+            ->first();
+
+        if ($period) {
+            $period->update([
+                'start_date' => $period->start_date ?: now()->startOfYear()->toDateString(),
+                'end_date' => $period->end_date ?: now()->endOfYear()->toDateString(),
+            ]);
+        } else {
+            $period = TrainingPeriod::query()->updateOrCreate(
+                ['tenant_id' => $tenant->id, 'name' => 'Periode Akademik 2026/2027'],
+                [
+                    'start_date' => now()->startOfYear()->toDateString(),
+                    'end_date' => now()->endOfYear()->toDateString(),
+                    'is_active' => true,
+                ],
+            );
+        }
 
         $primarySquad = $squads['SQ-U12'] ?? reset($squads);
         $primaryCoach = $coaches[0] ?? null;
