@@ -8,7 +8,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call([
+        $seeders = [
             PermissionSeeder::class,
             BootstrapTenantSeeder::class,
             SystemRoleSeeder::class,
@@ -17,6 +17,12 @@ class DatabaseSeeder extends Seeder
             DevelopmentRoleUsersSeeder::class,
             DevelopmentSecondTenantSeeder::class,
             PaymentMethodSeeder::class,
-        ]);
+        ];
+
+        if (! app()->runningUnitTests()) {
+            $seeders[] = DevelopmentFeatureDataSeeder::class;
+        }
+
+        $this->call($seeders);
     }
 }

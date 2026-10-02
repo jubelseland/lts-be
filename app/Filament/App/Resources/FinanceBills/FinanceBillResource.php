@@ -63,7 +63,29 @@ class FinanceBillResource extends TenantResource
             ->columns([
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('billType.name')->label('Jenis tagihan')->searchable()->sortable(),
-                TextColumn::make('title')->label('Judul tagihan')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('title')
+                    ->label('Judul tagihan')
+                    ->formatStateUsing(function (mixed $state, ?FinanceBill $record): string {
+                        $title = $record?->title_id;
+                        if ($title) {
+                            return $title;
+                        }
+
+                        if (is_array($state)) {
+                            return (string) ($state['id'] ?? $state['en'] ?? '');
+                        }
+
+                        if (is_string($state) && str_starts_with(trim($state), '{')) {
+                            $decoded = json_decode($state, true);
+                            if (is_array($decoded)) {
+                                return (string) ($decoded['id'] ?? $decoded['en'] ?? $state);
+                            }
+                        }
+
+                        return (string) $state;
+                    })
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('payments_sum_amount_paid')
                     ->label('Sudah dibayar')

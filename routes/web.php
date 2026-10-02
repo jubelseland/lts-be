@@ -18,6 +18,8 @@ use App\Http\Controllers\StudentAttendanceExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use App\Http\Controllers\StudentLeaveExportController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -49,3 +51,37 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->name('teams.students.import-template');
     Route::get('app/teams/{squad}/students/export', SquadStudentExportController::class)->name('teams.students.export');
 });
+
+Route::get('/dev/seed', function (Request $request) {
+    $expectedSecret = config('app.seed_secret', env('SEED_SECRET', 'topskor-seed-2026'));
+    $secret = $request->query('secret') ?? $request->header('X-Seed-Secret');
+
+    if (! $secret || ! hash_equals((string) $expectedSecret, (string) $secret)) {
+        abort(403, 'Unauthorized: Invalid seed secret token.');
+    }
+
+    if (app()->environment('production') && ! $request->boolean('force_production')) {
+        abort(403, 'Forbidden in production environment.');
+    }
+
+    try {
+        $exitCode = Artisan::call('db:seed', [
+            '--class' => 'DevelopmentFeatureDataSeeder',
+            '--force' => true,
+        ]);
+        $output = Artisan::output();
+
+        return response()->json([
+            'status' => 'success',
+            'exit_code' => $exitCode,
+            'message' => 'Development feature data seeder executed successfully.',
+            'output' => array_values(array_filter(explode("\n", trim($output)))),
+        ]);
+    } catch (Throwable $e) {
+        return response()->json([
+            'status' => 'error',
+            'message' => $e->getMessage(),
+            'trace' => $e->getTraceAsString(),
+        ], 500);
+    }
+})->name('dev.seed');

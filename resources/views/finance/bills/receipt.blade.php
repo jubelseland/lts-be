@@ -348,7 +348,7 @@
 
                 <div class="detail-label">Untuk Pembayaran</div>
                 <div class="detail-value">
-                    : {{ $bill->title }}
+                    : {{ $bill->title_id ?: (is_array($bill->title) ? ($bill->title['id'] ?? $bill->title['en'] ?? '') : (is_string($bill->title) && str_starts_with(trim($bill->title), '{') ? (json_decode($bill->title, true)['id'] ?? $bill->title) : $bill->title)) }}
                     @if ($billType?->name)
                         ({{ $billType->name }})
                     @endif

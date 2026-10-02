@@ -43,6 +43,25 @@ class FinancePaymentResource extends TenantResource
         return parent::table($table)->columns([
             TextColumn::make('financeBill.title')
                 ->label('Tagihan')
+                ->formatStateUsing(function (mixed $state, ?FinancePayment $record): string {
+                    $title = $record?->financeBill?->title_id;
+                    if ($title) {
+                        return $title;
+                    }
+
+                    if (is_array($state)) {
+                        return (string) ($state['id'] ?? $state['en'] ?? '');
+                    }
+
+                    if (is_string($state) && str_starts_with(trim($state), '{')) {
+                        $decoded = json_decode($state, true);
+                        if (is_array($decoded)) {
+                            return (string) ($decoded['id'] ?? $decoded['en'] ?? $state);
+                        }
+                    }
+
+                    return (string) $state;
+                })
                 ->searchable()
                 ->sortable(),
             TextColumn::make('financeBill.student.name')
