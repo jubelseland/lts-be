@@ -40,6 +40,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -469,6 +470,37 @@ it('allows mode switching with historical finance attempts that have no snapshot
 
     expect($preflight->allowed)->toBeTrue()
         ->and($preflight->blockers)->toBeEmpty();
+});
+
+it('allows production mode switching when BTN evidence tables are present without legacy history tables', function (): void {
+    $owner = platformUser();
+    $tenant = Tenant::factory()->create(['phone' => null]);
+    [, $bill] = studentInvoice($tenant);
+    FinancePaymentAttempt::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'finance_bill_id' => $bill->getKey(),
+        'provider' => 'btn_snap',
+        'status' => 'paid',
+    ]);
+    $this->app->detectEnvironment(fn (): string => 'production');
+
+    $preflight = app(DeploymentModeSwitcher::class)->preflight(DeploymentMode::SaaSMultiTenant);
+
+    expect($preflight->allowed)->toBeTrue()
+        ->and($preflight->blockers)->toBeEmpty();
+});
+
+it('blocks production mode switching when a required BTN evidence table is missing', function (): void {
+    platformUser();
+    $this->app->detectEnvironment(fn (): string => 'production');
+    Schema::drop('btn_va_lifecycle_operations');
+
+    $preflight = app(DeploymentModeSwitcher::class)->preflight(DeploymentMode::SaaSMultiTenant);
+
+    expect($preflight->allowed)->toBeFalse()
+        ->and(collect($preflight->blockers)->join(' '))
+        ->toContain('btn_va_lifecycle_operations')
+        ->toContain('jalankan migrasi sebelum mengubah mode');
 });
 
 it('does not rewrite completed payment history when switching deployment modes', function (): void {

@@ -19,28 +19,11 @@ final class ModeSwitchPreflight
     ];
 
     /** @var array<int, string> */
-    private const HISTORY_TABLES = [
-        'bank_receipts',
-        'saas_invoices',
-        'saas_invoice_items',
-        'saas_invoice_reminders',
-        'saas_invoice_reactivations',
-        'saas_payment_attempts',
-        'saas_payments',
-        'saas_subscriptions',
-        'saas_subscription_terms',
-        'saas_trial_grants',
-        'saas_reconciliation_exceptions',
-        'saas_reconciliation_evidence',
-        'saas_settlement_statement_lines',
-        'saas_financial_adjustments',
-        'saas_financial_audits',
-        'saas_bulk_assignments',
-        'saas_bulk_assignment_items',
-        'student_payment_checkouts',
-        'student_payment_receipts',
-        'student_payment_exceptions',
-        'bank_account_replacements',
+    private const REQUIRED_BTN_EVIDENCE_TABLES = [
+        'btn_va_lifecycle_accounts',
+        'btn_va_lifecycle_operations',
+        'btn_payment_events',
+        'finance_payment_attempts',
     ];
 
     public function evaluate(DeploymentMode $target): ModeSwitchPreflightResult
@@ -48,30 +31,13 @@ final class ModeSwitchPreflight
         $setting = PlatformSetting::query()->find(1);
         $blockers = [];
 
-        $checkedHistoryTables = 0;
+        $missingEvidenceTables = array_values(array_filter(
+            self::REQUIRED_BTN_EVIDENCE_TABLES,
+            static fn (string $table): bool => ! Schema::hasTable($table),
+        ));
 
-        foreach (self::HISTORY_TABLES as $table) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-
-            $checkedHistoryTables++;
-
-            try {
-                $count = DB::table($table)->count();
-            } catch (Throwable) {
-                $blockers[] = "Riwayat pada {$table} tidak dapat diperiksa.";
-
-                continue;
-            }
-
-            if ($count > 0) {
-                $blockers[] = "Tabel {$table} berisi {$count} record sehingga riwayat merchant/rekening belum aman dipindahkan.";
-            }
-        }
-
-        if ($checkedHistoryTables === 0 && ! app()->environment('local', 'testing')) {
-            $blockers[] = 'Tabel bukti riwayat BTN tidak tersedia; keamanan operasional tidak dapat diverifikasi.';
+        if ($missingEvidenceTables !== []) {
+            $blockers[] = 'Tabel bukti operasional BTN tidak tersedia (' . implode(', ', $missingEvidenceTables) . '); jalankan migrasi sebelum mengubah mode.';
         }
 
         if (Schema::hasTable('btn_va_lifecycle_operations')) {
