@@ -4,8 +4,11 @@ use App\Actions\Announcement\CreateAnnouncement;
 use App\Filament\App\Resources\Announcements\AnnouncementResource;
 use App\Filament\App\Resources\Announcements\Pages\ManageAnnouncements;
 use App\Filament\App\Resources\Announcements\Pages\ViewAnnouncement;
+use App\Models\AgeClass;
 use App\Models\Announcement;
+use App\Models\Employee;
 use App\Models\Role;
+use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\ImageStorage;
@@ -13,6 +16,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -28,6 +32,32 @@ beforeEach(function (): void {
 
     $this->actingAs($this->admin);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
+});
+
+test('announcement navigation badge counts draft announcements in the current tenant', function (): void {
+    Announcement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'status' => 'draft',
+    ]);
+    Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'status' => 'published',
+    ]);
+
+    $otherTenant = Tenant::factory()->create();
+    $otherUser = User::factory()->create(['tenant_id' => $otherTenant->id]);
+    Announcement::factory()->create([
+        'tenant_id' => $otherTenant->id,
+        'created_by' => $otherUser->id,
+        'status' => 'draft',
+    ]);
+
+    expect(AnnouncementResource::getNavigationBadge())
+        ->toBe('2')
+        ->and(AnnouncementResource::getNavigationBadgeColor())
+        ->toBe('warning');
 });
 
 test('announcement creation always saves as draft', function (): void {
@@ -100,6 +130,44 @@ test('announcement can be edited from view and deleted from table', function ():
     expect(Announcement::query()->find($announcement->id))->toBeNull();
 });
 
+test('announcement edit data groups multi-select targets', function (): void {
+    $announcement = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+    ]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $firstSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $secondSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+
+    $announcement->targets()->createMany([
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'squad', 'target_id' => $firstSquad->id, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'squad', 'target_id' => $secondSquad->id, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'student', 'target_id' => null, 'created_at' => now()],
+        ['tenant_id' => $this->tenant->id, 'target_type' => 'employee', 'target_id' => $employee->id, 'created_at' => now()],
+    ]);
+
+    expect(AnnouncementResource::announcementFormData($announcement)['targets'])->toBe([
+        ['target_type' => 'squad', 'target_id' => [(string) $firstSquad->id, (string) $secondSquad->id]],
+        ['target_type' => 'student', 'target_id' => [AnnouncementResource::ALL_TARGETS_KEY]],
+        ['target_type' => 'employee', 'target_id' => [(string) $employee->id]],
+    ]);
+
+    AnnouncementResource::updateAnnouncement($announcement, [
+        'title_id' => $announcement->title_id,
+        'content_id' => $announcement->content_id,
+        'targets' => [[
+            'target_type' => 'squad',
+            'target_id' => [$firstSquad->id, $secondSquad->id],
+        ]],
+    ]);
+
+    expect($announcement->targets()->where('target_type', 'squad')->count())->toBe(2)
+        ->and($announcement->targets()->where('target_type', 'student')->count())->toBe(0)
+        ->and($announcement->targets()->where('target_type', 'employee')->count())->toBe(0);
+});
+
 test('clearing an announcement image from the view form removes it from s3', function (): void {
     Storage::fake('s3');
     $attachmentPath = 'announcements/attachments/existing.webp';
@@ -139,6 +207,9 @@ test('announcement expiry starts tomorrow in the tenant timezone', function (): 
 test('create announcement form hides status input and table shows indonesian status badges', function (): void {
     $createComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: true));
     expect($createComponents->first(fn (object $c): bool => $c->getName() === 'status'))->toBeNull();
+    expect($createComponents->first(fn (object $c): bool => $c->getName() === 'publish_now'))
+        ->toBeInstanceOf(Toggle::class)
+        ->and($createComponents->last()->getName())->toBe('publish_now');
 
     $viewComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: false));
     expect($viewComponents->first(fn (object $c): bool => $c->getName() === 'status'))->not->toBeNull()
@@ -147,6 +218,10 @@ test('create announcement form hides status input and table shows indonesian sta
         ->toBeInstanceOf(FileUpload::class)
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getAcceptedFileTypes())
         ->toBe(ImageStorage::acceptedMimeTypes())
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->isPreviewable())
+        ->toBeFalse()
+        ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->shouldFetchFileInformation())
+        ->toBeTrue()
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path')->getMaxSize())
         ->toBe(ImageStorage::MAX_SIZE_KB);
 
@@ -176,9 +251,84 @@ test('create announcement form hides status input and table shows indonesian sta
 
     Livewire::actingAs($this->admin)
         ->test(ManageAnnouncements::class)
+        ->callAction('createAnnouncement', [
+            'title_id' => 'Pengumuman Langsung Terbit',
+            'content_id' => 'Konten Terbit',
+            'publish_now' => true,
+            'targets' => [['target_type' => 'all', 'target_id' => null]],
+        ])
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    $published = Announcement::query()->where('title->id', 'Pengumuman Langsung Terbit')->firstOrFail();
+    expect($published->status)->toBe('published')
+        ->and($published->published_at)->not->toBeNull();
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
         ->tap(function ($test) use ($draftAnnouncement, $publishedAnnouncement): void {
             $statusColumn = $test->instance()->getTable()->getColumn('status');
             expect($statusColumn->formatState($draftAnnouncement->status))->toBe('Draf')
                 ->and($statusColumn->formatState($publishedAnnouncement->status))->toBe('Terbit');
         });
+});
+
+test('announcement list searches titles and filters targets and expired validity', function (): void {
+    $targeted = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'title' => ['id' => 'Pengumuman Seleksi Tim', 'en' => 'Team Selection Announcement'],
+        'expires_at' => now()->addDay(),
+    ]);
+    $targeted->targets()->create([
+        'tenant_id' => $this->tenant->id,
+        'target_type' => 'squad',
+        'target_id' => null,
+        'created_at' => now(),
+    ]);
+
+    $expired = Announcement::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+        'title' => ['id' => 'Pengumuman Lama', 'en' => 'Old Announcement'],
+        'expires_at' => now()->subDay(),
+    ]);
+    $expired->targets()->create([
+        'tenant_id' => $this->tenant->id,
+        'target_type' => 'student',
+        'target_id' => null,
+        'created_at' => now(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
+        ->assertTableFilterExists('target_type')
+        ->assertTableFilterExists('validity')
+        ->searchTable('Seleksi Tim')
+        ->assertCanSeeTableRecords([$targeted])
+        ->assertCanNotSeeTableRecords([$expired])
+        ->searchTable(null)
+        ->filterTable('target_type', 'squad')
+        ->assertCanSeeTableRecords([$targeted])
+        ->assertCanNotSeeTableRecords([$expired])
+        ->filterTable('target_type', null)
+        ->filterTable('validity', 'expired')
+        ->assertCanSeeTableRecords([$expired])
+        ->assertCanNotSeeTableRecords([$targeted]);
+});
+
+test('announcements can be deleted with a bulk table action', function (): void {
+    $announcements = Announcement::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'created_by' => $this->admin->id,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageAnnouncements::class)
+        ->assertTableBulkActionExists('delete')
+        ->assertTableBulkActionVisible('delete')
+        ->callTableBulkAction('delete', $announcements)
+        ->assertNotified();
+
+    expect(Announcement::query()->whereKey($announcements->pluck('id'))->count())->toBe(0);
 });

@@ -57,6 +57,7 @@ final class LeaveSubmissionService
                 'subject_name' => $student->name,
                 'subject_label' => 'Siswa',
                 'leave_period' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
+                'reason' => $leave->reason,
                 'context' => 'Periode izin: ' . $leave->start_date->toDateString() . ' sampai ' . $leave->end_date->toDateString() . '.',
             ],
             $leave,

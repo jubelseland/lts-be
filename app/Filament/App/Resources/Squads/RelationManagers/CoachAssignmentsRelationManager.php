@@ -15,7 +15,6 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +24,9 @@ class CoachAssignmentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'coachAssignments';
 
-    protected static ?string $title = 'Pelatih';
+    protected static ?string $title = 'Pelatih Aktif';
+
+    protected static bool $showHistory = false;
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -51,16 +52,30 @@ class CoachAssignmentsRelationManager extends RelationManager
                 TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable(),
                 TextColumn::make('starts_at')->label('Mulai')->date(),
                 TextColumn::make('ends_at')->label('Selesai')->date(),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['coachProfile:id,employee_id', 'coachProfile.employee:id,full_name'])
+                ->where('is_active', ! static::$showHistory)
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignCoach')
                     ->label('Tambah Pelatih')
+                    ->modalWidth('4xl')
+                    ->extraModalWindowAttributes([
+                        'class' => 'ssb-add-coach-modal',
+                    ])
                     ->schema($this->formComponents(true))
                     ->visible(function (): bool {
                         $squad = $this->getOwnerRecord();
 
-                        return static::canAssign()
+                        return ! static::$showHistory
+                            && static::canAssign()
                             && $squad instanceof Squad
                             && ! $squad->coachAssignments()->active()->exists();
                     })

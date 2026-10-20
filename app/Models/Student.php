@@ -2,7 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SyncsPhoneRegistry;
+use App\Services\RecurringFinanceBillIssuer;
+use App\Services\StudentCodeGenerator;
 use App\Support\StudentPhotoStorage;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +23,7 @@ class Student extends Model
 
     use HasFactory;
     use HasUuids;
+    use SyncsPhoneRegistry;
 
     protected $fillable = ['tenant_id', 'user_id', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
@@ -42,7 +47,20 @@ class Student extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Student $student): void {
+            $student->student_code = app(StudentCodeGenerator::class)->generate((string) $student->tenant_id);
+        });
+
         static::updating(function (Student $student): void {
+            $originalAttributes = $student->getRawOriginal();
+            $storedStudentCode = array_key_exists('student_code', $originalAttributes)
+                ? $originalAttributes['student_code']
+                : static::query()->whereKey($student->getKey())->value('student_code');
+
+            $student->student_code = filled($storedStudentCode)
+                ? $storedStudentCode
+                : app(StudentCodeGenerator::class)->generate((string) $student->tenant_id);
+
             if ($student->isDirty('photo_path')) {
                 $student->oldPhotoPathPendingDeletion = $student->getRawOriginal('photo_path');
             }
@@ -50,6 +68,18 @@ class Student extends Model
 
         static::updated(function (Student $student): void {
             StudentPhotoStorage::delete($student->oldPhotoPathPendingDeletion);
+        });
+
+        static::saved(function (Student $student): void {
+            if ($student->registration_status !== 'accepted' || $student->player_status !== 'active') {
+                return;
+            }
+
+            if (! $student->wasRecentlyCreated && ! $student->wasChanged(['registration_status', 'player_status'])) {
+                return;
+            }
+
+            DB::afterCommit(fn () => app(RecurringFinanceBillIssuer::class)->issueForTenant((string) $student->tenant_id));
         });
 
         static::deleted(function (Student $student): void {
@@ -60,6 +90,12 @@ class Student extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<CanonicalIdentity, $this> */
+    public function canonicalIdentity(): BelongsTo
+    {
+        return $this->belongsTo(CanonicalIdentity::class);
     }
 
     public function user(): BelongsTo
@@ -95,19 +131,26 @@ class Student extends Model
     public function relatedRecordCounts(): array
     {
         $counts = [
-            'keanggotaan tim' => $this->squadMemberships()->count(),
-            'data kehadiran' => $this->attendanceEntries()->count(),
-            'pengajuan izin' => $this->leaveRequests()->count(),
-            'laporan pemain' => $this->reports()->count(),
-            'prestasi' => $this->achievements()->count(),
-            'tagihan keuangan' => $this->financeBills()->count(),
-            'penyesuaian biaya' => $this->feeOverrides()->count(),
-            'beasiswa' => $this->scholarships()->count(),
-            'data cedera' => $this->injuries()->count(),
-            'roster turnamen' => $this->tournamentRosters()->count(),
+            'keanggotaan tim' => $this->relatedCount('squad_memberships_count', fn (): int => $this->squadMemberships()->count()),
+            'data kehadiran' => $this->relatedCount('attendance_entries_count', fn (): int => $this->attendanceEntries()->count()),
+            'pengajuan izin' => $this->relatedCount('leave_requests_count', fn (): int => $this->leaveRequests()->count()),
+            'laporan pemain' => $this->relatedCount('reports_count', fn (): int => $this->reports()->count()),
+            'prestasi' => $this->relatedCount('achievements_count', fn (): int => $this->achievements()->count()),
+            'tagihan keuangan' => $this->relatedCount('finance_bills_count', fn (): int => $this->financeBills()->count()),
+            'penyesuaian biaya' => $this->relatedCount('fee_overrides_count', fn (): int => $this->feeOverrides()->count()),
+            'beasiswa' => $this->relatedCount('scholarships_count', fn (): int => $this->scholarships()->count()),
+            'data cedera' => $this->relatedCount('injuries_count', fn (): int => $this->injuries()->count()),
+            'roster turnamen' => $this->relatedCount('tournament_rosters_count', fn (): int => $this->tournamentRosters()->count()),
         ];
 
         return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback): int
+    {
+        return array_key_exists($attribute, $this->getAttributes())
+            ? (int) $this->getAttribute($attribute)
+            : $fallback();
     }
 
     public function deletionRestrictionMessage(): string

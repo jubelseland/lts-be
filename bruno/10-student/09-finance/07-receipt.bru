@@ -15,3 +15,11 @@ headers {
   Authorization: Bearer {{token}}
   X-Active-Actor: student
 }
+
+docs {
+  Response kwitansi mengembalikan `invoice_number` sebagai nomor invoice yang
+  tersimpan di database. `receipt_number` tetap tersedia sebagai alias untuk
+  kompatibilitas client lama dan nilainya sama dengan `invoice_number`.
+  `logo_url` berisi URL logo tenant dan `download_url` mengembalikan PDF
+  kwitansi.
+}

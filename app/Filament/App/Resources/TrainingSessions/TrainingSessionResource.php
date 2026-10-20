@@ -111,7 +111,7 @@ class TrainingSessionResource extends TenantResource
                     ->tooltip('Edit sesi')
                     ->schema(static::snapshotFormComponents())
                     ->fillForm(fn (TrainingSession $record): array => $record->only([
-                        'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus', 'training_focus_description', 'notes',
+                        'session_date', 'start_time', 'end_time', 'training_period_id', 'location', 'training_focus_id', 'training_focus_description_id', 'notes_id',
                     ]))
                     ->visible(fn (TrainingSession $record): bool => static::canEdit($record))
                     ->action(function (TrainingSession $record, array $data): void {
@@ -294,7 +294,10 @@ class TrainingSessionResource extends TenantResource
         }
 
         return app(TrainingSessionService::class)
-            ->queryForWeb($user);
+            ->queryForWeb($user)
+            ->orderByDesc('training_sessions.session_date')
+            ->orderByDesc('training_sessions.start_time')
+            ->orderByDesc('training_sessions.id');
     }
 
     protected static function allowsPermission(string $permission): bool
@@ -346,15 +349,15 @@ class TrainingSessionResource extends TenantResource
             TimePicker::make('start_time')->label('Mulai')->seconds(false)->required(),
             TimePicker::make('end_time')->label('Selesai')->seconds(false)->after('start_time')->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
-            TextInput::make('training_focus')
+            TextInput::make('training_focus_id')
                 ->label('Materi')
                 ->helperText('Sesi ini hanya berlaku pada tanggal yang dipilih. Untuk latihan berulang, gunakan Data Jadwal Latihan.')
                 ->maxLength(150),
             RichEditorStorage::configure(
-                RichEditor::make('training_focus_description')->label('Deskripsi materi')->nullable()->columnSpanFull(),
+                RichEditor::make('training_focus_description_id')->label('Deskripsi materi')->nullable()->columnSpanFull(),
                 'rich-editor/training-sessions',
             ),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+            Textarea::make('notes_id')->label('Catatan')->rows(3),
         ];
     }
 

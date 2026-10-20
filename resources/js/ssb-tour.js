@@ -77,7 +77,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-data-master',
         title: '1. Data Master',
         description:
-            'Kelola Profil SSB & Pengaturan untuk identitas SSB, absensi, dan pengaturan dasar.',
+            'Kelola Profil Akademi & Pengaturan untuk identitas Akademi, absensi, dan pengaturan dasar.',
     },
     {
         selector: '#ssb-tour-personel',
@@ -89,7 +89,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-siswa',
         title: '3. Siswa',
         description:
-            'Kelola Kelompok Usia, Data Siswa, Data Tim, Manajemen Tim, Absensi Siswa, dan Izin Siswa.',
+            'Kelola Kelompok Usia, Data Siswa, Data Tim, Absensi Siswa, Izin Siswa, dan Cedera.',
     },
     {
         selector: '#ssb-tour-latihan',
@@ -98,38 +98,32 @@ const navigationTourSteps = [
             'Kelola Periode Akademik, Kalender, Buat Jadwal, dan Manajemen Jadwal untuk mengatur latihan.',
     },
     {
-        selector: '#ssb-tour-kesehatan',
-        title: '5. Kesehatan',
-        description:
-            'Gunakan menu Cedera untuk melihat dan menindaklanjuti laporan cedera siswa.',
-    },
-    {
         selector: '#ssb-tour-rapor-prestasi',
-        title: '6. Rapor & Prestasi',
+        title: '5. Rapor & Prestasi',
         description:
             'Kelola Jenis Prestasi, Data Prestasi, dan Data Rapor siswa.',
     },
     {
         selector: '#ssb-tour-keuangan',
-        title: '7. Keuangan',
+        title: '6. Keuangan',
         description:
             'Kelola Jenis Tagihan, Data Beasiswa, Tagihan Siswa, Riwayat Pembayaran, dan Penerima Beasiswa.',
     },
     {
         selector: '#ssb-tour-toko-merchandise',
-        title: '8. Toko Merchandise',
+        title: '7. Toko Merchandise',
         description:
             'Kelola Kategori Produk, Data Produk, Riwayat Pesanan, dan QRIS Marketplace.',
     },
     {
         selector: '#ssb-tour-manajemen-konten',
-        title: '9. Manajemen Konten',
+        title: '8. Manajemen Konten',
         description:
             'Kelola Banner Beranda dan Data Pengumuman.',
     },
     {
         selector: '#ssb-tour-akun-akses',
-        title: '10. Akun & Akses',
+        title: '9. Akun & Akses',
         description:
             'Kelola Peran & Izin dan Data Pengguna sesuai tanggung jawab masing-masing.',
     },
@@ -158,13 +152,13 @@ const listPageSteps = (resourceName) => [
 const pageTourDefinitions = [
     {
         matches: (path) => path === '/app/profile',
-        title: 'Profil SSB & Pengaturan',
+        title: 'Profil Akademi & Pengaturan',
         description:
-            'Lengkapi identitas SSB, titik lokasi, dan pengaturan absensi yang digunakan oleh sistem.',
+            'Lengkapi identitas Akademi, titik lokasi, dan pengaturan absensi yang digunakan oleh sistem.',
         steps: [
             {
                 selector: '.fi-page-content',
-                title: 'Pengaturan SSB',
+                title: 'Pengaturan Akademi',
                 description:
                     'Isi data dari bagian atas ke bawah. Periksa kembali lokasi dan pengaturan absensi sebelum menyimpan perubahan.',
             },
@@ -233,8 +227,8 @@ const pageTourDefinitions = [
         steps: listPageSteps('kelompok usia'),
     },
     {
-        matches: (path) => path === '/app/list-teams' || path.startsWith('/app/squads'),
-        title: 'Manajemen Tim',
+        matches: (path) => path.startsWith('/app/squads'),
+        title: 'Data Tim',
         description:
             'Buat tim, tetapkan kelompok usia, kelola anggota siswa, dan gunakan import atau export bila diperlukan.',
         steps: listPageSteps('tim'),
@@ -327,7 +321,7 @@ const pageTourDefinitions = [
     },
     {
         matches: (path) => path.includes('/app/injuries') || path.includes('/app/injury-referrals'),
-        title: 'Kesehatan',
+        title: 'Cedera',
         description:
             'Catat cedera siswa dan kelola proses rujukan agar tindak lanjut kesehatan terdokumentasi.',
         steps: listPageSteps('data kesehatan'),
@@ -375,6 +369,27 @@ const appendExistingStep = (steps, step) => {
     })
 }
 
+const applySidebarItemTooltips = () => {
+    document
+        .querySelectorAll(
+            '.fi-sidebar-item-btn, .fi-sidebar-group-dropdown-trigger-btn',
+        )
+        .forEach((item) => {
+            const labelElement = item.querySelector(
+                '.fi-sidebar-item-label, .fi-sidebar-group-label',
+            )
+            const label = labelElement?.textContent?.replace(/\s+/g, ' ').trim()
+
+            if (label && item.getAttribute('title') !== label) {
+                item.setAttribute('title', label)
+            }
+
+            if (label && labelElement?.getAttribute('title') !== label) {
+                labelElement.setAttribute('title', label)
+            }
+        })
+}
+
 const buildPageTourSteps = () => {
     const definition = getCurrentPageDefinition()
     const steps = []
@@ -407,6 +422,47 @@ const buildPageTourSteps = () => {
 
 const startSsbTour = () => {
     const shouldWaitForSidebar = ensureSidebarIsVisible()
+    const tourSteps = [
+        {
+            element: '#ssb-tour-help',
+            popover: {
+                title: 'Panduan singkat',
+                description:
+                    'Ikuti tour langkah demi langkah lewat ikon ?. Klik Lanjut untuk melihat menu penting, atau Lewati jika ingin menjelajah sendiri.',
+                side: 'bottom',
+                align: 'end',
+                onCloseClick: () => driverObj.destroy(),
+                onPopoverRender: (popover) => {
+                    popover.closeButton.textContent = 'Lewati'
+                    popover.closeButton.setAttribute('aria-label', 'Lewati panduan')
+                    popover.closeButton.style.position = 'static'
+                    popover.closeButton.style.margin = '0'
+                    popover.closeButton.style.justifySelf = 'start'
+                    popover.footer.style.display = 'grid'
+                    popover.footer.classList.add('ssb-driver-popover__footer')
+                    popover.closeButton.addEventListener('click', () => driverObj.destroy(), { once: true })
+                    popover.footer.insertBefore(popover.closeButton, popover.footer.firstChild)
+
+                    if (driverObj.isFirstStep()) {
+                        popover.previousButton.disabled = false
+                        popover.previousButton.classList.remove('driver-popover-btn-disabled')
+                    }
+                },
+            },
+        },
+        ...navigationTourSteps
+            .filter((step) => document.querySelector(step.selector))
+            .map((step) => ({
+                element: step.selector,
+                popover: {
+                    title: step.title,
+                    description: step.description,
+                    side: 'right',
+                    align: 'start',
+                },
+            })),
+    ]
+
     const driverObj = driver({
         animate: true,
         allowClose: true,
@@ -422,42 +478,17 @@ const startSsbTour = () => {
         nextBtnText: 'Lanjut',
         prevBtnText: 'Sebelumnya',
         doneBtnText: 'Selesai',
+        onPrevClick: () => {
+            if (driverObj.isFirstStep()) {
+                driverObj.moveTo(tourSteps.length - 1)
+
+                return
+            }
+
+            driverObj.movePrevious()
+        },
         onHighlightStarted: (element) => scrollSidebarTargetIntoView(element),
-        steps: [
-            {
-                element: '#ssb-tour-help',
-                popover: {
-                    title: 'Panduan singkat',
-                    description:
-                        'Ikuti tour langkah demi langkah lewat ikon ?. Klik Lanjut untuk melihat menu penting, atau Lewati jika ingin menjelajah sendiri.',
-                    side: 'bottom',
-                    align: 'end',
-                    onCloseClick: () => driverObj.destroy(),
-                    onPopoverRender: (popover) => {
-                        popover.closeButton.textContent = 'Lewati'
-                        popover.closeButton.setAttribute('aria-label', 'Lewati panduan')
-                        popover.closeButton.style.position = 'static'
-                        popover.closeButton.style.margin = '0'
-                        popover.closeButton.style.justifySelf = 'start'
-                        popover.footer.style.display = 'grid'
-                        popover.footer.classList.add('ssb-driver-popover__footer')
-                        popover.closeButton.addEventListener('click', () => driverObj.destroy(), { once: true })
-                        popover.footer.insertBefore(popover.closeButton, popover.footer.firstChild)
-                    },
-                },
-            },
-            ...navigationTourSteps
-                .filter((step) => document.querySelector(step.selector))
-                .map((step) => ({
-                    element: step.selector,
-                    popover: {
-                        title: step.title,
-                        description: step.description,
-                        side: 'right',
-                        align: 'start',
-                    },
-                })),
-        ],
+        steps: tourSteps,
     })
 
     if (shouldWaitForSidebar) {
@@ -470,8 +501,12 @@ const startSsbTour = () => {
 window.startSsbTour = startSsbTour
 
 normalizeNotificationBellBadge()
+applySidebarItemTooltips()
 
-new MutationObserver(normalizeNotificationBellBadge).observe(document.body, {
+new MutationObserver(() => {
+    normalizeNotificationBellBadge()
+    applySidebarItemTooltips()
+}).observe(document.body, {
     childList: true,
     characterData: true,
     subtree: true,

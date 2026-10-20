@@ -72,3 +72,13 @@ test('document storage rejects unsupported mime types', function (): void {
         'students/documents',
     ))->toThrow(ApiException::class, 'Format atau ukuran dokumen tidak valid');
 });
+
+test('upload guidance matches the enforced image and document limits', function (): void {
+    expect(ImageStorage::uploadHelperText())
+        ->toContain('maksimal 5 MB')
+        ->toContain('JPG, JPEG, PNG, GIF, WEBP');
+
+    expect(DocumentStorage::uploadHelperText())
+        ->toContain('maksimal 10 MB')
+        ->toContain('PDF, JPG, JPEG, PNG, WEBP, DOC, DOCX, XLS, XLSX');
+});

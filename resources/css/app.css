@@ -397,6 +397,24 @@ html.js-landing .landing-reveal.is-visible .reveal-content {
     );
 }
 
+#main-content > section + section::before {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    height: clamp(22rem, 38vw, 34rem);
+    background: linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.96) 0%,
+        rgb(248 250 252 / 0.92) 5%,
+        rgb(234 243 249 / 0.76) 17%,
+        rgb(229 241 249 / 0.48) 38%,
+        rgb(240 247 251 / 0.2) 68%,
+        rgb(248 250 252 / 0) 100%
+    );
+    content: '';
+    pointer-events: none;
+}
+
 .landing-hero-preview {
     -webkit-mask-image: linear-gradient(
         to bottom,

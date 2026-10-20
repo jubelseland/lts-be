@@ -103,6 +103,7 @@ class NotificationService
     {
         return User::query()
             ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
             ->whereExists(function ($roleQuery) use ($tenantId, $roleCode): void {
                 $roleQuery
                     ->selectRaw('1')
@@ -122,10 +123,61 @@ class NotificationService
     }
 
     /** @return Collection<int, User> */
+    public function marketplaceOrderReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'marketplace.order.view'))
+            ->merge($this->usersWithPermission($tenantId, 'marketplace.order.complete'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
+    public function injuryReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'injury.view'))
+            ->merge($this->usersWithPermission($tenantId, 'injury.update'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
+    public function coachAttendanceReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'coach_attendance.view'))
+            ->merge($this->usersWithPermission($tenantId, 'coach_attendance.override'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
+    public function employeeAttendanceReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'employee_attendance.view'))
+            ->merge($this->usersWithPermission($tenantId, 'employee_attendance.override'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
+    public function financePaymentReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.view'))
+            ->merge($this->usersWithPermission($tenantId, 'finance_payment.record'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
     public function usersWithPermission(string $tenantId, string $permissionCode): Collection
     {
         return User::query()
             ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
             ->whereExists(function ($permissionQuery) use ($tenantId, $permissionCode): void {
                 $permissionQuery
                     ->selectRaw('1')

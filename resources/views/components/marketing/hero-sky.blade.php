@@ -33,9 +33,6 @@
         >
     </div>
 
-    {{-- Top soft atmospheric fade from banner section --}}
-    <div class="absolute inset-x-0 top-0 h-12 sm:h-16 bg-gradient-to-b from-white via-white/50 to-transparent"></div>
-
     {{-- Left-side soft atmospheric wash to make left-aligned text crystal clear against trees and stadium --}}
     <div class="absolute inset-0 bg-gradient-to-r from-white/95 via-white/70 via-[42%] to-transparent to-[75%] md:from-white/95 md:via-white/70 md:via-[46%] md:to-transparent md:to-[75%]"></div>
 

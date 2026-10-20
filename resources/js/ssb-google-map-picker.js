@@ -191,7 +191,7 @@ const initializePicker = (element) => {
                 map,
                 position: center,
                 draggable: true,
-                title: 'Lokasi SSB',
+                title: 'Lokasi Akademi',
             })
             const geocoder = new maps.Geocoder()
 
@@ -247,11 +247,6 @@ const initializePicker = (element) => {
                 })
             }
 
-            setTimeout(() => {
-                maps.event.trigger(map, 'resize')
-                map.setCenter(center)
-            }, 300)
-
             if (status) {
                 status.textContent = 'Klik peta atau geser marker untuk memperbarui titik lokasi.'
             }
@@ -263,51 +258,8 @@ const initializePicker = (element) => {
         })
 }
 
-let pickerObserver = null
-
-const isElementVisible = (element) => {
-    return Boolean(element.offsetWidth || element.offsetHeight || element.getClientRects().length)
-}
-
-const setupPickerLazyLoad = (element) => {
-    if (element.dataset.mapInitialized === 'true' || element.dataset.mapObserving === 'true') {
-        return
-    }
-
-    if (isElementVisible(element)) {
-        initializePicker(element)
-        return
-    }
-
-    element.dataset.mapObserving = 'true'
-
-    if ('IntersectionObserver' in window) {
-        if (!pickerObserver) {
-            pickerObserver = new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting && isElementVisible(entry.target)) {
-                        pickerObserver.unobserve(entry.target)
-                        delete entry.target.dataset.mapObserving
-                        initializePicker(entry.target)
-                    }
-                })
-            }, { rootMargin: '120px' })
-        }
-        pickerObserver.observe(element)
-    } else {
-        const checkVisibility = () => {
-            if (isElementVisible(element)) {
-                document.removeEventListener('click', checkVisibility)
-                delete element.dataset.mapObserving
-                initializePicker(element)
-            }
-        }
-        document.addEventListener('click', checkVisibility)
-    }
-}
-
 const initializePickers = () => {
-    document.querySelectorAll(pickerSelector).forEach(setupPickerLazyLoad)
+    document.querySelectorAll(pickerSelector).forEach(initializePicker)
 }
 
 document.addEventListener('DOMContentLoaded', initializePickers)
@@ -315,12 +267,5 @@ document.addEventListener('livewire:navigated', initializePickers)
 document.addEventListener('livewire:initialized', () => {
     window.Livewire.hook('morph.updated', initializePickers)
 })
-document.addEventListener('click', (event) => {
-    // Re-check visibility when user interacts with tabs or switches views
-    if (event.target.closest('[role="tab"], button, [data-tab]')) {
-        setTimeout(initializePickers, 50)
-    }
-})
 
 initializePickers()
-

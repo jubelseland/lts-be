@@ -1,9 +1,11 @@
 <?php
 
+use App\Jobs\DeleteTenantLogo;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\TenantLogoStorage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
@@ -31,10 +33,17 @@ test('shared SSB profile returns the tenant name and public logo URL', function 
 
 test('replacing an SSB logo deletes the previous S3 object', function (): void {
     Storage::fake('s3');
+    Queue::fake();
     $oldPath = TenantLogoStorage::store(UploadedFile::fake()->image('old-logo.png'));
     $newPath = TenantLogoStorage::store(UploadedFile::fake()->image('new-logo.png'));
     $this->tenant->update(['logo_path' => $oldPath]);
     $this->tenant->update(['logo_path' => $newPath]);
+
+    Queue::assertPushed(DeleteTenantLogo::class, fn (DeleteTenantLogo $job): bool => $job->path === $oldPath);
+    Storage::disk('s3')->assertExists($oldPath);
+    Storage::disk('s3')->assertExists($newPath);
+
+    (new DeleteTenantLogo((string) $this->tenant->getKey(), $oldPath))->handle();
 
     Storage::disk('s3')->assertMissing($oldPath);
     Storage::disk('s3')->assertExists($newPath);

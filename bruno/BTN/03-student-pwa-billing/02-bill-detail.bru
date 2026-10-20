@@ -1,0 +1,22 @@
+meta {
+  name: Student Bill Detail (PWA copy)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+docs {
+  Salinan dari 10-student/09-finance. Ganti billId dengan UUID invoice milik
+  Student aktif. Detail ini read-only dan tidak menghubungi BTN.
+}

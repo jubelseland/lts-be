@@ -9,11 +9,13 @@ use App\Models\Student;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class PromotionRunResource extends TenantResource
@@ -32,11 +34,19 @@ class PromotionRunResource extends TenantResource
 
     protected static string $viewPermission = 'promotion.view';
 
-    protected static array $formFields = ['effective_date' => 'date', 'idempotency_key' => 'text', 'promoted_count' => 'number', 'summary' => 'textarea'];
+    protected static array $formFields = ['effective_date' => 'date', 'promoted_count' => 'number', 'summary' => 'textarea'];
 
     protected static array $tableFields = ['effective_date' => 'date', 'promoted_count' => 'text'];
 
     protected static array $filters = [];
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->orderByDesc('promotion_runs.effective_date')
+            ->orderByDesc('promotion_runs.created_at')
+            ->orderByDesc('promotion_runs.id');
+    }
 
     public static function shouldRegisterNavigation(): bool
     {
@@ -47,7 +57,14 @@ class PromotionRunResource extends TenantResource
     public static function previewFormComponents(): array
     {
         return [
-            static::effectiveDateField(),
+            Section::make('Cara kerja preview')
+                ->description('Preview hanya membaca data aktif dan tidak memindahkan siswa atau menyimpan kenaikan.')
+                ->schema([
+                    Placeholder::make('preview_effective_date')
+                        ->label('Tanggal Mulai Masuk')
+                        ->content('Transfer Pemain hanya digunakan saat kenaikan benar-benar dijalankan. Kenaikan otomatis normal berlaku setiap 1 Januari.'),
+                ])
+                ->columnSpanFull(),
             static::overridesRepeater(),
         ];
     }
@@ -57,7 +74,6 @@ class PromotionRunResource extends TenantResource
     {
         return [
             static::effectiveDateField(),
-            TextInput::make('idempotency_key')->label('Idempotency key')->required()->maxLength(120),
             static::overridesRepeater(),
         ];
     }
@@ -65,16 +81,17 @@ class PromotionRunResource extends TenantResource
     private static function effectiveDateField(): DatePicker
     {
         return DatePicker::make('effective_date')
-            ->label('Tanggal efektif kenaikan')
+            ->label('Mulai berlaku pada')
             ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->startOfYear()->toDateString())
             ->required()
-            ->helperText('Kenaikan tahunan normal menggunakan tanggal 1 Januari.');
+            ->helperText('Tanggal saat perpindahan mulai berlaku. Kenaikan tahunan normal menggunakan 1 Januari.');
     }
 
     private static function overridesRepeater(): Repeater
     {
         return Repeater::make('overrides')
-            ->label('Override tujuan (opsional)')
+            ->label('Penyesuaian tim tujuan (opsional)')
+            ->helperText('Kosongkan jika semua siswa mengikuti Jalur Kenaikan Tim. Gunakan hanya untuk menentukan tujuan khusus per siswa.')
             ->schema([
                 Select::make('student_id')
                     ->label('Siswa')
@@ -86,17 +103,31 @@ class PromotionRunResource extends TenantResource
                     ->searchable()
                     ->required(),
                 Select::make('squad_id')
-                    ->label('Squad tujuan')
-                    ->options(fn (): array => Squad::query()
-                        ->where('tenant_id', auth()->user()?->tenant_id)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->label('Tim tujuan')
+                    ->options(fn (): array => static::squadOptions())
                     ->searchable()
                     ->required(),
             ])
             ->columns(2)
             ->default([]);
+    }
+
+    /** @return array<string, string> */
+    public static function squadOptions(): array
+    {
+        return Squad::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->with('ageClass')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (Squad $squad): array {
+                $ageLabel = $squad->ageClass?->age === null
+                    ? 'Age Class belum diatur'
+                    : 'U-' . $squad->ageClass->age;
+
+                return [$squad->id => $squad->name . ' (' . $ageLabel . ')'];
+            })
+            ->all();
     }
 
     public static function getPages(): array

@@ -79,13 +79,31 @@ final class PublishAnnouncement
                     ->where('age_class_id', $target->target_id)
                     ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery->where('status', 'active')));
             } elseif ($target->target_type === 'squad') {
-                $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
-                    ->where('squad_id', $target->target_id)
-                    ->where('status', 'active'));
+                $query->whereHas('student.squadMemberships', function (Builder $membershipQuery) use ($target): Builder {
+                    $membershipQuery->where('status', 'active');
+
+                    if ($target->target_id !== null) {
+                        $membershipQuery->where('squad_id', $target->target_id);
+                    }
+
+                    return $membershipQuery;
+                });
             } elseif ($target->target_type === 'student') {
-                $query->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->whereKey($target->target_id));
+                $query->whereHas('student', function (Builder $studentQuery) use ($target): Builder {
+                    if ($target->target_id !== null) {
+                        $studentQuery->whereKey($target->target_id);
+                    }
+
+                    return $studentQuery;
+                });
             } elseif ($target->target_type === 'employee') {
-                $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery->whereKey($target->target_id));
+                $query->whereHas('employee', function (Builder $employeeQuery) use ($target): Builder {
+                    if ($target->target_id !== null) {
+                        $employeeQuery->whereKey($target->target_id);
+                    }
+
+                    return $employeeQuery;
+                });
             } elseif ($target->target_type !== 'all') {
                 continue;
             }

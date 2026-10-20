@@ -4,6 +4,7 @@ use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAtte
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Widgets\EmployeeSummaryStats;
 use App\Filament\App\Widgets\StudentSummaryStats;
+use App\Models\AgeClass;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Squad;
@@ -47,11 +48,11 @@ test('module list pages display their relevant summary cards', function (): void
             'breadcrumb' => 'Data Izin Official & Pelatih',
             'title' => 'Daftar Izin Official & Pelatih',
         ],
-        '/app/list-teams' => [
+        '/app/squads' => [
             'insight' => 'Tim aktif',
             'removed' => 'Komposisi tim dan siswa aktif dalam SSB.',
-            'breadcrumb' => 'Data Manajemen Tim',
-            'title' => 'Daftar Manajemen Tim',
+            'breadcrumb' => 'Data Tim',
+            'title' => 'Daftar Data Tim',
         ],
         '/app/student-attendances' => [
             'insight' => 'Catatan hari ini',
@@ -135,8 +136,24 @@ test('student attendance page does not display manual record attendance action',
 });
 
 test('student attendance shows latest sessions first without correction action', function (): void {
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'name' => 'U12',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
     $olderSession = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'squad_id' => $squad->id,
@@ -179,7 +196,32 @@ test('student attendance shows latest sessions first without correction action',
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
-        ->assertTableActionDoesNotExist('editAttendance');
+        ->assertTableActionDoesNotExist('editAttendance')
+        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
+        ->assertSee('U12')
+        ->assertSee('Tim U12');
+
+    expect(collect($component->instance()->getTable()->getColumns())->keys()->all())
+        ->toContain('student_age_class', 'student_squad');
+
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
+
+    $statusColumn = $component->instance()->getTable()->getColumn('status');
+
+    expect($statusColumn->getColor('hadir'))->toBe('success')
+        ->and($statusColumn->getColor('terlambat'))->toBe('warning')
+        ->and($statusColumn->getColor('izin'))->toBe('info')
+        ->and($statusColumn->getColor('sakit'))->toBe('info')
+        ->and($statusColumn->getColor('alpa'))->toBe('danger')
+        ->and(StudentAttendanceResource::statusOptions())->toMatchArray([
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'alpa' => 'Alpa',
+        ]);
 });

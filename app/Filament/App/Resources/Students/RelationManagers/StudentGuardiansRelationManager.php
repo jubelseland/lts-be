@@ -6,6 +6,7 @@ use App\Models\Student;
 use App\Models\StudentGuardian;
 use App\Models\User;
 use App\Services\StudentGuardianService;
+use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -18,6 +19,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class StudentGuardiansRelationManager extends RelationManager
@@ -48,13 +50,17 @@ class StudentGuardiansRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable(),
-                TextColumn::make('relation')->label('Hubungan')->badge(),
+                TextColumn::make('relation')->label('Hubungan')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::guardianRelation($state))->badge(),
                 TextColumn::make('occupation')->label('Pekerjaan'),
                 TextColumn::make('phone')->label('Telepon'),
                 TextColumn::make('email')->label('Email'),
                 TextColumn::make('address')->label('Alamat')->wrap(),
                 IconColumn::make('is_primary_contact')->label('Kontak utama')->boolean(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('is_primary_contact')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('createGuardian')
                     ->label('Tambah Orang Tua / Wali')

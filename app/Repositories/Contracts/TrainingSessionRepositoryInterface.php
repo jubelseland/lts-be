@@ -19,6 +19,8 @@ interface TrainingSessionRepositoryInterface
 
     public function findByTemplateAndDate(string $templateId, string $date): ?TrainingSession;
 
+    public function findCustomForOwnerAndDate(string $tenantId, ?string $squadId, ?string $tournamentTeamId, string $date): ?TrainingSession;
+
     /**
      * @param  list<string>  $squadIds
      * @return Collection<int, TrainingSession>

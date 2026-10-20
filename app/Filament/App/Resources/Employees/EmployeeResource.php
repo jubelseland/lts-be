@@ -17,6 +17,8 @@ use App\Support\ImageStorage;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -31,12 +33,16 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component as LivewireComponent;
@@ -78,6 +84,28 @@ class EmployeeResource extends TenantResource
         return $schema->components(static::employeeFormComponents());
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->select('employees.*')
+            ->selectSub(static::employeeRoleGroupQuery(), 'employee_role_group')
+            ->with([
+                'user:id,tenant_id',
+                'user.roles:id,tenant_id,name',
+                'coachProfile' => fn (HasOne $query): HasOne => $query
+                    ->select(['id', 'employee_id', 'photo_path'])
+                    ->withCount([
+                        'squadAssignments',
+                        'scheduleTemplates',
+                        'trainingSessions',
+                        'attendanceEntries',
+                    ]),
+            ])
+            ->withCount(['attendanceEntries', 'leaveRequests'])
+            ->orderByDesc('employees.created_at')
+            ->orderByDesc('employees.id');
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
@@ -88,7 +116,7 @@ class EmployeeResource extends TenantResource
             TextColumn::make('religion')->label('Agama')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::religion($state)),
             TextColumn::make('role_name')
                 ->label('Peran')
-                ->state(fn (Employee $record): string => $record->user?->roles()->pluck('name')->join(', ') ?: 'Belum ditetapkan')
+                ->state(fn (Employee $record): string => static::roleLabel($record))
                 ->badge()
                 ->color(fn (string $state): string => $state === 'Belum ditetapkan' ? 'gray' : 'info')
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -100,7 +128,11 @@ class EmployeeResource extends TenantResource
                 ->color('warning')
                 ->tooltip(fn (Employee $record): ?string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : null)
                 ->toggleable(isToggledHiddenByDefault: true),
-            IconColumn::make('is_active')->label('Aktif')->boolean(),
+            TextColumn::make('is_active')
+                ->label('Status')
+                ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
         ])->recordActions([
             Action::make('editEmployee')
                 ->label('Edit')
@@ -141,7 +173,9 @@ class EmployeeResource extends TenantResource
             DeleteAction::make()
                 ->icon(Heroicon::OutlinedTrash)
                 ->iconButton()
-                ->tooltip(fn (Employee $record): string => $record->hasRelatedRecords() ? $record->deletionRestrictionMessage() : 'Hapus Official')
+                ->tooltip(fn (Employee $record): string => static::hasDeletionRestriction($record)
+                    ? static::deletionRestrictionMessage($record)
+                    : 'Hapus Official')
                 ->visible(fn (Employee $record): bool => static::canManageDelete($record))
                 ->disabled(fn (Employee $record): bool => ! static::canDelete($record))
                 ->before(function (Employee $record, DeleteAction $action): void {
@@ -152,12 +186,276 @@ class EmployeeResource extends TenantResource
                     Notification::make()
                         ->warning()
                         ->title('Official tidak dapat dihapus')
-                        ->body($record->deletionRestrictionMessage())
+                        ->body(static::deletionRestrictionMessage($record))
                         ->send();
 
                     $action->halt();
                 }),
-        ]);
+        ])->toolbarActions([
+            BulkActionGroup::make([
+                BulkAction::make('activateEmployees')
+                    ->label('Aktifkan Official/Pelatih terpilih')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::allows('employee.activate'), 403);
+
+                        $ids = $records->pluck('id')->filter()->values()->all();
+                        Employee::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->whereKey($ids)
+                            ->update([
+                                'is_active' => true,
+                                'employment_status' => 'active',
+                            ]);
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids) . ' Official/Pelatih berhasil diaktifkan')
+                            ->send();
+                        $livewire->dispatch('employee-summary-updated');
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::allows('employee.activate')),
+                BulkAction::make('deactivateEmployees')
+                    ->label('Nonaktifkan Official/Pelatih terpilih')
+                    ->icon(Heroicon::OutlinedXCircle)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::allows('employee.deactivate'), 403);
+
+                        $ids = $records->pluck('id')->filter()->values()->all();
+                        Employee::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->whereKey($ids)
+                            ->update([
+                                'is_active' => false,
+                                'employment_status' => 'inactive',
+                            ]);
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids) . ' Official/Pelatih berhasil dinonaktifkan')
+                            ->send();
+                        $livewire->dispatch('employee-summary-updated');
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::allows('employee.deactivate')),
+                BulkAction::make('deleteEmployees')
+                    ->label('Hapus Official/Pelatih terpilih')
+                    ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->requiresConfirmation()
+                    ->action(function (Collection $records, LivewireComponent $livewire): void {
+                        abort_unless(static::canManageDeleteAny(), 403);
+
+                        $totalRecords = $records
+                            ->filter(fn (mixed $record): bool => $record instanceof Employee)
+                            ->count();
+                        $deletableRecords = $records->filter(
+                            fn (mixed $record): bool => $record instanceof Employee && static::canManageDelete($record),
+                        );
+                        $blockedRecords = $deletableRecords->filter(
+                            fn (Employee $record): bool => static::hasDeletionRestriction($record),
+                        );
+                        $deletedRecords = $deletableRecords->reject(
+                            fn (Employee $record): bool => static::hasDeletionRestriction($record),
+                        );
+
+                        $deletedRecords->each(fn (Employee $record): mixed => $record->delete());
+
+                        $deletedCount = $deletedRecords->count();
+                        $blockedCount = $blockedRecords->count();
+                        $notification = Notification::make()
+                            ->title("Menghapus {$deletedCount} dari {$totalRecords} Official/Pelatih")
+                            ->body($blockedCount > 0 ? "{$blockedCount} Official/Pelatih tidak dapat dihapus." : null);
+
+                        if ($deletedCount > 0) {
+                            $notification->success()->send();
+                            $livewire->dispatch('employee-summary-updated');
+
+                            return;
+                        }
+
+                        $notification->warning()->send();
+                    })
+                    ->deselectRecordsAfterCompletion()
+                    ->visible(fn (): bool => static::canManageDeleteAny()),
+            ]),
+        ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Status')
+                    ->options([
+                        'active' => 'Aktif',
+                        'inactive' => 'Nonaktif',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'active' => $query->where('employees.is_active', true),
+                        'inactive' => $query->where('employees.is_active', false),
+                        default => $query,
+                    }),
+                static::employeeRoleFilter(),
+                SelectFilter::make('gender')
+                    ->label('Jenis kelamin')
+                    ->options(StudentValueLabel::genderOptions()),
+                SelectFilter::make('religion')
+                    ->label('Agama')
+                    ->options(static::religionOptions()),
+            ])
+            ->groups([static::roleGroup()])
+            ->defaultGroup('employee_role_group')
+            ->groupingSettingsHidden();
+    }
+
+    /**
+     * @param  Builder<Employee>  $query
+     * @param  array<string, mixed>  $filters
+     */
+    public static function applyExportFilters(Builder $query, array $filters, User $actor): Builder
+    {
+        $status = data_get($filters, 'status.value');
+
+        if (in_array($status, ['active', 'inactive'], true)) {
+            $query->where('employees.is_active', $status === 'active');
+        }
+
+        $roleId = data_get($filters, 'employee_role.value');
+
+        if ($roleId === '__unassigned__') {
+            $query->whereDoesntHave('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                ->where('roles.tenant_id', $actor->tenant_id)
+                ->where('roles.code', '!=', 'siswa'));
+        } elseif (is_string($roleId) && filled($roleId)) {
+            $query->whereHas('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                ->whereKey($roleId)
+                ->where('roles.tenant_id', $actor->tenant_id)
+                ->where('roles.code', '!=', 'siswa'));
+        }
+
+        $gender = data_get($filters, 'gender.value');
+
+        if (is_string($gender) && array_key_exists($gender, StudentValueLabel::genderOptions())) {
+            $query->where('employees.gender', $gender);
+        }
+
+        $religion = data_get($filters, 'religion.value');
+
+        if (is_string($religion) && array_key_exists($religion, static::religionOptions())) {
+            $query->where('employees.religion', $religion);
+        }
+
+        return $query;
+    }
+
+    /** @return array<string, string> */
+    public static function religionOptions(): array
+    {
+        return [
+            'islam' => 'Islam',
+            'kristen' => 'Kristen',
+            'katolik' => 'Katolik',
+            'hindu' => 'Hindu',
+            'buddha' => 'Buddha',
+            'konghucu' => 'Konghucu',
+            'lainnya' => 'Lainnya',
+        ];
+    }
+
+    protected static function employeeRoleFilter(): SelectFilter
+    {
+        return SelectFilter::make('employee_role')
+            ->label('Peran')
+            ->options(fn (): array => Role::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->where('code', '!=', 'siswa')
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->all() + ['__unassigned__' => 'Belum ditetapkan'])
+            ->query(function (Builder $query, array $data): Builder {
+                $roleId = $data['value'] ?? null;
+
+                if (blank($roleId)) {
+                    return $query;
+                }
+
+                $tenantId = auth()->user()?->tenant_id;
+
+                if ($roleId === '__unassigned__') {
+                    return $query->whereDoesntHave('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                        ->where('roles.tenant_id', $tenantId)
+                        ->where('roles.code', '!=', 'siswa'));
+                }
+
+                return $query->whereHas('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                    ->whereKey($roleId)
+                    ->where('roles.tenant_id', $tenantId)
+                    ->where('roles.code', '!=', 'siswa'));
+            });
+    }
+
+    private static function roleGroup(): Group
+    {
+        return Group::make('employee_role_group')
+            ->label('Peran')
+            ->collapsible()
+            ->titlePrefixedWithLabel(false)
+            ->getTitleFromRecordUsing(fn (Employee $record): string => static::roleLabel($record))
+            ->getKeyFromRecordUsing(fn (Employee $record): string => (string) ($record->employee_role_group ?? '__unassigned__'))
+            ->scopeQueryByKeyUsing(function (Builder $query, ?string $key): Builder {
+                if ($key === '__unassigned__') {
+                    return $query->whereDoesntHave('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                        ->where('roles.tenant_id', auth()->user()?->tenant_id)
+                        ->where('roles.code', '!=', 'siswa'));
+                }
+
+                $roleIds = array_values(array_unique(explode(',', (string) $key)));
+                $tenantId = auth()->user()?->tenant_id;
+                $validRoleCount = Role::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('code', '!=', 'siswa')
+                    ->whereKey($roleIds)
+                    ->count();
+
+                if ($roleIds === [] || $validRoleCount !== count($roleIds)) {
+                    return $query->whereRaw('1 = 0');
+                }
+
+                return $query->whereHas('user.roles', fn (Builder $roleQuery): Builder => $roleQuery
+                    ->where('roles.tenant_id', $tenantId)
+                    ->where('roles.code', '!=', 'siswa')
+                    ->whereKey($roleIds), '=', count($roleIds));
+            })
+            ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query
+                ->reorder()
+                ->orderBy('employee_role_group', $direction)
+                ->orderByDesc('employees.created_at')
+                ->orderByDesc('employees.id'));
+    }
+
+    private static function roleLabel(Employee $employee): string
+    {
+        return $employee->user?->roles
+            ->where('code', '!=', 'siswa')
+            ->pluck('name')
+            ->sort()
+            ->join(', ') ?: 'Belum ditetapkan';
+    }
+
+    private static function employeeRoleGroupQuery(): QueryBuilder
+    {
+        $roleIdsAggregation = match (DB::connection()->getDriverName()) {
+            'pgsql' => "string_agg(roles.id::text, ',' ORDER BY roles.id)",
+            'mysql', 'mariadb' => "GROUP_CONCAT(roles.id ORDER BY roles.id SEPARATOR ',')",
+            default => "GROUP_CONCAT(roles.id, ',')",
+        };
+
+        return DB::table('roles')
+            ->join('user_roles', 'user_roles.role_id', '=', 'roles.id')
+            ->selectRaw($roleIdsAggregation)
+            ->whereColumn('roles.tenant_id', 'employees.tenant_id')
+            ->whereColumn('user_roles.user_id', 'employees.user_id')
+            ->where('roles.code', '!=', 'siswa');
     }
 
     /** @return array<class-string> */
@@ -214,7 +512,38 @@ class EmployeeResource extends TenantResource
                     ])
                     ->columnSpanFull(),
             ]
-            : [static::accountField()];
+            : [
+                static::accountField(),
+                TextInput::make('user_email')
+                    ->label('Email akun')
+                    ->placeholder('nama@contoh.com')
+                    ->email()
+                    ->nullable()
+                    ->maxLength(150)
+                    ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                    ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                    ->visible(fn (Get $get): bool => filled($get('user_id')))
+                    ->unique(
+                        User::class,
+                        'email',
+                        ignorable: fn (Get $get): ?User => User::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->find($get('user_id')),
+                        ignoreRecord: false,
+                        modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                    )
+                    ->validationMessages(['unique' => 'Email akun sudah digunakan.']),
+                TextInput::make('user_password')
+                    ->label('Kata sandi akun')
+                    ->password()
+                    ->revealable()
+                    ->nullable()
+                    ->minLength(8)
+                    ->maxLength(150)
+                    ->dehydrated(fn (?string $state): bool => filled($state))
+                    ->visible(fn (Get $get): bool => filled($get('user_id')))
+                    ->helperText('Kosongkan jika tidak ingin mengubah kata sandi.'),
+            ];
 
         return [
             Section::make('Akun dan Peran')
@@ -232,7 +561,7 @@ class EmployeeResource extends TenantResource
                             ->label('Nomor Official')
                             ->readOnly()
                             ->maxLength(50)
-                            ->helperText('Nomor dibuat otomatis dari role dengan suffix angka acak 6 digit dan tidak dapat diubah manual.'),
+                            ->helperText('Nomor dibuat dari role, 2 digit kode Akademi, dan 4 digit acak. Nomor tersimpan tidak berubah.'),
                         TextInput::make('full_name')
                             ->label('Nama lengkap')
                             ->required()
@@ -271,9 +600,10 @@ class EmployeeResource extends TenantResource
                             ->image()
                             ->disk('s3')
                             ->visibility('private')
-                            ->fetchFileInformation(false)
+                            ->previewable(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                            ->helperText(ImageStorage::uploadHelperText())
                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => EmployeePhotoStorage::store($file))
                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'employees/photos')),
                         Textarea::make('address')->label('Alamat')->rows(3)->columnSpanFull(),
@@ -288,38 +618,40 @@ class EmployeeResource extends TenantResource
             ->label('Akun pengguna yang sudah ada')
             ->relationship(
                 'user',
-                'email',
-                fn (Builder $query, ?Employee $record): Builder => $query
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->whereDoesntHave('student')
-                    ->where(function (Builder $query) use ($record): void {
-                        $query->whereNotExists(function (QueryBuilder $roleQuery): void {
-                            $roleQuery
-                                ->selectRaw('1')
-                                ->from('user_roles')
-                                ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                                ->whereColumn('user_roles.user_id', 'users.id')
-                                ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                                ->where('roles.code', 'admin');
+                'username',
+                function (Builder $query, ?Employee $record): Builder {
+                    return $query
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where(function (Builder $query) use ($record): void {
+                            if ($record?->user_id !== null) {
+                                $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                                    ->whereKey($record->getKey()));
+                            }
+
+                            $availableAccount = fn (Builder $availableQuery): Builder => $availableQuery
+                                ->whereDoesntHave('student')
+                                ->whereDoesntHave('employee');
+
+                            if ($record?->user_id !== null) {
+                                $query->orWhere($availableAccount);
+
+                                return;
+                            }
+
+                            $availableAccount($query);
                         });
-
-                        if ($record?->user_id !== null) {
-                            $query->orWhereKey($record->user_id);
-                        }
-                    })
-                    ->where(function (Builder $query) use ($record): void {
-                        $query->whereDoesntHave('employee');
-
-                        if ($record?->user_id !== null) {
-                            $query->orWhereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
-                                ->whereKey($record->getKey()));
-                        }
-                    }),
+                },
             )
-            ->searchable()
+            ->getOptionLabelFromRecordUsing(fn (User $record): string => $record->username ?: 'Akun pengguna')
+            ->searchable(['username', 'email'])
             ->preload()
             ->native(false)
             ->nullable()
+            ->live()
+            ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set(
+                'user_email',
+                User::query()->where('tenant_id', auth()->user()?->tenant_id)->whereKey($state)->value('email'),
+            ))
             ->helperText('Role Official akan ditetapkan otomatis setelah akun dipilih.');
     }
 
@@ -342,7 +674,7 @@ class EmployeeResource extends TenantResource
             ->label('Peran Official')
             ->options(fn (): array => Role::query()
                 ->where('tenant_id', auth()->user()?->tenant_id)
-                ->whereNotIn('code', ['admin', 'siswa'])
+                ->whereNotIn('code', ['siswa'])
                 ->orderBy('name')
                 ->pluck('name', 'id')
                 ->all())
@@ -350,8 +682,7 @@ class EmployeeResource extends TenantResource
             ->searchable()
             ->preload()
             ->live()
-            ->visible(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
-            ->required(fn (Get $get): bool => ! static::accountHasAdminRole($get('user_id')))
+            ->required()
             ->validationMessages(['required' => 'Peran Official wajib dipilih.'])
             ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
                 if (blank($get('employee_number')) && filled($state)) {
@@ -360,28 +691,7 @@ class EmployeeResource extends TenantResource
             })
             ->createOptionForm(static::roleCreateFormComponents())
             ->createOptionUsing(fn (array $data): string => static::createRoleOption($data))
-            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin.');
-    }
-
-    private static function accountHasAdminRole(mixed $userId): bool
-    {
-        if (blank($userId)) {
-            return false;
-        }
-
-        return User::query()
-            ->where('tenant_id', auth()->user()?->tenant_id)
-            ->whereKey($userId)
-            ->whereExists(function (QueryBuilder $roleQuery): void {
-                $roleQuery
-                    ->selectRaw('1')
-                    ->from('user_roles')
-                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                    ->whereColumn('user_roles.user_id', 'users.id')
-                    ->where('roles.tenant_id', auth()->user()?->tenant_id)
-                    ->where('roles.code', 'admin');
-            })
-            ->exists();
+            ->helperText('Gunakan role Pelatih untuk coach. Staff menggunakan role custom sesuai tugasnya; akses modul diatur kemudian di Peran & Izin. Role Admin juga dapat dipilih.');
     }
 
     public static function nextEmployeeNumber(?string $roleId = null): string
@@ -488,11 +798,41 @@ class EmployeeResource extends TenantResource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Employee && static::canManageDelete($record) && ! $record->hasRelatedRecords();
+        return $record instanceof Employee
+            && static::canManageDelete($record)
+            && ! static::hasDeletionRestriction($record);
     }
 
     public static function canManageDelete(Model $record): bool
     {
         return $record instanceof Employee && parent::canDelete($record);
+    }
+
+    private static function canManageDeleteAny(): bool
+    {
+        return static::allows('employee.update');
+    }
+
+    private static function hasDeletionRestriction(Employee $record): bool
+    {
+        return $record->hasRelatedRecords() || static::isCurrentUserEmployee($record);
+    }
+
+    private static function isCurrentUserEmployee(Employee $record): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User
+            && $record->user_id !== null
+            && (string) $record->user_id === (string) $user->getKey();
+    }
+
+    private static function deletionRestrictionMessage(Employee $record): string
+    {
+        if (static::isCurrentUserEmployee($record)) {
+            return 'Akun yang sedang login tidak dapat dihapus.';
+        }
+
+        return $record->deletionRestrictionMessage();
     }
 }

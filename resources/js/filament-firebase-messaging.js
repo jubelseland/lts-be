@@ -1,0 +1,566 @@
+import { getApps, initializeApp } from 'firebase/app'
+import {
+    getMessaging,
+    isSupported,
+    onMessage,
+    onRegistered,
+    onUnregistered,
+    register,
+    unregister,
+} from 'firebase/messaging'
+
+const enableButton = document.querySelector('[data-ssb-push-enable]')
+const logoutForm = document.querySelector('.ssb-sidebar-logout-form')
+const runtimeConfigElement = document.getElementById('ssb-firebase-web-config')
+let runtimeConfig = {}
+
+try {
+    runtimeConfig = JSON.parse(runtimeConfigElement?.textContent ?? '{}')
+} catch (error) {
+    console.error('Invalid Firebase web runtime configuration.', error)
+}
+
+const firebaseConfig = {
+    apiKey: runtimeConfig.apiKey,
+    authDomain: runtimeConfig.authDomain,
+    projectId: runtimeConfig.projectId,
+    storageBucket: runtimeConfig.storageBucket,
+    messagingSenderId: runtimeConfig.messagingSenderId,
+    appId: runtimeConfig.appId,
+}
+
+const isConfigured = runtimeConfig.enabled === true
+    && Object.values(firebaseConfig).every(Boolean)
+    && Boolean(runtimeConfig.vapidKey)
+    && Boolean(runtimeConfig.registerUrl)
+    && Boolean(runtimeConfig.removeUrl)
+
+const fidStorageKey = 'ssb-filament-firebase-installation-id'
+const notificationAudioUrl = '/audio/notifikasi.mp3'
+const notificationAudio = new Audio(notificationAudioUrl)
+notificationAudio.preload = 'auto'
+notificationAudio.volume = 0.8
+
+let messaging = null
+let initialized = false
+let pendingUnregister = null
+let registrationRecoveryInProgress = false
+let audioContext = null
+let audioUnlocked = false
+let audioUnlockPromise = null
+let notificationAudioDataPromise = null
+let decodedNotificationAudioPromise = null
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content
+
+const loadNotificationAudioData = () => {
+    notificationAudioDataPromise ??= fetch(notificationAudioUrl, {
+        cache: 'force-cache',
+        credentials: 'same-origin',
+    }).then((response) => {
+        if (!response.ok) {
+            throw new Error('Notification audio request failed with status ' + response.status + '.')
+        }
+
+        return response.arrayBuffer()
+    })
+
+    return notificationAudioDataPromise
+}
+
+const decodeNotificationAudio = async () => {
+    if (!audioContext) {
+        throw new Error('AudioContext is not available.')
+    }
+
+    decodedNotificationAudioPromise ??= loadNotificationAudioData()
+        .then((audioData) => audioContext.decodeAudioData(audioData.slice(0)))
+
+    return decodedNotificationAudioPromise
+}
+
+const unlockNotificationAudio = async () => {
+    if (audioUnlocked) {
+        return
+    }
+
+    if (audioUnlockPromise) {
+        return audioUnlockPromise
+    }
+
+    audioUnlockPromise = (async () => {
+        const AudioContext = window.AudioContext ?? window.webkitAudioContext
+
+        if (!AudioContext) {
+            return
+        }
+
+        audioContext ??= new AudioContext()
+
+        try {
+            if (audioContext.state === 'suspended') {
+                await audioContext.resume()
+            }
+
+            audioUnlocked = audioContext.state === 'running'
+        } catch (error) {
+            console.warn('Notification audio unlock failed.', error)
+        }
+
+        if (audioUnlocked) {
+            await decodeNotificationAudio().catch((error) => {
+                console.warn('Notification MP3 preload failed; HTML audio fallback remains available.', error)
+            })
+        }
+    })()
+
+    try {
+        await audioUnlockPromise
+    } finally {
+        audioUnlockPromise = null
+    }
+}
+
+const unlockAudioOnFirstInteraction = () => {
+    unlockNotificationAudio().catch((error) => {
+        console.warn('Notification audio unlock failed.', error)
+    })
+}
+
+window.addEventListener('pointerdown', unlockAudioOnFirstInteraction, {
+    capture: true,
+})
+
+window.addEventListener('keydown', unlockAudioOnFirstInteraction, {
+    capture: true,
+})
+
+const playGeneratedNotificationSound = () => {
+    if (!audioContext || audioContext.state !== 'running') {
+        return false
+    }
+
+    const oscillator = audioContext.createOscillator()
+    const gain = audioContext.createGain()
+    const now = audioContext.currentTime
+
+    oscillator.type = 'sine'
+    oscillator.frequency.setValueAtTime(880, now)
+    oscillator.frequency.exponentialRampToValueAtTime(660, now + 0.14)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+
+    oscillator.connect(gain)
+    gain.connect(audioContext.destination)
+    oscillator.start(now)
+    oscillator.stop(now + 0.2)
+
+    return true
+}
+
+const playNotificationSound = async () => {
+    if (audioContext?.state === 'suspended') {
+        try {
+            await audioContext.resume()
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext resume failed.', error)
+        }
+    }
+
+    if (audioContext?.state === 'running') {
+        try {
+            const source = audioContext.createBufferSource()
+            source.buffer = await decodeNotificationAudio()
+            source.connect(audioContext.destination)
+            source.start()
+
+            return
+        } catch (error) {
+            console.warn('[SSB Push] AudioContext MP3 playback failed.', error)
+        }
+    }
+
+    try {
+        notificationAudio.currentTime = 0
+        await notificationAudio.play()
+
+        return
+    } catch (error) {
+        console.warn('[SSB Push] HTML audio playback failed.', error)
+    }
+
+    if (playGeneratedNotificationSound()) {
+        return
+    }
+
+    console.warn('[SSB Push] Notification sound was blocked. Interact once with the SSB dashboard and verify Chrome site sound settings.')
+}
+
+const refreshDatabaseNotifications = () => {
+    if (window.Livewire && typeof window.Livewire.dispatch === 'function') {
+        window.Livewire.dispatch('databaseNotificationsSent')
+    }
+}
+
+const notificationChannel = 'BroadcastChannel' in window
+    ? new BroadcastChannel('ssb-firebase-notifications')
+    : null
+const handledNotificationIds = new Set()
+
+const handleNotificationData = (data, { playSound = false } = {}) => {
+    const notificationId = data.notification_id ?? null
+
+    if (notificationId !== null) {
+        if (handledNotificationIds.has(notificationId)) {
+            return
+        }
+
+        handledNotificationIds.add(notificationId)
+
+        if (handledNotificationIds.size > 100) {
+            handledNotificationIds.delete(handledNotificationIds.values().next().value)
+        }
+    }
+
+    if (playSound) {
+        void playNotificationSound()
+    }
+
+    refreshDatabaseNotifications()
+
+    if (typeof window.FilamentNotification !== 'function') {
+        return
+    }
+
+    const notification = new window.FilamentNotification()
+
+    notification
+        .title(data.title ?? 'Notifikasi')
+        .body(data.body ?? 'Anda memiliki notifikasi baru.')
+        .info()
+
+    if (data.destination && window.FilamentNotificationAction) {
+        try {
+            const destination = new URL(data.destination, window.location.origin)
+
+            if (destination.origin === window.location.origin) {
+                notification.actions([
+                    new window.FilamentNotificationAction('open')
+                        .label('Buka')
+                        .url(destination.href)
+                        .close(),
+                ])
+            }
+        } catch (error) {
+            console.warn('Invalid Firebase notification destination.', error)
+        }
+    }
+
+    notification.send()
+}
+
+const broadcastNotificationData = (data) => {
+    notificationChannel?.postMessage({
+        type: 'ssb-firebase-notification',
+        data,
+    })
+}
+
+notificationChannel && (notificationChannel.onmessage = (event) => {
+    if (event.data?.type !== 'ssb-firebase-notification') {
+        return
+    }
+
+    handleNotificationData(event.data.data ?? {})
+})
+
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type !== 'ssb-firebase-notification') {
+            return
+        }
+
+        handleNotificationData(event.data.data ?? {}, {
+            playSound: event.data.playSound === true,
+        })
+    })
+}
+
+const setEnableButtonState = ({ visible, active = false, disabled = false }) => {
+    if (!enableButton) {
+        return
+    }
+
+    enableButton.hidden = !visible
+    enableButton.disabled = disabled
+    enableButton.dataset.enabled = active ? 'true' : 'false'
+
+    const label = active ? 'Notifikasi browser aktif' : 'Aktifkan notifikasi browser'
+
+    enableButton.title = label
+    enableButton.setAttribute('aria-label', label)
+}
+
+const removeStoredFid = () => {
+    window.localStorage.removeItem(fidStorageKey)
+}
+
+const removeFid = async (fid) => {
+    if (!fid || !runtimeConfig.removeUrl) {
+        return
+    }
+
+    try {
+        await fetch(runtimeConfig.removeUrl + '/' + encodeURIComponent(fid), {
+            method: 'DELETE',
+        headers: {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken() ?? '',
+        },
+        credentials: 'same-origin',
+        keepalive: true,
+    })
+    } catch (error) {
+        console.warn('Firebase Messaging FID removal failed.', error)
+    }
+}
+
+const uploadFid = async (fid) => {
+    const previousFid = window.localStorage.getItem(fidStorageKey)
+
+    if (previousFid && previousFid !== fid) {
+        await removeFid(previousFid)
+    }
+
+    const response = await fetch(runtimeConfig.registerUrl, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken() ?? '',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+            fid,
+            platform: 'web',
+        }),
+    })
+
+    if (!response.ok) {
+        throw new Error('Firebase Installation ID registration failed with status ' + response.status + '.')
+    }
+
+    const responseData = await response.json()
+
+    window.localStorage.setItem(fidStorageKey, fid)
+    setEnableButtonState({ visible: true, active: true })
+
+    if (responseData.requires_firebase_refresh === true) {
+        await recoverFirebaseRegistration()
+    }
+}
+
+const waitForFirebaseUnregistration = async () => {
+    pendingUnregister = {}
+    const unregistered = new Promise((resolve) => {
+        pendingUnregister.resolve = resolve
+    })
+
+    await unregister(messaging)
+    await Promise.race([
+        unregistered,
+        new Promise((resolve) => window.setTimeout(resolve, 2000)),
+    ])
+}
+
+const recoverFirebaseRegistration = async () => {
+    if (registrationRecoveryInProgress || !messaging) {
+        return
+    }
+
+    registrationRecoveryInProgress = true
+
+    try {
+        await waitForFirebaseUnregistration()
+        const serviceWorkerRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
+
+        await register(messaging, {
+            vapidKey: runtimeConfig.vapidKey,
+            serviceWorkerRegistration,
+        })
+    } catch (error) {
+        console.error('[SSB Push] Firebase registration recovery failed.', error)
+        setEnableButtonState({ visible: true })
+    } finally {
+        registrationRecoveryInProgress = false
+    }
+}
+
+const initializeMessaging = async () => {
+    const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig)
+    messaging ??= getMessaging(app)
+
+    if (!initialized) {
+        onRegistered(messaging, (fid) => {
+            uploadFid(fid).catch((error) => {
+                console.error('Firebase Installation ID upload failed.', error)
+                setEnableButtonState({ visible: true })
+            })
+        })
+
+        onUnregistered(messaging, (fid) => {
+            removeFid(fid).finally(() => {
+                if (window.localStorage.getItem(fidStorageKey) === fid) {
+                    removeStoredFid()
+                }
+
+                pendingUnregister?.resolve()
+                pendingUnregister = null
+            })
+        })
+
+        onMessage(messaging, (message) => {
+            const data = message.data ?? {}
+
+            broadcastNotificationData(data)
+            handleNotificationData(data, { playSound: true })
+        })
+
+        initialized = true
+    }
+
+    return navigator.serviceWorker.register('/firebase-messaging-sw.js')
+}
+
+const registerFid = async (requestPermission = false) => {
+    if (!isConfigured || !('Notification' in window) || !('serviceWorker' in navigator)) {
+        setEnableButtonState({ visible: false })
+        return
+    }
+
+    if (Notification.permission === 'denied') {
+        setEnableButtonState({ visible: false })
+        return
+    }
+
+    if (requestPermission && Notification.permission === 'default') {
+        const permission = await Notification.requestPermission()
+
+        if (permission === 'denied') {
+            setEnableButtonState({ visible: false })
+            return
+        }
+
+        if (permission !== 'granted') {
+            setEnableButtonState({ visible: true })
+            return
+        }
+    }
+
+    if (Notification.permission !== 'granted' || !(await isSupported())) {
+        setEnableButtonState({ visible: true })
+        return
+    }
+
+    setEnableButtonState({ visible: true })
+
+    const serviceWorkerRegistration = await initializeMessaging()
+
+    await register(messaging, {
+        vapidKey: runtimeConfig.vapidKey,
+        serviceWorkerRegistration,
+    })
+}
+
+const initialize = async () => {
+    if (!isConfigured || !('Notification' in window) || !('serviceWorker' in navigator)) {
+        setEnableButtonState({ visible: false })
+        return
+    }
+
+    if (!(await isSupported())) {
+        setEnableButtonState({ visible: false })
+        return
+    }
+
+    if (Notification.permission === 'granted') {
+        try {
+            await registerFid()
+        } catch (error) {
+            setEnableButtonState({ visible: true })
+            throw error
+        }
+
+        return
+    }
+
+    if (Notification.permission === 'default') {
+        setEnableButtonState({ visible: true })
+    }
+}
+
+window.ssbUnregisterFilamentPush = async () => {
+    const storedFid = window.localStorage.getItem(fidStorageKey)
+
+    if (messaging && initialized) {
+        try {
+            await waitForFirebaseUnregistration()
+        } catch (error) {
+            console.warn('Firebase Messaging unregister failed.', error)
+        }
+    }
+
+    if (storedFid) {
+        await removeFid(storedFid)
+    }
+
+    removeStoredFid()
+}
+
+initialize().catch((error) => {
+    console.error('Firebase Messaging initialization failed.', error)
+})
+
+if (enableButton) {
+    enableButton.addEventListener('click', async () => {
+        if (enableButton.dataset.enabled === 'true') {
+            await unlockNotificationAudio()
+
+            return
+        }
+
+        enableButton.disabled = true
+        const audioUnlock = unlockNotificationAudio()
+
+        try {
+            await registerFid(true)
+            await audioUnlock
+        } catch (error) {
+            console.error('Firebase Messaging registration failed.', error)
+            setEnableButtonState({ visible: true })
+        } finally {
+            if (enableButton.dataset.enabled !== 'true' && !enableButton.hidden) {
+                enableButton.disabled = false
+            }
+        }
+    })
+}
+
+if (logoutForm) {
+    logoutForm.addEventListener('submit', async (event) => {
+        if (logoutForm.dataset.pushLogoutSubmitting === 'true') {
+            return
+        }
+
+        event.preventDefault()
+        logoutForm.dataset.pushLogoutSubmitting = 'true'
+
+        await Promise.race([
+            window.ssbUnregisterFilamentPush(),
+            new Promise((resolve) => window.setTimeout(resolve, 800)),
+        ])
+
+        HTMLFormElement.prototype.submit.call(logoutForm)
+    })
+}

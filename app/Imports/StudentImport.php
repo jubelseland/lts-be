@@ -5,6 +5,8 @@ namespace App\Imports;
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Models\User;
 use App\Support\EmailNormalizer;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -43,8 +45,8 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
                     'address' => $row['alamat'] ?? null,
                     'phone' => $row['no_telp'] ?? null,
                     'join_date' => $row['tanggal_bergabung'] ?? null,
-                    'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
-                    'player_status' => $row['status_pemain'] ?? 'pending',
+                    'registration_status' => 'accepted',
+                    'player_status' => 'active',
                     'account_mode' => 'create',
                     'account_email' => $row['email_akun'] ?? null,
                 ];
@@ -97,7 +99,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     {
         return [
             'nama_lengkap' => ['required', 'string', 'max:150'],
-            'tanggal_lahir' => ['required', 'date'],
+            'tanggal_lahir' => ['required', 'date_format:Y-m-d'],
             'tempat_lahir' => ['nullable', 'string', 'max:150'],
             'agama' => ['nullable', 'string', 'max:50'],
             'nik' => [
@@ -116,10 +118,8 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             ],
             'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
             'alamat' => ['nullable', 'string'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'tanggal_bergabung' => ['nullable', 'date'],
-            'status_pendaftaran' => [Rule::in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])],
-            'status_pemain' => [Rule::in(['pending', 'active', 'inactive', 'alumni'])],
+            'no_telp' => ['required', 'string', 'max:30'],
+            'tanggal_bergabung' => ['nullable', 'date_format:Y-m-d'],
             'email_akun' => [
                 'nullable',
                 'email',
@@ -136,6 +136,9 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         return [
             '*.nama_lengkap.required' => 'Nama lengkap siswa wajib diisi.',
             '*.tanggal_lahir.required' => 'Tanggal lahir siswa wajib diisi.',
+            '*.no_telp.required' => 'Nomor telepon siswa wajib diisi.',
+            '*.tanggal_lahir.date_format' => 'Tanggal lahir harus berupa tanggal Excel atau format YYYY-MM-DD. Jangan gunakan format tanggal teks lain yang ambigu.',
+            '*.tanggal_bergabung.date_format' => 'Tanggal bergabung harus berupa tanggal Excel atau format YYYY-MM-DD.',
             '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',
             '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
             '*.nisn.unique' => 'NISN sudah digunakan oleh siswa lain.',
@@ -195,11 +198,32 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
 
     private function normalizeDate(mixed $value): mixed
     {
-        if (is_numeric($value)) {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        if (is_int($value) || is_float($value)) {
             return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
         }
 
-        return $value;
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return $value;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        $errors = DateTimeImmutable::getLastErrors();
+
+        if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+            return $value;
+        }
+
+        return $date->format('Y-m-d');
     }
 
     private function normalizeString(mixed $value): ?string

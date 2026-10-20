@@ -3,12 +3,12 @@
 namespace App\Http\Resources;
 
 use App\Models\Student;
+use App\Support\StudentAge;
 use App\Support\StudentPhotoStorage;
 use App\Support\StudentValueLabel;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Carbon;
 
 /**
  * @mixin Student
@@ -31,7 +31,7 @@ class StudentResource extends JsonResource
             'name' => $this->name,
             'birth_date' => $this->formatDate($this->birth_date),
             'birth_place' => $this->birth_place,
-            'age' => $this->birth_date === null ? null : Carbon::parse($this->birth_date)->age,
+            'age' => StudentAge::fromBirthDate($this->birth_date),
             'religion' => StudentValueLabel::religion($this->religion),
             'religion_code' => $this->religion,
             'gender' => StudentValueLabel::gender($this->gender),

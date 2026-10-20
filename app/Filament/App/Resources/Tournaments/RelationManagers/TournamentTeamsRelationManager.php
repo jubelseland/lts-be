@@ -49,10 +49,12 @@ class TournamentTeamsRelationManager extends RelationManager
                     $coachProfileId = $user->coachProfile?->getKey();
                     $query->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
                 }
+
+                $query->orderBy('name')->orderBy('id');
             })
             ->columns([
-                TextColumn::make('name')->label('Nama Team')->searchable()->sortable(),
-                TextColumn::make('squad.name')->label('Squad asal')->searchable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('name')->label('Nama tim')->searchable()->sortable(),
+                TextColumn::make('squad.name')->label('Tim asal')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('rosters_count')->counts('rosters')->label('Roster'),
             ])
             ->headerActions([

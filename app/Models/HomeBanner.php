@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,12 +13,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class HomeBanner extends Model
 {
     use HasFactory;
+    use HasTranslatedAttributes;
     use HasUuids;
     use ManagesRichEditorAttachments;
 
-    protected $fillable = ['tenant_id', 'image_path', 'description', 'sort_order', 'is_active'];
+    protected $fillable = ['tenant_id', 'image_path', 'description', 'description_id', 'sort_order', 'is_active'];
 
-    protected $casts = ['sort_order' => 'integer', 'is_active' => 'boolean'];
+    protected $casts = ['description' => 'array', 'sort_order' => 'integer', 'is_active' => 'boolean'];
 
     protected ?string $oldImagePathPendingDeletion = null;
 
@@ -42,6 +44,28 @@ class HomeBanner extends Model
     protected static function richEditorAttachmentAttributes(): array
     {
         return ['description'];
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['description' => 'html'];
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setDescriptionAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('description', $value);
+    }
+
+    public function getDescriptionIdAttribute(): ?string
+    {
+        return $this->translated('description');
+    }
+
+    public function setDescriptionIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('description', $value);
     }
 
     public function tenant(): BelongsTo

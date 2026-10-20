@@ -7,6 +7,8 @@ use App\Models\Notification;
 use App\Models\User;
 use BackedEnum;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
@@ -37,6 +39,21 @@ class NotificationResource extends TenantResource
         return false;
     }
 
+    public static function table(Table $table): Table
+    {
+        return parent::table($table)->columns([
+            TextColumn::make('user.email')->label('Pengguna')->searchable()->sortable(),
+            TextColumn::make('title_id')->label('Judul')->state(fn (Notification $record): ?string => $record->title_id)->searchable(false),
+            TextColumn::make('type')->label('Jenis')->badge(),
+            TextColumn::make('status')
+                ->label('Status')
+                ->state(fn (Notification $record): string => $record->status === Notification::STATUS_UNREAD ? 'Belum dibaca' : 'Sudah dibaca')
+                ->badge()
+                ->color(fn (Notification $record): string => $record->status === Notification::STATUS_UNREAD ? 'warning' : 'gray'),
+            TextColumn::make('created_at')->label('Dibuat')->dateTime()->timezone(fn (): string => static::tenantTimezone())->sortable(),
+        ]);
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
@@ -46,7 +63,9 @@ class NotificationResource extends TenantResource
             $query->where('user_id', $user->id);
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('notifications.created_at')
+            ->orderByDesc('notifications.id');
     }
 
     public static function getPages(): array

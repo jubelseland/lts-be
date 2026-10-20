@@ -46,6 +46,7 @@ class ScheduleTemplateService
     {
         $this->ensureTenant($user);
         $this->ensureCanManage($user, 'schedule.create');
+        $attributes = $this->normalizeTranslatedAttributes($attributes);
 
         $squad = isset($attributes['squad_id']) ? Squad::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['squad_id'])->first() : null;
         $tournamentTeam = isset($attributes['tournament_team_id']) ? TournamentTeam::query()->where('tenant_id', $user->tenant_id)->whereKey($attributes['tournament_team_id'])->first() : null;
@@ -78,6 +79,7 @@ class ScheduleTemplateService
     {
         $this->ensureTenant($user);
         $this->ensureCanManage($user, 'schedule.update');
+        $attributes = $this->normalizeTranslatedAttributes($attributes);
 
         $template = $this->templates->findByTenant($user, $id);
 
@@ -123,6 +125,25 @@ class ScheduleTemplateService
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function normalizeTranslatedAttributes(array $attributes): array
+    {
+        foreach (['training_focus', 'training_focus_description'] as $attribute) {
+            $localizedAttribute = $attribute . '_id';
+
+            if (array_key_exists($localizedAttribute, $attributes) && ! array_key_exists($attribute, $attributes)) {
+                $attributes[$attribute] = $attributes[$localizedAttribute];
+            }
+
+            unset($attributes[$localizedAttribute]);
+        }
+
+        return $attributes;
     }
 
     private function ensureCanView(User $user): void

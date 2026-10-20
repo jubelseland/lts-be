@@ -37,7 +37,7 @@ final class InjuryService
         ]);
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $user->tenant_id),
+            $this->notifications->injuryReviewers((string) $user->tenant_id),
             'student_injury_submitted',
             ['id' => 'Laporan cedera · ' . $student->name, 'en' => 'Injury report · ' . $student->name],
             ['id' => 'Siswa ' . $student->name . ' mengirim laporan cedera kategori ' . $injury->category . '.', 'en' => 'Student ' . $student->name . ' submitted an injury report in the ' . $injury->category . ' category.'],

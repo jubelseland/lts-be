@@ -46,8 +46,11 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->toContain('dewi.admin@example.com')
         ->toContain('Administrator')
         ->toContain('Keluar')
-        ->toContain('DA')
+        ->not->toContain('>DA</div>')
         ->not->toContain('ssb-sidebar-user-card__avatar-image');
+
+    expect(file_get_contents(base_path('resources/views/filament/ssb/sidebar-account-footer.blade.php')))
+        ->toContain('Heroicon::OutlinedUserCircle');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('ssb-sidebar-user-card__surface')
@@ -71,7 +74,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->not->toContain('repeating-linear-gradient');
 
     expect(file_get_contents(base_path('app/Providers/Filament/AppPanelProvider.php')))
-        ->toContain("'#293B91'")
+        ->toContain("500 => '#002454'")
         ->not->toContain('Color::Sky');
 });
 
@@ -106,6 +109,15 @@ test('collapsed sidebar reserves its configured width on desktop', function (): 
         ->toContain('position: sticky')
         ->toContain('flex: 1 1 auto')
         ->toContain('overflow: visible')
+        ->toContain('z-index: 30')
         ->toContain('.fi-dropdown-panel')
         ->toContain('z-index: 50');
+});
+
+test('desktop sidebar opens after a full page reload', function (): void {
+    $toggle = file_get_contents(base_path('resources/views/filament/ssb/sidebar-collapse-toggle.blade.php'));
+
+    expect($toggle)
+        ->toContain("x-init=\"if (window.matchMedia('(min-width: 1024px)').matches) { \$store.sidebar.open() }\"")
+        ->toContain('x-on:click="$store.sidebar.isOpen ? $store.sidebar.close() : $store.sidebar.open()"');
 });

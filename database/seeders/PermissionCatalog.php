@@ -63,6 +63,7 @@ final class PermissionCatalog
         'finance_bill' => ['finance_bill.view', 'finance_bill.create', 'finance_bill.update', 'finance_bill.cancel'],
         'scholarship' => ['scholarship.view', 'scholarship.manage'],
         'finance_payment' => ['finance_payment.view', 'finance_payment.record'],
+        'payment_method' => ['payment_method.view', 'payment_method.manage'],
         'marketplace.category' => ['marketplace.category.view', 'marketplace.category.manage'],
         'marketplace.product' => ['marketplace.product.view', 'marketplace.product.manage', 'marketplace.product.stock_update'],
         'marketplace.order' => ['marketplace.order.view', 'marketplace.order.complete'],
@@ -121,7 +122,7 @@ final class PermissionCatalog
             'dashboard.view', 'age_class.view', 'student.view', 'squad.view', 'schedule.view', 'session.view', 'session.update',
             'session.complete', 'session.attendance.open', 'session.attendance.view',
             'session.attendance.close', 'training_period.view', 'calendar.view', 'student_attendance.view',
-            'student_attendance.create', 'student_attendance.update', 'student_leave.view', 'student_leave.review',
+            'student_attendance.create', 'student_attendance.update', 'student_attendance.override', 'student_leave.view', 'student_leave.review',
             'report.view', 'achievement_type.view', 'achievement.view', 'tournament.view', 'tournament.match.view',
             'injury.view', 'injury.update',
         ];

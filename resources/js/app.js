@@ -1,4 +1,11 @@
 import Alpine from 'alpinejs'
+import { createInfiniteScroll } from './hooks/infinite-scroll'
+
+window.SsbHooks = {
+    ...(window.SsbHooks ?? {}),
+    createInfiniteScroll,
+}
+window.dispatchEvent(new CustomEvent('SsbHooksReady'))
 
 Alpine.data('howItWorks', (total = 3) => ({
     active: 0,
@@ -38,8 +45,6 @@ Alpine.data('howItWorks', (total = 3) => ({
         window.clearTimeout(this.timer)
     },
 }))
-
-import './components/image-stream-hero'
 
 window.Alpine = Alpine
 Alpine.start()

@@ -6,6 +6,16 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        libcurl4 \
+        libfreetype6 \
+        libicu72 \
+        libjpeg62-turbo \
+        libonig5 \
+        libpng16-16 \
+        libpq5 \
+        libwebp7 \
+        libxml2 \
+        libzip4 \
         libcurl4-openssl-dev \
         libfreetype6-dev \
         libicu-dev \
@@ -16,7 +26,6 @@ RUN apt-get update \
         libwebp-dev \
         libxml2-dev \
         libzip-dev \
-        unzip \
     && docker-php-ext-configure gd \
         --with-freetype \
         --with-jpeg \
@@ -46,13 +55,20 @@ RUN apt-get update \
         '</Directory>' \
         > /etc/apache2/conf-available/laravel.conf \
     && a2enconf laravel \
+    && apt-get purge -y --auto-remove \
+        libcurl4-openssl-dev \
+        libfreetype6-dev \
+        libicu-dev \
+        libjpeg62-turbo-dev \
+        libonig-dev \
+        libpng-dev \
+        libpq-dev \
+        libwebp-dev \
+        libxml2-dev \
+        libzip-dev \
     && rm -rf /var/lib/apt/lists/*
 
-
-# Composer dependencies first.
-# Filament/Vite CSS imports files from vendor/.
-
-FROM php-base AS backend
+FROM php-base AS vendor
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -65,26 +81,18 @@ RUN composer install \
     --prefer-dist \
     --no-interaction \
     --no-progress \
-    --optimize-autoloader \
     --no-scripts
+
+FROM vendor AS autoload
+
+WORKDIR /var/www/html
 
 COPY . .
 
 RUN composer dump-autoload \
-        --optimize \
-        --no-dev \
-    && php artisan package:discover --ansi \
-    && mkdir -p \
-        storage/app/public \
-        storage/framework/cache \
-        storage/framework/sessions \
-        storage/framework/views \
-        storage/logs \
-        bootstrap/cache \
-    && php artisan storage:link || true
-
-
-# Vite build after vendor exists.
+    --optimize \
+    --no-dev \
+    --no-scripts
 
 FROM node:22-bookworm-slim AS frontend
 
@@ -96,30 +104,46 @@ RUN npm ci
 
 COPY . .
 
-COPY --from=backend /var/www/html/vendor ./vendor
+COPY --from=vendor \
+    /var/www/html/vendor \
+    ./vendor
 
 RUN npm run build
 
-
 FROM php-base AS runtime
-
-ARG VCS_REF
-
-LABEL org.opencontainers.image.revision="${VCS_REF}"
 
 WORKDIR /var/www/html
 
-COPY --from=backend --chown=www-data:www-data \
-    /var/www/html \
-    /var/www/html
+COPY --from=vendor \
+    --chown=www-data:www-data \
+    /var/www/html/vendor \
+    ./vendor
 
-COPY --from=frontend --chown=www-data:www-data \
+COPY --chown=www-data:www-data . .
+
+COPY --from=autoload \
+    --chown=www-data:www-data \
+    /var/www/html/vendor/composer \
+    ./vendor/composer
+
+COPY --from=frontend \
+    --chown=www-data:www-data \
     /app/public/build \
-    /var/www/html/public/build
+    ./public/build
 
-RUN chown -R www-data:www-data \
-        /var/www/html/storage \
-        /var/www/html/bootstrap/cache
+RUN php artisan package:discover --ansi \
+    && php artisan filament:assets --no-interaction \
+    && mkdir -p \
+        storage/app/public \
+        storage/framework/cache \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && php artisan storage:link || true \
+    && chown -R www-data:www-data \
+        storage \
+        bootstrap/cache
 
 EXPOSE 80
 

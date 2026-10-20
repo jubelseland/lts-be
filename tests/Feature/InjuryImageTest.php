@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\ImageStorage;
 use Filament\Facades\Filament;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -93,7 +94,22 @@ test('injury dashboard exposes an image action only when an image exists', funct
         ->assertTableActionVisible('viewImage', $withImage)
         ->assertTableActionShouldOpenUrlInNewTab('viewImage', $withImage)
         ->assertTableActionHasUrl('viewImage', ImageStorage::temporaryUrl($imagePath), $withImage)
+        ->assertTableActionVisible('approve', $withImage)
+        ->assertTableActionHasIcon('approve', Heroicon::OutlinedCheckCircle, $withImage)
+        ->assertTableActionVisible('reject', $withImage)
+        ->assertTableActionHasIcon('reject', Heroicon::OutlinedXCircle, $withImage)
         ->assertTableActionHidden('viewImage', $withoutImage);
 
-    expect(InjuryResource::canView($withImage))->toBeTrue();
+    $approveAction = clone $component->instance()->getTable()->getAction('approve');
+    $rejectAction = clone $component->instance()->getTable()->getAction('reject');
+
+    expect($approveAction->isIconButton())->toBeTrue()
+        ->and($approveAction->getTooltip())->toBe('Setujui laporan cedera')
+        ->and($rejectAction->isIconButton())->toBeTrue()
+        ->and($rejectAction->getTooltip())->toBe('Tolak laporan cedera');
+
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue()
+        ->and(InjuryResource::canView($withImage))->toBeTrue();
 });

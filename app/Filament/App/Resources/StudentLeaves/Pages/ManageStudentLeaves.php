@@ -47,6 +47,12 @@ class ManageStudentLeaves extends ManageTenantRecords
             $filters['status'] = ['value' => data_get($this->tableFilters, 'status.value')];
         }
 
+        foreach (['age_group', 'squad_id'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                $filters[$filter] = ['value' => data_get($this->tableFilters, "{$filter}.value")];
+            }
+        }
+
         return $filters;
     }
 }

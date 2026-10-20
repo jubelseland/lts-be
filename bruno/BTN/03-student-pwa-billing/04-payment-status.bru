@@ -1,0 +1,23 @@
+meta {
+  name: Student Bill Payment Status (PWA copy)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/payment-status
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+docs {
+  Salinan dari API PWA Student Billing. Endpoint ini read-only: mengembalikan
+  status Finance dan operasi BTN lokal tanpa memanggil Inquiry atau mengubah
+  invoice/payment.
+}

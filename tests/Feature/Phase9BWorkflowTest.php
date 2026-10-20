@@ -12,6 +12,7 @@ use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceProduct;
+use App\Models\PaymentMethod;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
@@ -65,6 +66,7 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     Storage::fake('s3');
 
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student->student->update(['name' => 'Siswa Izin', 'birth_date' => '2012-01-15']);
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
     CoachSquadAssignment::factory()->create([
@@ -111,11 +113,15 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
         ->getJson('/api/v1/pwa/coach/student-leaves')
         ->assertOk()
+        ->assertJsonPath('data.0.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.0.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
         ->getJson('/api/v1/pwa/coach/student-leaves/' . $studentLeave->id)
         ->assertOk()
+        ->assertJsonPath('data.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($coach, 'sanctum')->withHeaders(['X-Active-Actor' => 'coach'])
@@ -161,6 +167,8 @@ test('leave APIs return S3 URLs and image attachments are stored as webp', funct
     $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
         ->getJson('/api/v1/pwa/employee/student-leaves')
         ->assertOk()
+        ->assertJsonPath('data.0.student.name', 'Siswa Izin')
+        ->assertJsonPath('data.0.student.age', Carbon::now()->year - 2012)
         ->assertJsonPath('data.0.attachment_path', fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'http'));
 
     $this->actingAs($employeeUser, 'sanctum')->withHeaders(['X-Active-Actor' => 'employee'])
@@ -472,7 +480,8 @@ test('student finance payment attempt is owned and admin settlement creates paym
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'amount_due' => 500000, 'original_amount' => 500000]);
     $studentToken = $student->createToken('phase-9b-workflow')->plainTextToken;
 
-    $attempt = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300000, 'channel' => 'transfer', 'idempotency_key' => 'phase-9b-payment'])->assertCreated()->json('data');
+    $paymentMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id');
+    $attempt = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300000, 'payment_method_id' => $paymentMethodId])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $attempt['id']);
     expect($bill->refresh()->status)->toBe('partially_paid')->and($bill->payments()->sum('amount_paid'))->toBe(300000);
 });

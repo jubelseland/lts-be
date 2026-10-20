@@ -1,0 +1,19 @@
+meta {
+  name: Passkey Login Options
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/auth/passkeys/login/options
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Request ini hanya mengambil publicKey options. Ceremony login tetap dijalankan di browser PWA dengan navigator.credentials.get().
+}

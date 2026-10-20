@@ -140,7 +140,7 @@ trait CoachPwaEndpoints
         $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
         $sessionContext = $notifications->trainingSessionContext($record);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->coachAttendanceReviewers((string) $user->tenant_id),
             'coach_check_in',
             ['id' => 'Coach check-in · ' . $coachName, 'en' => 'Coach check-in · ' . $coachName],
             ['id' => 'Coach ' . $coachName . ' berhasil check-in untuk sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked in for the training session. ' . $sessionContext['summary']],
@@ -176,7 +176,7 @@ trait CoachPwaEndpoints
         $coachName = $coach->employee?->full_name ?? $user->getFilamentName();
         $sessionContext = $notifications->trainingSessionContext($record);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->coachAttendanceReviewers((string) $user->tenant_id),
             'coach_check_out',
             ['id' => 'Coach check-out · ' . $coachName, 'en' => 'Coach check-out · ' . $coachName],
             ['id' => 'Coach ' . $coachName . ' berhasil check-out dari sesi latihan. ' . $sessionContext['summary'], 'en' => 'Coach ' . $coachName . ' checked out from the training session. ' . $sessionContext['summary']],
@@ -365,16 +365,16 @@ trait CoachPwaEndpoints
     public function coachStudentLeaves(Request $request): JsonResponse
     {
         [$user, $coach] = $this->coachActor($request);
-        $query = StudentLeaveRequest::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $q): Builder => $q->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $a): Builder => $a->where('coach_profile_id', $coach->id)->where('is_active', true)));
+        $query = StudentLeaveRequest::query()->where('tenant_id', $user->tenant_id)->whereHas('student.squadMemberships', fn (Builder $q): Builder => $q->where('status', 'active')->whereHas('squad.coachAssignments', fn (Builder $a): Builder => $a->where('coach_profile_id', $coach->id)->where('is_active', true)))->with('student');
 
-        return $this->success($this->leaveAttachmentUrls($this->paginateOrGet($query, $request)));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($this->paginateOrGet($query, $request))));
     }
 
     public function coachStudentLeave(Request $request, string $leave): JsonResponse
     {
-        $record = $this->coachLeaveRecord($request, $leave);
+        $record = $this->coachLeaveRecord($request, $leave)->load('student');
 
-        return $this->success($this->leaveAttachmentUrls($record->toArray()));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($record->toArray())));
     }
 
     public function approveStudentLeave(Request $request, string $leave): JsonResponse

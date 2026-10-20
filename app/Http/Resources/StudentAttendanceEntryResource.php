@@ -25,6 +25,11 @@ class StudentAttendanceEntryResource extends JsonResource
             'checked_at' => $this->formatDateTime($this->checked_at, $request),
             'recorded_by' => (string) $this->recorded_by,
             'notes' => $this->notes,
+            'check_in_latitude' => $this->check_in_latitude,
+            'check_in_longitude' => $this->check_in_longitude,
+            'check_in_distance_meters' => $this->check_in_distance_meters,
+            'check_in_radius_snapshot' => $this->check_in_radius_snapshot,
+            'check_in_selfie_path' => $this->check_in_selfie_path,
             'student' => $this->when($this->relationLoaded('student'), function (): ?array {
                 $student = $this->student;
 

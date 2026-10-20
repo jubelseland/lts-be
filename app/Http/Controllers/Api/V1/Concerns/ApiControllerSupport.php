@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Exceptions\ApiException;
 use App\Models\AttendanceSetting;
 use App\Models\Employee;
-use App\Models\MarketplaceOrder;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentLeaveRequest;
@@ -16,8 +15,11 @@ use App\Services\ActorContextResolver;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendanceQrService;
 use App\Services\AttendanceStatusService;
+use App\Services\MarketplaceOrderService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\StudentAge;
+use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -394,6 +396,11 @@ trait ApiControllerSupport
         return $this->attendanceStatusService()->resolve($setting, $this->localNow($user));
     }
 
+    protected function studentAttendanceStatus(User $user): string
+    {
+        return $this->attendanceStatus($user) === 'late' ? 'terlambat' : 'hadir';
+    }
+
     protected function selfiePath(Request $request): ?string
     {
         $setting = AttendanceSetting::query()->where('tenant_id', $request->user()->tenant_id)->first();
@@ -479,11 +486,7 @@ trait ApiControllerSupport
 
     protected function orderNumber(string $tenantId): string
     {
-        do {
-            $number = 'SSB-' . now()->format('Ymd') . '-' . Str::upper(Str::random(8));
-        } while (MarketplaceOrder::query()->where('tenant_id', $tenantId)->where('order_number', $number)->exists());
-
-        return $number;
+        return app(MarketplaceOrderService::class)->nextNumber($tenantId);
     }
 
     protected function leaveAttachmentUrls(mixed $payload): mixed
@@ -498,6 +501,29 @@ trait ApiControllerSupport
             $path = $payload['attachment_path'];
             $payload['attachment_path'] = is_string($path) && filled($path)
                 ? (Str::startsWith($path, ['http://', 'https://', 'data:']) ? $path : DocumentStorage::temporaryUrl($path))
+                : null;
+        }
+
+        return $payload;
+    }
+
+    protected function studentLeavePayload(mixed $payload): mixed
+    {
+        return $this->addStudentAge(StudentValueLabel::payload($payload));
+    }
+
+    protected function addStudentAge(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        $payload = array_map($this->addStudentAge(...), $payload);
+
+        if (is_array($payload['student'] ?? null)) {
+            $birthDate = $payload['student']['birth_date'] ?? null;
+            $payload['student']['age'] = filled($birthDate)
+                ? StudentAge::fromBirthDate(CarbonImmutable::parse((string) $birthDate))
                 : null;
         }
 

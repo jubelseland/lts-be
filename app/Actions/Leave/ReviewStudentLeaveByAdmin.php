@@ -53,6 +53,7 @@ final class ReviewStudentLeaveByAdmin
                     'subject_name' => $studentName,
                     'subject_label' => 'Siswa',
                     'leave_period' => 'Periode izin: ' . $record->start_date?->toDateString() . ' sampai ' . $record->end_date?->toDateString() . '.',
+                    'reason' => $record->reason,
                     'actor_name' => $adminName,
                     'actor_label' => 'Admin reviewer',
                 ],

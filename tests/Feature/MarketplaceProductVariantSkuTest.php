@@ -18,11 +18,11 @@ test('variant form pre-fills a product-based unique sku', function (): void {
         ->first(fn (object $component): bool => $component->getName() === 'sku');
 
     expect($sku)->not->toBeNull()
-        ->and($sku->getDefaultState())->toMatch('/^SKU-PRODUCT-[A-Z0-9]{12}$/')
+        ->and($sku->getDefaultState())->toMatch('/^SKU-PRODUCT-65\d{6}$/')
         ->and(collect(MarketplaceProductResource::variantFormComponents($product->name_id))
             ->first(fn (object $component): bool => $component->getName() === 'sku')
             ?->getDefaultState())
-        ->toMatch('/^SKU-JERSEY-LATIHAN-[A-Z0-9]{12}$/');
+        ->toMatch('/^SKU-JERSEY-LATIHAN-65\d{6}$/');
 
     $sizes = collect(MarketplaceProductResource::variantFormComponents())
         ->first(fn (object $component): bool => $component->getName() === 'size_selection');
@@ -32,8 +32,8 @@ test('variant form pre-fills a product-based unique sku', function (): void {
         ->and(collect(MarketplaceProductResource::variantFormComponents())->first(fn (object $component): bool => $component->getName() === 'sizes'))->toBeInstanceOf(Repeater::class);
 });
 
-test('variant automatically gets a unique sku when it is created without one', function (): void {
-    $tenant = Tenant::factory()->create();
+test('variant automatically gets a unique sku with tenant prefix when it is created without one', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Bina Banua']);
     $product = MarketplaceProduct::factory()->create(['tenant_id' => $tenant->id]);
 
     $firstVariant = MarketplaceProductVariant::factory()->create([
@@ -48,10 +48,26 @@ test('variant automatically gets a unique sku when it is created without one', f
         'sku' => null,
     ]);
 
-    expect($firstVariant->sku)->toMatch('/^SKU-DEVELOPMENT-JERSEY-[A-Z0-9]{12}$/')
-        ->and($secondVariant->sku)->toMatch('/^SKU-DEVELOPMENT-JERSEY-[A-Z0-9]{12}$/')
+    expect($firstVariant->sku)->toMatch('/^SKU-DEVELOPMENT-JERSEY-66\d{6}$/')
+        ->and($secondVariant->sku)->toMatch('/^SKU-DEVELOPMENT-JERSEY-66\d{6}$/')
         ->and($firstVariant->sku)->not->toBe($secondVariant->sku)
         ->and(MarketplaceProductVariant::query()->whereNotNull('sku')->count())->toBe(2);
+});
+
+test('products automatically get a tenant-prefixed eight-digit sku that remains stable after updates', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Bina Banua']);
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $tenant->id,
+        'name' => 'Training Jersey',
+        'sku' => null,
+    ]);
+    $sku = $product->sku;
+
+    expect($sku)->toMatch('/^SKU-TRAINING-JERSEY-66\d{6}$/');
+
+    $product->update(['name' => 'Updated Jersey']);
+
+    expect($product->refresh()->sku)->toBe($sku);
 });
 
 test('size pricing falls back to the product base price when omitted', function (): void {

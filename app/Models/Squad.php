@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\NameCodeGenerator;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -97,20 +98,27 @@ class Squad extends Model
 
     public function hasScheduleRecords(): bool
     {
-        return $this->scheduleTemplates()->exists()
-            || $this->trainingSessions()->exists();
+        return $this->relatedCount('schedule_templates_count', fn (): int => $this->scheduleTemplates()->count()) > 0
+            || $this->relatedCount('training_sessions_count', fn (): int => $this->trainingSessions()->count()) > 0;
     }
 
     public function hasRelatedRecords(): bool
     {
         return $this->hasScheduleRecords()
-            || $this->memberships()->exists()
-            || $this->coachAssignments()->exists()
-            || $this->progressionRulesFrom()->exists()
-            || $this->progressionRulesTo()->exists()
-            || $this->tournamentTeams()->exists()
-            || $this->billingRules()->exists()
-            || $this->playerAchievements()->exists();
+            || $this->relatedCount('memberships_count', fn (): int => $this->memberships()->count()) > 0
+            || $this->relatedCount('coach_assignments_count', fn (): int => $this->coachAssignments()->count()) > 0
+            || $this->relatedCount('progression_rules_from_count', fn (): int => $this->progressionRulesFrom()->count()) > 0
+            || $this->relatedCount('progression_rules_to_count', fn (): int => $this->progressionRulesTo()->count()) > 0
+            || $this->relatedCount('tournament_teams_count', fn (): int => $this->tournamentTeams()->count()) > 0
+            || $this->relatedCount('billing_rules_count', fn (): int => $this->billingRules()->count()) > 0
+            || $this->relatedCount('player_achievements_count', fn (): int => $this->playerAchievements()->count()) > 0;
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback): int
+    {
+        return array_key_exists($attribute, $this->getAttributes())
+            ? (int) $this->getAttribute($attribute)
+            : $fallback();
     }
 
     public function deletionRestrictionMessage(): string

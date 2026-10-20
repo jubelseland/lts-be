@@ -4133,7 +4133,11 @@
         align-items: end;
         gap: 0.35rem;
         padding: 1rem 1rem 0.8rem;
-        overflow-x: auto;
+        overflow: hidden;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--overview {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .fi-panel-ssb .ssb-operations-snapshot__chart-column {
@@ -4850,5 +4854,585 @@
         .fi-panel-ssb .ssb-training-session-calendar__calendar .ec-toolbar {
             min-width: 720px;
         }
+    }
+
+    /* Database notifications: restore the compact reference panel layout. */
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
+        display: grid;
+        width: 100%;
+        min-width: 0;
+        gap: 0.7rem;
+        box-sizing: border-box;
+        padding: 0.85rem 1rem 0.7rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__top,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__top {
+        padding-right: 1.5rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-header__start {
+        display: grid;
+        min-width: 0;
+        gap: 0.2rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-header__start .fi-modal-heading {
+        margin: 0;
+        color: #0f172a;
+        font-size: 0.9rem;
+        font-weight: 750;
+        line-height: 1.25rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__subtitle {
+        margin: 0;
+        color: #64748b;
+        font-size: 0.7rem;
+        line-height: 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab {
+        display: inline-flex;
+        min-height: 2rem;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        border: 1px solid transparent;
+        border-radius: 0.55rem;
+        padding: 0.35rem 0.6rem;
+        background: transparent;
+        color: #64748b;
+        font-size: 0.7rem;
+        font-weight: 650;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab.is-active {
+        border-color: #dbeafe;
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-tab__badge {
+        display: inline-flex;
+        min-width: 1.1rem;
+        height: 1.1rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9999px;
+        padding: 0 0.25rem;
+        background: #dbeafe;
+        color: #1d4ed8;
+        font-size: 0.6rem;
+        font-weight: 750;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-header__actions {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: flex-end;
+        margin-left: auto;
+        padding: 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+        display: inline-flex;
+        min-height: 2rem;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 0.35rem 0.5rem;
+        background: transparent;
+        color: var(--primary-600);
+        font-size: 0.68rem;
+        font-weight: 650;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all:hover {
+        background: #eff6ff;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-row {
+        position: relative;
+        overflow: hidden;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        min-width: 0;
+        grid-column: 1 / -1;
+        grid-template-columns: 2.4rem minmax(0, 1fr) 0.5rem;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.85rem 1rem;
+        background: #ffffff;
+        color: inherit;
+        text-decoration: none;
+        transition: background-color 150ms ease, transform 200ms ease;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card:hover {
+        background: #f8fafc;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-card.is-unread {
+        background: #f8fbff;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon {
+        display: grid;
+        width: 2.4rem;
+        height: 2.4rem;
+        place-items: center;
+        border-radius: 0.75rem;
+        background: #eff6ff;
+        color: #2563eb;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--success {
+        background: #f0fdf4;
+        color: #16a34a;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--warning {
+        background: #fffbeb;
+        color: #d97706;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-icon--danger {
+        background: #fef2f2;
+        color: #dc2626;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-copy {
+        display: grid;
+        min-width: 0;
+        gap: 0.2rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-date {
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-title {
+        color: #0f172a;
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-body {
+        color: #475569;
+        font-size: 0.68rem;
+        line-height: 1rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-date {
+        color: #94a3b8;
+        font-size: 0.6rem;
+        line-height: 0.9rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-unread-dot {
+        width: 0.45rem;
+        height: 0.45rem;
+        border-radius: 9999px;
+        background: #2563eb;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe {
+        position: absolute;
+        z-index: 0;
+        top: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0 1rem;
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 700;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe--delete {
+        left: 0;
+        background: #dc2626;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-swipe--read {
+        right: 0;
+        background: #16a34a;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty {
+        display: grid;
+        min-height: 12rem;
+        align-content: center;
+        justify-items: center;
+        gap: 0.4rem;
+        padding: 1.5rem;
+        text-align: center;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__icon {
+        display: grid;
+        width: 3rem;
+        height: 3rem;
+        margin-bottom: 0.25rem;
+        place-items: center;
+        border-radius: 9999px;
+        background: #f1f5f9;
+        color: #94a3b8;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__title,
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__body {
+        margin: 0;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__title {
+        color: #334155;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-empty__body {
+        color: #64748b;
+        font-size: 0.68rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.4rem 1rem;
+        border-top: 1px solid #f1f5f9;
+        padding: 0.65rem 0.8rem;
+        color: #64748b;
+        font-size: 0.6rem;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint__delete {
+        color: #dc2626;
+        font-weight: 800;
+    }
+
+    [data-fi-modal-id="database-notifications"] .ssb-notification-reference-hint__read {
+        color: #16a34a;
+        font-weight: 800;
+    }
+
+    .ssb-notification-reference-toast {
+        position: fixed;
+        z-index: 100;
+        right: 1.25rem;
+        bottom: 1.25rem;
+        max-width: min(24rem, calc(100vw - 2rem));
+        border-radius: 0.75rem;
+        padding: 0.75rem 1rem;
+        background: #0f172a;
+        box-shadow: 0 12px 30px rgb(15 23 42 / 0.2);
+        color: #ffffff;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .ssb-notification-reference-sentinel {
+        padding: 0.75rem;
+        color: #64748b;
+        font-size: 0.65rem;
+        text-align: center;
+    }
+
+    .ssb-notification-reference-loading {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    .ssb-notification-reference-loading__spinner {
+        width: 0.9rem;
+        height: 0.9rem;
+        border: 2px solid #cbd5e1;
+        border-top-color: #2563eb;
+        border-radius: 9999px;
+        animation: ssb-notification-spin 700ms linear infinite;
+    }
+
+    @keyframes ssb-notification-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @media (max-width: 639px) {
+        [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        [data-fi-modal-id="database-notifications"] .ssb-notification-header__actions {
+            width: 100%;
+            justify-content: flex-start;
+        }
+    }
+
+    /* Executive dashboard sections added to the operations snapshot. */
+    .fi-panel-ssb .ssb-operations-snapshot__metric-groups,
+    .fi-panel-ssb .ssb-operations-snapshot__finance-summary,
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends {
+        display: grid;
+        gap: 0.85rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__metric-groups {
+        gap: 0.5rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__metrics--attendance {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-icon {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 0.7rem;
+        background: #eff6ff;
+        color: #2563eb;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-copy {
+        min-width: 0;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-eyebrow {
+        display: block;
+        color: #64748b;
+        font-size: 0.62rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading h3 {
+        margin: 0.1rem 0 0;
+        color: #0f172a;
+        font-size: 0.9rem;
+        font-weight: 750;
+        line-height: 1.25;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-heading p {
+        margin: 0.2rem 0 0;
+        color: #64748b;
+        font-size: 0.65rem;
+        line-height: 1.3;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta {
+        display: grid;
+        flex: none;
+        gap: 0.2rem;
+        margin-left: auto;
+        color: #64748b;
+        font-size: 0.62rem;
+        text-align: right;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__section-meta small {
+        color: #94a3b8;
+        font-size: 0.58rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card {
+        display: grid;
+        min-width: 0;
+        gap: 0.4rem;
+        border: 1px solid #e4ebf2;
+        border-radius: 0.9rem;
+        padding: 0.9rem 1rem;
+        background: #ffffff;
+        box-shadow: 0 5px 14px rgb(15 23 42 / 0.035);
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        color: #64748b;
+        font-size: 0.68rem;
+        font-weight: 650;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card-header svg {
+        flex: none;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card > strong {
+        color: #0f172a;
+        font-size: 1.15rem;
+        font-weight: 780;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__finance-card > small {
+        color: #64748b;
+        font-size: 0.62rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__attendance-trends-grid .ssb-operations-snapshot__panel {
+        min-width: 0;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-labels {
+        gap: 0;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-labels span {
+        flex: 1 1 0;
+        text-align: center;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point {
+        cursor: pointer;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-hit {
+        fill: transparent;
+        pointer-events: all;
+        stroke: transparent;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point-visible {
+        fill: #ffffff;
+        pointer-events: none;
+        stroke: #2563eb;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip {
+        overflow: visible;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-tooltip > div {
+        width: max-content;
+        max-width: 10rem;
+        border: 1px solid #dbeafe;
+        border-radius: 0.45rem;
+        padding: 0.3rem 0.45rem;
+        background: #ffffff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.12);
+        color: #1e293b;
+        font: 600 0.65rem/1rem ui-sans-serif, system-ui, sans-serif;
+    }
+
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:hover .ssb-operations-snapshot__line-tooltip,
+    .fi-panel-ssb .ssb-operations-snapshot__line-point:focus .ssb-operations-snapshot__line-tooltip {
+        opacity: 1;
+    }
+
+    @media (max-width: 767px) {
+        .fi-panel-ssb .ssb-operations-snapshot__metrics--attendance,
+        .fi-panel-ssb .ssb-operations-snapshot__finance-card-grid,
+        .fi-panel-ssb .ssb-operations-snapshot__attendance-trends-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__section-heading {
+            align-items: flex-start;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__section-meta {
+            display: none;
+        }
+
+        .fi-panel-ssb .ssb-operations-snapshot__line-labels {
+            overflow: hidden;
+        }
+    }
+}
+
+/* Keep the teleported notification popover anchored under the top-right toolbar. */
+[data-fi-modal-id="database-notifications"] > .fi-modal-window-ctn {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: flex-end !important;
+    box-sizing: border-box !important;
+    padding: 6.75rem clamp(1rem, 6.5vw, 5rem) 1rem !important;
+}
+
+[data-fi-modal-id="database-notifications"] .fi-modal-window {
+    width: min(31.5rem, calc(100vw - 1rem)) !important;
+    max-height: calc(100dvh - 7.75rem) !important;
+}
+
+@media (max-width: 639px) {
+    [data-fi-modal-id="database-notifications"] > .fi-modal-window-ctn {
+        padding: 5.5rem 0.75rem 0.75rem !important;
+    }
+
+    [data-fi-modal-id="database-notifications"] .fi-modal-window {
+        width: min(31.5rem, calc(100vw - 1.5rem)) !important;
+        max-height: calc(100dvh - 6.25rem) !important;
     }
 }

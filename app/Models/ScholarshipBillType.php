@@ -13,7 +13,7 @@ class ScholarshipBillType extends Pivot
 
     protected $table = 'scholarship_bill_types';
 
-    protected $fillable = ['scholarship_id', 'bill_type_id', 'created_at'];
+    protected $fillable = ['tenant_id', 'scholarship_id', 'bill_type_id', 'created_at'];
 
     protected $casts = ['created_at' => 'datetime'];
 

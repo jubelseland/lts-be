@@ -4,20 +4,23 @@ namespace App\Filament\App\Pages;
 
 use App\Filament\App\Resources\Scholarships\ScholarshipResource;
 use App\Filament\App\Widgets\ScholarshipStudentSummaryStats;
+use App\Models\AgeClass;
 use App\Models\Scholarship;
+use App\Models\Squad;
 use App\Models\StudentScholarship;
+use App\Models\StudentSquadMembership;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -36,7 +39,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
     protected static ?string $title = 'Penerima Beasiswa';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 8;
 
     protected string $view = 'filament.app.pages.scholarship-students';
 
@@ -71,14 +74,27 @@ class ScholarshipStudents extends SsbListPage implements HasTable
     {
         return $table
             ->columns([
+                TextColumn::make('student.student_code')->label('Kode siswa')->searchable()->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.name')->label('Nama siswa')->searchable()->sortable(),
                 TextColumn::make('student.nisn')->label('NISN')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('student.nik')->label('NIK')->searchable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('scholarship.name')->label('Kategori beasiswa')->badge()->searchable(),
                 TextColumn::make('starts_on')->label('Mulai')->date()->sortable(),
                 TextColumn::make('ends_on')->label('Selesai')->date()->sortable()->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->groups([
+                Group::make('student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 static::dateRangeFilter(),
                 SelectFilter::make('scholarship_id')
@@ -87,17 +103,87 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                         ->where('tenant_id', auth()->user()?->tenant_id)
                         ->orderBy('name')
                         ->pluck('name', 'id')
-                        ->all()),
+                        ->all())
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('is_active')
                     ->label('Status')
                     ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
+                static::ageClassFilter(),
+                static::squadFilter(),
             ]);
+    }
+
+    public static function ageClassFilter(): SelectFilter
+    {
+        return SelectFilter::make('age_class_id')
+            ->label('Kelompok usia saat ini')
+            ->options(fn (): array => AgeClass::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereHas('squads.memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+                ->orderBy('age')
+                ->pluck('name', 'id')
+                ->all())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applyAgeClassFilter($query, $data['value'] ?? null));
+    }
+
+    public static function squadFilter(): SelectFilter
+    {
+        return SelectFilter::make('squad_id')
+            ->label('Tim siswa saat ini')
+            ->options(fn (): array => Squad::query()
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->whereHas('memberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where('status', StudentSquadMembership::STATUS_ACTIVE))
+                ->with('ageClass:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'age_class_id'])
+                ->mapWithKeys(fn (Squad $squad): array => [
+                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} — {$squad->ageClass->name}",
+                ])
+                ->all())
+            ->searchable()
+            ->preload()
+            ->query(fn (Builder $query, array $data): Builder => static::applySquadFilter($query, $data['value'] ?? null));
+    }
+
+    public static function applyAgeClassFilter(Builder $query, ?string $ageClassId): Builder
+    {
+        if (blank($ageClassId)) {
+            return $query;
+        }
+
+        return $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery
+                ->where('tenant_id', auth()->user()?->tenant_id)
+                ->where('age_class_id', $ageClassId)));
+    }
+
+    public static function applySquadFilter(Builder $query, ?string $squadId): Builder
+    {
+        if (blank($squadId)) {
+            return $query;
+        }
+
+        return $query->whereHas('student.squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+            ->where('squad_id', $squadId)
+            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery
+                ->where('tenant_id', auth()->user()?->tenant_id)));
     }
 
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range masa beasiswa')
+            ->label('Rentang masa beasiswa')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
@@ -132,7 +218,13 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
         return StudentScholarship::query()
             ->where('student_scholarships.tenant_id', $user instanceof User ? $user->tenant_id : '__no_tenant__')
-            ->with(['student', 'scholarship']);
+            ->with([
+                'student:id,student_code,name,nisn,nik',
+                'scholarship:id,name,discount_type,discount_value',
+            ])
+            ->orderByDesc('student_scholarships.is_active')
+            ->orderByDesc('student_scholarships.starts_on')
+            ->orderByDesc('student_scholarships.id');
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -148,7 +240,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
             ];
         }
 
-        foreach (['scholarship_id', 'is_active'] as $filter) {
+        foreach (['scholarship_id', 'is_active', 'age_class_id', 'squad_id'] as $filter) {
             $value = data_get($this->tableFilters, "{$filter}.value");
 
             if (filled($value)) {

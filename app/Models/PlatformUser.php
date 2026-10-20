@@ -13,7 +13,10 @@ use Laravel\Sanctum\HasApiTokens;
 class PlatformUser extends Authenticatable implements FilamentUser
 {
     use HasApiTokens;
+
+    /** @use HasFactory<\Database\Factories\PlatformUserFactory> */
     use HasFactory;
+
     use HasUuids;
 
     protected $table = 'platform_users';
@@ -30,6 +33,11 @@ class PlatformUser extends Authenticatable implements FilamentUser
     }
 
     public function canAccessPanel(Panel $panel): bool
+    {
+        return $this->is_active;
+    }
+
+    public function canManageDeployment(): bool
     {
         return $this->is_active;
     }

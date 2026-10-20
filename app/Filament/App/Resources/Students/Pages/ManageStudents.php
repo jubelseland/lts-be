@@ -57,12 +57,12 @@ class ManageStudents extends ManageTenantRecords
                 ->label('Import Siswa')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->modalHeading('Import Data Siswa')
-                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis membuat akun siswa baru.')
+                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis menetapkan status Diterima dan Aktif serta membuat akun siswa baru.')
                 ->modalWidth('3xl')
                 ->modalSubmitActionLabel('Import Siswa')
                 ->schema([
                     Section::make('1. Unduh template')
-                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi seluruh pilihan status. Import otomatis membuat akun baru.')
+                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.')
                         ->schema([
                             SchemaActions::make([
                                 Action::make('downloadTemplate')
@@ -73,7 +73,7 @@ class ManageStudents extends ManageTenantRecords
                             ])->fullWidth(),
                         ]),
                     Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Maksimal 10 MB.')
+                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
                         ->schema([
                             FileUpload::make('file')
                                 ->label('File Excel siswa')
@@ -85,7 +85,7 @@ class ManageStudents extends ManageTenantRecords
                                 ->storeFiles(false)
                                 ->maxSize(10240)
                                 ->required()
-                                ->helperText('Unggah sheet pertama (Data Siswa) setelah diisi. Sheet contoh dan petunjuk tidak diproses.'),
+                                ->helperText('Unggah sheet pertama (Data Siswa) setelah diisi. Sheet contoh dan petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                         ]),
                 ])
                 ->action(function (array $data, Component $livewire): void {
@@ -165,7 +165,7 @@ class ManageStudents extends ManageTenantRecords
             ];
         }
 
-        foreach (['registration_status', 'player_status'] as $filter) {
+        foreach (['squad_id', 'age_group', 'registration_status', 'player_status'] as $filter) {
             if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
                 $filters[$filter] = [
                     'value' => data_get($this->tableFilters, "{$filter}.value"),

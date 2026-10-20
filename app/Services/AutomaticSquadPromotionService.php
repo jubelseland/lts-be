@@ -7,6 +7,7 @@ use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\StudentAge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +17,11 @@ final class AutomaticSquadPromotionService
     public function runForYear(Tenant $tenant, int $year): ?PromotionRun
     {
         $effectiveDate = Carbon::create($year, 1, 1);
-        $idempotencyKey = 'automatic:' . $year;
 
-        return DB::transaction(function () use ($tenant, $effectiveDate, $idempotencyKey): ?PromotionRun {
+        return DB::transaction(function () use ($tenant, $effectiveDate): ?PromotionRun {
             $existing = PromotionRun::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('idempotency_key', $idempotencyKey)
+                ->whereDate('effective_date', $effectiveDate->toDateString())
                 ->lockForUpdate()
                 ->first();
 
@@ -76,6 +76,16 @@ final class AutomaticSquadPromotionService
                     continue;
                 }
 
+                if (StudentAge::fromBirthDate($membership->student?->birth_date, $effectiveDate) !== $toAge) {
+                    $summary['skipped'][] = [
+                        'student_id' => $membership->student_id,
+                        'reason' => 'student_age_invalid',
+                        'to_squad_id' => $target->getKey(),
+                    ];
+
+                    continue;
+                }
+
                 $membership->update([
                     'status' => StudentSquadMembership::STATUS_ENDED,
                     'ends_at' => $effectiveDate->toDateString(),
@@ -99,7 +109,6 @@ final class AutomaticSquadPromotionService
             return PromotionRun::query()->create([
                 'tenant_id' => $tenant->getKey(),
                 'effective_date' => $effectiveDate->toDateString(),
-                'idempotency_key' => $idempotencyKey,
                 'executed_by' => $actor->getKey(),
                 'executed_at' => now(),
                 'promoted_count' => count($summary['promoted']),

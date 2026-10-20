@@ -105,7 +105,15 @@ test('leave submission notifies official reviewers with the relevant permission'
 
     expect(Notification::query()->where('source_id', $leave->id)->pluck('user_id')->all())
         ->toContain($this->admin->id, $official->id)
+        ->and(Notification::query()->where('source_id', $leave->id)->firstOrFail()->data)->toMatchArray([
+            'reason' => 'Izin keluarga',
+        ])
         ->and($leave)->toBeInstanceOf(StudentLeaveRequest::class);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Livewire::actingAs($this->admin)
+        ->test(SsbDatabaseNotifications::class)
+        ->assertSee('Catatan: Izin keluarga');
 });
 
 test('automatic session completion notifies the admin dashboard', function (): void {

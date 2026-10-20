@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Repositories\Contracts\CoachSquadAssignmentRepositoryInterface;
 use App\Repositories\Contracts\SquadMembershipRepositoryInterface;
 use App\Repositories\Contracts\SquadRepositoryInterface;
+use App\Support\StudentAge;
 use App\Support\TenantTimezone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -68,7 +69,7 @@ class SquadMembershipService
             throw new ApiException('RESOURCE_NOT_FOUND', 'Siswa atau squad tidak ditemukan', 404);
         }
 
-        $studentAge = $student->birth_date?->age;
+        $studentAge = StudentAge::fromBirthDate($student->birth_date);
         $squad->loadMissing('ageClass');
 
         if ($studentAge === null || $squad->ageClass?->age !== $studentAge) {
@@ -123,7 +124,7 @@ class SquadMembershipService
         $squad->loadMissing('ageClass');
         $squadAge = $squad->ageClass?->age;
 
-        if ($squadAge === null || $students->contains(fn (Student $student): bool => $student->birth_date?->age !== $squadAge)) {
+        if ($squadAge === null || $students->contains(fn (Student $student): bool => StudentAge::fromBirthDate($student->birth_date) !== $squadAge)) {
             throw new ApiException('SQUAD_AGE_MISMATCH', 'Tim tidak sesuai dengan usia salah satu siswa', 422);
         }
 

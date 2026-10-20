@@ -19,6 +19,10 @@ class CreateMarketplaceProduct extends CreateRecord
 
         abort_unless($user instanceof User && is_string($user->tenant_id) && $user->tenant_id !== '', 403);
 
-        return [...$data, 'tenant_id' => $user->tenant_id];
+        return [
+            ...$data,
+            'image_path' => MarketplaceProductResource::primaryImagePath($data['image_paths'] ?? null),
+            'tenant_id' => $user->tenant_id,
+        ];
     }
 }

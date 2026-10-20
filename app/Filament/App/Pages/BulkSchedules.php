@@ -86,7 +86,8 @@ class BulkSchedules extends Page
     {
         return Squad::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
-            ->with('ageClass')
+            ->select(['id', 'age_class_id', 'name'])
+            ->with('ageClass:id,age')
             ->orderBy('name')
             ->get();
     }
@@ -96,6 +97,7 @@ class BulkSchedules extends Page
         $period = TrainingPeriod::query()
             ->where('tenant_id', auth()->user()?->tenant_id)
             ->where('is_active', true)
+            ->select(['id', 'name', 'start_date', 'end_date'])
             ->first();
 
         $this->trainingPeriodId = $period?->getKey();
@@ -149,6 +151,7 @@ class BulkSchedules extends Page
             ->where('tenant_id', auth()->user()?->tenant_id)
             ->where('squad_id', $this->squadId)
             ->where('training_period_id', $this->trainingPeriodId)
+            ->select(['id', 'day_of_week', 'start_time', 'end_time'])
             ->orderBy('start_time')
             ->get();
 
@@ -180,6 +183,7 @@ class BulkSchedules extends Page
             ->where('squad_id', $this->squadId)
             ->where('training_period_id', $this->trainingPeriodId)
             ->where('day_of_week', $this->selectedDay)
+            ->select(['id', 'day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description'])
             ->orderBy('start_time')
             ->first();
     }
@@ -198,7 +202,7 @@ class BulkSchedules extends Page
         }
 
         return [
-            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description']),
+            ...$schedule->only(['day_of_week', 'start_time', 'end_time', 'location', 'training_focus_id', 'training_focus_description_id']),
             'day_label' => $dayLabel,
         ];
     }
@@ -243,13 +247,13 @@ class BulkSchedules extends Page
                             ->label('Lokasi')
                             ->placeholder('Contoh: Lapangan Utama')
                             ->maxLength(150),
-                        Textarea::make('training_focus')
+                        Textarea::make('training_focus_id')
                             ->label('Materi')
                             ->placeholder('Contoh: Teknik dasar dan permainan kecil')
                             ->rows(3)
                             ->maxLength(150),
                         RichEditorStorage::configure(
-                            RichEditor::make('training_focus_description')
+                            RichEditor::make('training_focus_description_id')
                                 ->label('Deskripsi materi')
                                 ->nullable()
                                 ->columnSpanFull(),

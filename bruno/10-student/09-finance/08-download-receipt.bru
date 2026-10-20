@@ -1,17 +1,24 @@
 meta {
-  name: Download Student Bill Receipt
+  name: Student Bill Receipt PDF
   type: http
   seq: 52
 }
 
 get {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt/download
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/receipt.pdf
   body: none
   auth: none
 }
 
 headers {
-  Accept: text/html
+  Accept: application/pdf
   Authorization: Bearer {{token}}
   X-Active-Actor: student
+}
+
+docs {
+  Mengunduh PDF kwitansi. PDF dibuat saat pertama kali diminta, lalu digunakan
+  kembali dari cache berdasarkan versi data kwitansi.
+  Nomor pada kwitansi menggunakan `invoice_number` yang sama dengan response
+  endpoint receipt. Logo tenant di-embed ke dalam dokumen.
 }

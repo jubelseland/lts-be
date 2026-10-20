@@ -23,5 +23,5 @@ interface CalendarEventRepositoryInterface
      */
     public function update(CalendarEvent $event, array $attributes): CalendarEvent;
 
-    public function blocksTraining(string $tenantId, string $date, string $squadId): bool;
+    public function blocksTraining(string $tenantId, string $date, ?string $squadId = null): bool;
 }

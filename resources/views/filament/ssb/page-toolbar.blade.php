@@ -16,6 +16,26 @@
     "
     x-on:keydown.escape.window="if (window.matchMedia('(max-width: 1023px)').matches) { $store.sidebar.close() }"
 >
+    @php
+        $firebaseWebConfig = config('services.firebase.web');
+        $pushTokenUrl = secure_url('app/push-tokens');
+        $firebasePublicConfig = [
+            'enabled' => (bool) ($firebaseWebConfig['enabled'] ?? false),
+            'apiKey' => $firebaseWebConfig['api_key'] ?? null,
+            'authDomain' => $firebaseWebConfig['auth_domain'] ?? null,
+            'projectId' => $firebaseWebConfig['project_id'] ?? null,
+            'storageBucket' => $firebaseWebConfig['storage_bucket'] ?? null,
+            'messagingSenderId' => $firebaseWebConfig['messaging_sender_id'] ?? null,
+            'appId' => $firebaseWebConfig['app_id'] ?? null,
+            'vapidKey' => $firebaseWebConfig['vapid_key'] ?? null,
+            'registerUrl' => $pushTokenUrl,
+            'removeUrl' => $pushTokenUrl,
+        ];
+    @endphp
+    <script id="ssb-firebase-web-config" type="application/json">
+        @json($firebasePublicConfig)
+    </script>
+
     <div class="ssb-page-toolbar__start">
         <button
             type="button"
@@ -47,6 +67,23 @@
     </div>
 
     <div class="ssb-page-toolbar__end">
+        <button
+            id="ssb-enable-push"
+            type="button"
+            class="ssb-toolbar-action"
+            data-ssb-push-enable
+            data-register-url="{{ $pushTokenUrl }}"
+            data-remove-url="{{ $pushTokenUrl }}"
+            hidden
+            aria-label="Aktifkan notifikasi browser"
+            title="Aktifkan notifikasi browser"
+        >
+            <x-filament::icon
+                :icon="\Filament\Support\Icons\Heroicon::OutlinedBellAlert"
+                class="h-5 w-5"
+            />
+        </button>
+
         <div id="ssb-tour-help" class="ssb-help-menu">
             <button
                 type="button"

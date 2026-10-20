@@ -23,3 +23,14 @@ body:json {
   }
 }
 
+script:post-response {
+  if (res.status === 200 && res.body?.data?.id) {
+    bru.setEnvVar("pushRegistrationId", res.body.data.id);
+  }
+}
+
+docs {
+  Mendaftarkan legacy FCM registration token milik perangkat PWA.
+  Nilai id pada response disimpan otomatis sebagai pushRegistrationId untuk request remove.
+}
+

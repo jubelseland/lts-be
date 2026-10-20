@@ -1,20 +1,19 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            DB::statement('CREATE UNIQUE INDEX employees_tenant_employee_number_unique ON employees (tenant_id, employee_number)');
-
-            return;
-        }
-
         DB::transaction(function (): void {
+            if (DB::connection()->getDriverName() !== 'pgsql') {
+                DB::statement('CREATE UNIQUE INDEX employees_tenant_employee_number_unique ON employees (tenant_id, employee_number) WHERE employee_number IS NOT NULL');
+
+                return;
+            }
+
             DB::statement('CREATE UNIQUE INDEX students_tenant_id_unique ON students (tenant_id, id)');
             DB::statement('CREATE UNIQUE INDEX squads_tenant_id_unique ON squads (tenant_id, id)');
             DB::statement('CREATE UNIQUE INDEX coach_profiles_tenant_id_unique ON coach_profiles (tenant_id, id)');
@@ -34,18 +33,13 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            try {
-                Schema::table('employees', function (Blueprint $table): void {
-                    $table->dropUnique('employees_tenant_employee_number_unique');
-                });
-            } catch (Throwable) {
+        DB::transaction(function (): void {
+            if (DB::connection()->getDriverName() !== 'pgsql') {
+                DB::statement('DROP INDEX employees_tenant_employee_number_unique');
+
+                return;
             }
 
-            return;
-        }
-
-        DB::transaction(function (): void {
             DB::statement('ALTER TABLE student_squad_memberships DROP CONSTRAINT student_squad_memberships_student_tenant_foreign');
             DB::statement('ALTER TABLE student_squad_memberships DROP CONSTRAINT student_squad_memberships_squad_tenant_foreign');
             DB::statement('ALTER TABLE student_squad_memberships ADD CONSTRAINT student_squad_memberships_student_id_foreign FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE RESTRICT');

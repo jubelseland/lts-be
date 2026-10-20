@@ -25,7 +25,16 @@ class EditMarketplaceProduct extends EditRecord
             ...$data,
             'name_id' => $record->name_id,
             'description_id' => $record->description_id,
-            'image_path' => $record->getRawOriginal('image_path'),
+            'image_paths' => $record->image_paths ?: array_filter([$record->getRawOriginal('image_path')]),
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return [
+            ...$data,
+            'image_path' => MarketplaceProductResource::primaryImagePath($data['image_paths'] ?? null),
         ];
     }
 }

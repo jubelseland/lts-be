@@ -7,12 +7,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            return;
-        }
-
         DB::transaction(function (): void {
-
             DB::statement("WITH ranked_assignments AS (
                 SELECT id,
                     ROW_NUMBER() OVER (
@@ -43,10 +38,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            return;
-        }
-
         DB::statement('DROP INDEX IF EXISTS coach_assignments_one_active_squad_unique');
         DB::statement("CREATE UNIQUE INDEX coach_assignments_one_active_head_unique
             ON coach_squad_assignments (tenant_id, squad_id)

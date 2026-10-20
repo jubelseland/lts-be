@@ -1,545 +1,137 @@
 # PRD — SIMS-SSB
 
-## Sistem Informasi Manajemen Sekolah Sepak Bola
+**Status:** Fitur yang terimplementasi di repository, 8 Oktober 2026.
+**Acuan:** route, resource Filament, service, model, migrasi, dan test. Dokumen ini menjelaskan perilaku yang ada; rencana lama bukan fitur aktif.
 
-**Versi:** 3.0  
-**Status:** Final baseline hasil Audit 0–37  
-**Scope:** Source of truth untuk realignment development
+## 1. Produk dan kanal
 
----
+SIMS-SSB mengelola Akademi/SSB multi-tenant. Panel Platform mengelola tenant dan pengguna platform. Panel tenant berbasis Filament mengelola operasional Akademi. REST API v1 menyediakan autentikasi dan fungsi PWA untuk siswa, pelatih, serta pegawai. Admin dapat memperoleh token serta melewati middleware pada endpoint shared dan path Employee. Aksi Employee tetap memerlukan identitas Employee atau permission; endpoint Marketplace shared juga memerlukan buyer Student/Coach. Setiap data operasional terikat tenant; `platform_users` terpisah dari `users` tenant.
 
-## 1. Ringkasan Produk
+## 2. Pengguna dan akses
 
-SIMS-SSB adalah sistem Web Dashboard dan Progressive Web App untuk mengelola operasional Sekolah Sepak Bola: tenant/profil SSB, user dan permission, pegawai, pelatih, siswa, kelas umur, team, periode latihan, jadwal dan session, absensi, izin, raport, prestasi, finance, beasiswa, pembayaran tagihan, turnamen, cedera dan rujukan, announcement, notification, home banner, serta marketplace internal sederhana.
+| Aktor | Identitas | Akses berjalan |
+|---|---|---|
+| Superadmin | `platform_users` | Panel Platform |
+| Admin | `users` dengan role `admin` | Seluruh panel tenant; API shared dan path Employee tersedia sesuai pemeriksaan actor/permission |
+| Pelatih | Employee + CoachProfile + role `pelatih` | Panel tenant sesuai permission dan scope, PWA Coach |
+| Pegawai/official | Employee + role custom | Panel tenant sesuai permission, PWA Employee |
+| Siswa | Student yang terhubung ke User + role `siswa` | PWA Student dan data miliknya |
+| Wali | `student_guardians` | Data kontak; tidak memiliki login mandiri |
 
-Sistem menggunakan tenant scope. Superadmin platform terpisah dari user tenant.
+User bisa mempunyai beberapa role. Permission panel berasal dari gabungan role; akses record tetap dibatasi tenant, kepemilikan, dan assignment. `active_actor` diperlukan ketika satu akun mempunyai lebih dari satu konteks PWA. Login API menerima email, username, atau NISN siswa yang terhubung, serta password; passkey juga tersedia. Rincian ada di [Role & Channel Matrix](ROLE_CHANNEL_MATRIX.md).
 
-## 2. Actor Final
+## 3. Profil Akademi dan konten awal
 
-### 2.1 Superadmin
+Halaman Profil Akademi berisi identitas (nama, kode, pemilik, tanggal berdiri, nama singkat/julukan, deskripsi, logo), alamat utama, kontak admin, pengaturan umum/timezone, dan pengaturan absensi. Alamat utama tenant dipisahkan dari titik absensi. `tenant_locations` menyimpan titik absensi bernama dengan koordinat dan informasi Google Maps; UI mendukung sampai 10 slot. `attendance_settings` menyimpan radius, kewajiban selfie, jam mulai kerja, dan toleransi terlambat. Home Banner menyimpan gambar, deskripsi, urutan, dan status aktif.
 
-- Menggunakan Web Platform terpisah.
-- Tidak menggunakan PWA.
-- Disimpan di `platform_users`.
-- Tidak berada di tenant `users`.
-- Scope awal: tenant management, platform user, dan basic monitoring.
+## 4. Personel, siswa, dan tim
 
-### 2.2 Admin
+Employee adalah master pegawai; Coach merupakan Employee dengan `coach_profiles`. Admin dapat membuat/mengimpor akun pegawai dan pelatih, menghubungkan User, mengelola foto serta status. Siswa dapat dibuat/diimpor melalui panel tenant; alur pendaftaran berada pada `students` dengan `registration_status` dan `player_status` terpisah. Admin mereview dan menerima/menolak/menunggu pendaftaran, menghubungkan akun, mengelola data wali, dokumen, foto, dan ekspor. Route REST publik untuk pendaftaran tidak ada.
 
-- System role `admin`.
-- Web Dashboard tenant.
-- Memiliki seluruh modul dan seluruh permission tenant.
-- Tidak membutuhkan PWA.
-- Role tidak dapat dihapus.
+`age_classes` memetakan kelas umur; `squads` adalah tim reguler. `student_squad_memberships` menyimpan riwayat keanggotaan, sedangkan `coach_squad_assignments` menyimpan penugasan pelatih. Kenaikan tim memakai aturan progresi, preview/eksekusi manual, serta pekerjaan otomatis tahunan pada 1 Januari; riwayat tersimpan di `promotion_runs`. Periode latihan tidak lagi menyimpan `reference_year`; riwayat promosi tidak lagi memiliki FK ke periode latihan.
 
-### 2.3 Coach / Pelatih
+## 5. Latihan, kalender, dan absensi
 
-- System role `pelatih`.
-- Merupakan `employee` dengan extension `coach_profile`.
-- Menggunakan PWA Coach dengan menu inti yang fixed.
-- Menggunakan Web Dashboard dengan baseline module/permission Coach yang sudah di-seed.
-- Admin dapat menambahkan permission Web tambahan ke role Coach.
-- Data Coach tetap dibatasi policy pada Team, Student, Schedule, Session, dan Tournament yang relevan.
-- Role tidak dapat dihapus.
+Template jadwal mingguan menghasilkan `training_sessions` untuk Squad atau Tournament Team. Sesi aktual menyimpan tanggal, jam, pelatih, lokasi, status, materi/fokus, serta status buka/tutup absensi. Perubahan sesi dilakukan pada sesi; kalender `calendar_events` menyimpan libur/kegiatan. Event yang memengaruhi latihan membatalkan sesi terjadwal dalam rentang tanggal dan mencegah pembuatan sesi baru pada tanggal itu.
 
-### 2.4 Custom Role / Pegawai
+Pelatih melakukan check-in/out per sesi; pegawai non-pelatih melakukan absensi harian. GPS divalidasi terhadap titik absensi tenant; selfie mengikuti pengaturan tenant. Siswa mempunyai dua alur: memindai QR sesi atau check-in sesi dengan GPS dan selfie sesuai pengaturan. QR sesi adalah kode 5 digit yang disimpan pada `training_sessions.attendance_qr_code` dan dapat diunduh sebagai gambar. Entri siswa unik per siswa dan sesi, dengan status/source serta metadata lokasi/selfie bila memakai check-in lokasi.
 
-- Custom Role selalu digunakan untuk user yang merupakan `employee`.
-- PWA yang digunakan adalah PWA Pegawai.
-- Menu PWA inti: Home, Absensi Saya, Izin Saya, Notifikasi, Profil.
-- Web Dashboard sepenuhnya berdasarkan permission role.
-- Admin bebas membuat role seperti Finance Staff, Health Staff, Operations, Marketplace Staff, dan lain-lain.
+## 6. Izin dan kesehatan
 
-### 2.5 Student / Siswa
+Siswa mengajukan izin; pelatih dalam scope tim dapat meninjau, dan admin dapat memutuskan pengajuan berstatus `submitted` maupun `coach_approved`. Tidak ada auto-approve aktif: review pelatih justru mengosongkan `auto_approve_at`. Pegawai dan pelatih mengajukan izin pegawai; admin/aktor berizin menyetujui atau menolak. Jenis izin pegawai disimpan pada permintaan.
 
-- System role `siswa`.
-- PWA only.
-- Menu PWA bersifat fixed sesuai contract Student.
-- Hanya dapat mengakses data miliknya sendiri.
-- Role tidak dapat dihapus.
+Siswa dapat melaporkan cedera berisi kategori, detail, dan foto. Status awal `pending`; pelatih yang menangani tim atau admin meninjau menjadi `approved` atau `rejected`. Penolakan memerlukan catatan; perubahan menghasilkan notifikasi. Model `health_partners` masih ada, tetapi `injury_referrals` tidak dibuat pada migrasi akhir; modul rujukan lama tidak boleh dianggap berjalan.
 
-### 2.6 Guardian / Orang Tua / Wali
+## 7. Raport, prestasi, turnamen
 
-- Tidak memiliki login.
-- Tidak memiliki role.
-- Hanya data kontak pada `student_guardians`.
+Raport menyimpan skor rata-rata dan file per siswa/periode; PWA menampilkan file/metadata raport setelah dibuat, sementara payload Student menyembunyikan kolom `average_score`. Prestasi memiliki tipe dan dapat diberi scope; file sertifikat/foto ditangani storage. Turnamen mempunyai tim, roster, pertandingan, serta sesi latihan melalui engine jadwal yang sama. Siswa melihat turnamen yang relevan dengan roster; pelatih melihat scope tugasnya.
 
-## 3. Role & Permission
+## 8. Finance
 
-- Satu `user` boleh memiliki multiple roles.
-- Role/permission dipisahkan dari actor/profile context.
-- System role yang tidak dapat dihapus: `admin`, `pelatih`, `siswa`.
-- Custom Role bebas dibuat Admin.
-- Permission merupakan katalog system-defined; Admin tidak membuat string permission arbitrer.
-- Admin memperoleh seluruh tenant permission.
-- Coach memperoleh baseline Web permission + dapat ditambahkan Admin.
-- Custom Role Web access berasal dari permission yang di-assign.
-- Visibility menu dan action Web harus berasal dari permission, bukan hardcoded nama role custom.
-- PWA Student/Coach/Pegawai menggunakan actor-scoped contract yang fixed; Web permission tidak boleh menghilangkan core PWA Coach/Student/Pegawai.
+Jenis tagihan, aturan tagihan, override biaya, dan beasiswa menjadi input pembuatan tagihan siswa. Nominal dan diskon disimpan sebagai snapshot di `finance_bills` bersama nomor invoice; `period_key` sudah dihapus. Pembayaran yang diajukan siswa tersimpan sebagai `finance_payment_attempts` dengan `payment_method_id`. Pembayaran yang dikonfirmasi berada pada `finance_payments`. Siswa dapat melihat ringkasan tagihan, riwayat pembayaran, dan kwitansi/PDF; pengelolaan pembayaran ada di panel tenant. Pembayaran marketplace adalah alur terpisah.
 
-PWA actor context yang tersedia:
+## 9. Marketplace internal
 
-- `student`: user memiliki Student profile;
-- `coach`: user merupakan Employee + `coach_profile` dan memiliki system role `pelatih`;
-- `employee`: user merupakan Employee dan memiliki Custom Role.
+Kategori, produk, ukuran dasar, varian bernama, ukuran varian, SKU, banyak gambar, stok, favorit, keranjang server-side, QRIS, pesanan, dan item pesanan sudah tersedia. Student/Coach menggunakan endpoint PWA untuk melihat katalog, mencari/filter produk, mengelola favorit/keranjang, membuat dan melihat pesanan, serta membatalkan pesanan milik sendiri yang masih pending. Item pesanan menyimpan snapshot nama, harga, varian/ukuran. Stok dikurangi saat checkout dan dipulihkan saat pembatalan. Petugas panel dengan `marketplace.order.complete` menyelesaikan pesanan dan mencatat metode pembayaran/note. Tidak ada pengiriman atau payment gateway marketplace.
 
-Jika hanya ada satu actor context, backend/client melakukan auto-resolve. Jika ada lebih dari satu distinct actor context, user wajib memilih `active_actor` (misalnya Student Mode atau Coach Mode). Admin tetap actor Web Tenant dan tidak memiliki Admin PWA mode. Coach + Custom Role tetap memakai satu Employee identity; permission Web efektif adalah union seluruh role.
+## 10. Komunikasi dan keamanan
 
-## 4. Tenant & Profil SSB
+Pengumuman bertarget menghasilkan notifikasi per user. Push token dan notifikasi pribadi mempunyai endpoint PWA. Konten tertentu disimpan dalam JSON bahasa Indonesia/Inggris. File foto/dokumen memakai object storage S3-compatible sesuai konfigurasi. API memakai Sanctum bearer token, passkey, reset password, ownership check, tenant scope, serta validasi actor. Web tenant memakai Filament/session.
 
-### 4.1 Profil SSB
+## 11. Batas implementasi saat ini
 
-Satu menu Web `Profil SSB` dengan tab:
+Tidak ada akun wali, API registrasi publik, assessment/scoring engine, face recognition, pengiriman marketplace, atau payment gateway marketplace. `injury_referrals` bukan tabel aktif. Detail endpoint aktual ada di [PWA Contract](../02-contract/PWA_API_CONTRACT_BY_ROLE_AND_MENU.md), permission pada [Web Matrix](../02-contract/WEB_MODULE_PERMISSION_MATRIX.md), dan struktur data pada [ERD](../01-architecture/ERD_SIMS-SSB.md).
 
-- Profil;
-- Pengaturan Umum;
-- Pengaturan Absensi.
+## 12. Alur produk yang terimplementasi
 
-Tidak ada menu Branding terpisah.
+### 12.1 Pembuatan dan penerimaan siswa
 
-### 4.2 Absensi
+| Tahap | Perilaku sistem |
+|---|---|
+| Pembuatan data | Admin membuat atau mengimpor Student. `RegisterStudent` membuat status `submitted` dan `pending` tanpa User; jalur pembuatan dengan akun juga tersedia pada panel. |
+| Review | `ReviewStudentRegistration` memindahkan `submitted` ke `under_review` dan memproses keputusan accept/reject dengan transaksi dan penguncian row. |
+| Diterima | `registration_status=accepted` dan `player_status=active`; akun siswa dapat dihubungkan, lalu siswa memakai PWA. |
+| Ditolak | `registration_status=rejected` dan `player_status=pending`. |
+| Operasional | Setelah diterima, admin mengelola keanggotaan Squad, wali, dokumen, foto, status aktif/inaktif/alumni, serta ekspor. |
 
-Untuk fase saat ini, satu tenant hanya memiliki satu titik absensi SSB:
+Kolom `registration_status` juga mengenal `waitlisted`, tetapi jangan menganggap semua perpindahan status lama tersedia sebagai aksi khusus. Import siswa dapat menghasilkan siswa accepted/active secara langsung. NISN dipakai sebagai salah satu pengenal login jika Student sudah terhubung dengan User.
 
-- latitude;
-- longitude;
-- radius meter;
-- require selfie;
-- aktif/nonaktif.
+### 12.2 Tim dan kenaikan tahunan
 
-Tidak ada face matching, face scan, atau biometric recognition.
+Satu Student aktif berada dalam satu Squad melalui membership historis. Skema menyimpan jenis assignment head/assistant, tetapi migrasi akhir membatasi satu penugasan pelatih aktif per Squad; service saat ini menempatkan pelatih aktif sebagai head. Preview kenaikan membaca membership aktif dan progression rule; tujuan override harus berada dalam tenant yang sama, aktif, dan berada tepat satu tingkat umur di atas tim asal. Eksekusi manual menutup membership lama, membuat membership baru, dan mencatat jumlah serta ringkasan pada `promotion_runs`; kombinasi tenant+tanggal efektif tidak boleh dieksekusi dua kali.
 
-### 4.3 Home Banner
+Selain aksi manual, scheduler menjalankan `squads:promote-automatically` pada 1 Januari pukul 00:30. Pekerjaan itu memakai progression rule aktif, melewati siswa tanpa tujuan valid, dan tetap membuat ringkasan run. Periode latihan tidak menjadi sumber tahun promosi.
 
-Web: `Content Management > Home Banner`.
+### 12.3 Jadwal, sesi, dan kalender
 
-User hanya mengelola gambar slider. Tidak ada title, subtitle, description, button, atau URL.
+Template memuat hari pekan, jam, rentang aktif, owner Squad/Tournament Team, pelatih, lokasi, serta materi latihan. `TrainingSessionGenerator` membuat sesi aktual sepanjang rentang template yang beririsan dengan periode latihan (bila ada), melewati tanggal yang diblokir Kalender/hari Minggu, dan menghindari duplikat template+tanggal atau sesi custom owner+tanggal. Sesi menyimpan snapshot jam/pelatih/lokasi/materi; pengubahan template tidak retroaktif.
 
-## 5. Personel & Coach
+Sesi berstatus `scheduled`, `completed`, atau `cancelled`. Pelatih/aktor berizin dapat mengubah sesi, membuka/menutup absensi, melihat daftar kehadiran, dan menyelesaikannya sesuai policy. Job `AutoCompleteOpenedTrainingSessions` berjalan setiap menit dan menyelesaikan sesi scheduled yang absensinya dibuka pada hari yang sama setelah pukul 18:00 waktu tenant. Kalender berisi satu row per libur/kegiatan dengan rentang inklusif; libur selalu memblokir latihan, kegiatan memblokir bila `affects_training=true`.
 
-### 5.1 Employee
+**Ketidaksesuaian operasional saat ini:** scheduler memanggil `training-sessions:generate --days=14` setiap hari, sementara signature command `GenerateTrainingSessions` tidak memiliki opsi `--days`. Service pembangkitnya sendiri bekerja untuk seluruh rentang template. Jalur scheduler itu perlu diperbaiki sebelum diasumsikan berhasil harian.
 
-`employees` adalah master personel. `full_name` tetap disimpan walaupun user memiliki `name`.
+### 12.4 Absensi
 
-Pegawai non-Coach melakukan absensi harian pada weekday menggunakan GPS radius. GPS wajib pada check-in dan check-out; selfie mengikuti `attendance_settings.require_selfie` pada kedua action.
+| Aktor | Unit absensi | Aturan utama |
+|---|---|---|
+| Employee non-Coach | Satu tanggal kerja | Check-in/out sendiri memakai GPS; lokasi dibandingkan dengan titik tenant. Status hadir/terlambat memakai `work_start_time` dan `late_tolerance_minutes`. |
+| Coach | Satu sesi latihan | Check-in/out GPS/selfie sesuai pengaturan tenant dan scope sesi; pelatih yang check-in dapat membuka absensi siswa. |
+| Student | Satu sesi latihan | Scan QR dengan `qr_code` lima digit yang persisten pada sesi, atau check-in lokasi melalui endpoint sesi dengan GPS/selfie; entri per siswa+sesi unik. |
 
-### 5.2 Coach
+Radius dan kewajiban selfie diatur pada Profil Akademi. Foto selfie adalah bukti unggahan, bukan pengenalan wajah biometrik. Status absensi siswa mencakup hadir, terlambat, izin, sakit, dan alpa; sumber akhir skema adalah `qr`, `manual`, atau `selfie`.
 
-Coach adalah Employee dengan `coach_profiles`.
+### 12.5 Izin dan laporan cedera
 
-Coach attendance berbeda dari Employee attendance:
+Siswa dan pegawai masing-masing hanya dapat mengirim **satu pengajuan izin per hari kalender tenant**, terlepas dari rentang tanggal izinnya. Student Leave dimulai `submitted`; pelatih yang menangani Squad aktif siswa dapat menyetujui menjadi `coach_approved` atau menolak. Admin dapat memutuskan `submitted` maupun `coach_approved` menjadi `approved`/`rejected`. Tidak ada pekerjaan auto-approve yang aktif meski kolom `auto_approve_at` masih ada.
 
-- Employee attendance: harian/weekday.
-- Coach attendance: mengikuti Training Session.
+Employee Leave mempunyai `leave_type`: `permission` (Izin), `sick` (Sakit), atau `annual_leave` (Cuti). Setelah `submitted`, admin/aktor berizin memutuskan `approved` atau `rejected`. Coach memakai identitas Employee untuk pengajuan izinnya.
 
-Coach check-in/check-out Session menggunakan GPS; selfie mengikuti `attendance_settings.require_selfie`. Setelah Coach check-in, Coach/Admin dapat membuka Student Attendance QR untuk Session tersebut.
+Siswa mengirim laporan cedera dengan kategori, detail, dan gambar opsional; status awal `pending`. Pelatih yang ditugaskan pada Squad aktif siswa atau admin meninjau menjadi `approved`/`rejected`; catatan wajib saat menolak. Notifikasi dikirim pada submit dan review. `health_partners` tersedia sebagai data mitra, tetapi tabel rujukan cedera lama sudah dihapus.
 
-## 6. Student Lifecycle & Registration
+### 12.6 Tagihan dan pembayaran
 
-Tidak ada domain PPDB terpisah.
+Tagihan menyimpan `original_amount`, `discount_amount`, dan `amount_due` agar riwayat tidak berubah ketika harga/rule berubah. `invoice_number` dibuat untuk tagihan. Student PWA menampilkan daftar/ringkasan, metode pembayaran tenant yang aktif, detail, riwayat pembayaran, dan kwitansi PDF.
 
-`player_registrations` dan `registration_documents` tidak digunakan.
+Pengajuan pembayaran offline memerlukan `amount` dan `payment_method_id`. Sistem menolak tagihan lunas/batal, pengajuan pending kedua untuk tagihan sama, nominal melebihi sisa tagihan, serta metode yang tidak aktif atau beda tenant. Setelah petugas menyelesaikan attempt, `finance_payments` dibuat dan tagihan menjadi `partially_paid` atau `paid` sesuai total pembayaran. Nominal parsial didukung.
 
-Flow:
+### 12.7 Marketplace
 
-```text
-Landing Registration
-→ students(user_id = NULL, registration_status = submitted)
-→ Admin Review
-→ accepted/rejected/waitlisted
-→ bila accepted: create users + role siswa
-→ students.user_id diisi
-→ player_status menjadi active saat siap operasional
-```
+Katalog memuat kategori, produk bilingual, SKU, banyak gambar, ukuran dasar, varian bernama, ukuran per varian, stok per pilihan, dan status aktif. Varian dan ukuran yang sudah dipakai item pesanan tidak boleh dihapus sembarangan. Favorit serta keranjang berada di database user; `POST /pwa/marketplace/orders` menerima daftar `items` atau `use_cart=true`. Item yang dibeli dikeluarkan dari cart.
 
-Landing Registration adalah public unauthenticated channel, bukan role. Backend REST API tidak mengekspos public registration endpoint. Pembuatan data siswa dilakukan melalui alur Web Tenant/Filament dan tetap membuat row `students` dengan `user_id = NULL`, `registration_status = submitted`, dan `player_status = pending`.
+Checkout memvalidasi pilihan ukuran/varian dan stok, mengunci row, mengurangi stok pilihan yang tepat, membuat pesanan `pending` beserta snapshot item dalam satu transaksi. Buyer dapat membatalkan pesanan pending miliknya; stok dikembalikan. Petugas panel menyelesaikan pesanan pending menjadi `completed` dengan metode pembayaran dan catatan penjualan. Foto QRIS tenant tersedia untuk pembayaran manual; tidak ada gateway pembayaran marketplace.
 
-Status pendaftaran dan lifecycle pemain dipisahkan:
+### 12.8 Raport, prestasi, dan turnamen
 
-- `registration_status`: `draft`, `submitted`, `under_review`, `accepted`, `rejected`, `waitlisted`.
-- `player_status`: `pending`, `active`, `inactive`, `alumni`.
+`player_reports` menyimpan tepat satu raport per Student dan periode latihan dalam tenant (unique index). Record menyimpan `average_score` 0..100, file, tipe/ukuran file, serta pengunggah. Student PWA dapat melihat metadata dan mengunduh file miliknya; payload Student sengaja menghapus `average_score` dari responsnya.
 
-Dokumen pendaftaran menjadi dokumen umum Student melalui `student_documents` tanpa verification status per file.
+`achievement_types` adalah katalog tenant. `player_achievements` menyimpan tipe individual/tim, judul, level, penyelenggara, lokasi, tanggal, peringkat, sertifikat, dan catatan. Student dapat null untuk prestasi tim yang terkait Squad. Turnamen menyimpan tim, roster siswa dengan nomor punggung/posisi, pertandingan, skor, dan hasil. Roster dibatasi unik per pasangan Tournament Team+Student; sesi latihan Tournament Team tetap memakai `training_sessions` bersama jadwal reguler.
 
-Dashboard Admin Student dapat memiliki tab/filter:
+### 12.9 Pengumuman, notifikasi, dan pengaturan tenant
 
-- Review;
-- Diterima;
-- Ditolak;
-- Aktif;
-- Alumni.
+Admin/petugas panel membuat dan menerbitkan pengumuman dengan judul/konten bilingual, lampiran opsional, waktu terbit/kedaluwarsa, serta target penerima. Notifikasi adalah row per user dengan status baca; PWA memiliki daftar, hitung belum dibaca, tandai satu/semua dibaca, dan hapus. Registrasi push token perangkat terpisah dari record notifikasi; penerimaan push tergantung konfigurasi layanan dan token aktif.
 
-## 7. Age Class, Squad, Membership, Assignment
+Identitas tenant mencakup alamat utama, kontak admin, logo, timezone, dan lokasi absensi. Akses panel Platform memakai `platform_users` dan mengelola tenant, sedangkan panel SSB memakai `users` tenant dengan role dan permission.
 
-### 7.1 Age Class
+## 13. Batas akurasi dokumen
 
-Entity final: `age_classes`, bukan `age_groups`.
-
-Kelas umur merupakan label berdasarkan tahun:
-
-```text
-reference_year - birth_year → U8/U9/U10/...
-```
-
-Perubahan tidak mengikuti hari ulang tahun.
-
-### 7.2 Squad / Team
-
-- Setiap Squad wajib berada pada satu Age Class.
-- Squad tidak berhubungan langsung dengan Training Period.
-- Tidak ada capacity.
-- Satu Age Class boleh mempunyai banyak Squad.
-
-### 7.3 Student Membership
-
-Student masuk Squad melalui `student_squad_memberships`.
-
-- Satu Student maksimal satu active squad membership pada satu waktu.
-- Membership lama tidak ditimpa; ditutup dan menjadi history.
-- Source: `manual`, `promotion`, `transfer`.
-- Membership dapat dikelola dari detail Student maupun detail Squad.
-
-### 7.4 Coach Assignment
-
-Coach menjadi Coach Team melalui `coach_squad_assignments`.
-
-- assignment type: `head`, `assistant`;
-- satu Team maksimal satu active Head Coach;
-- Assistant boleh lebih dari satu;
-- satu Coach boleh menangani beberapa Team.
-
-## 8. Training Period & Promotion
-
-### 8.1 Training Period
-
-- custom date range;
-- tidak boleh overlap;
-- hanya satu periode aktif per tenant;
-- memiliki `reference_year` untuk Age Class annual transition.
-
-### 8.2 Promotion
-
-Promotion calculation otomatis, eksekusi tetap dikonfirmasi Admin.
-
-Flow:
-
-```text
-reference_year baru
-→ hitung Age Class baru
-→ baca active membership
-→ baca squad_progression_rules
-→ preview realtime
-→ Admin dapat override Team tujuan
-→ confirm
-→ membership lama ended
-→ membership baru active, source=promotion
-```
-
-Preview tidak membutuhkan tabel item. Hanya execution history disimpan pada `promotion_runs`.
-
-Jika progression rule tidak tersedia, Admin wajib memilih Team tujuan atau Student dilewati dari eksekusi tersebut.
-
-## 9. Schedule & Training Session
-
-Sistem hanya memiliki **satu schedule engine** untuk:
-
-- Squad reguler; atau
-- Tournament Team.
-
-Tidak ada `tournament_schedules` atau `tournament_training_sessions`.
-
-`training_schedule_templates` adalah recurrence definition/template mingguan. Saat Session dibuat dari template, field actual disalin ke `training_sessions`. Perubahan template tidak retroaktif mengubah Session yang sudah ada; reschedule, perubahan Coach/lokasi, dan cancel dilakukan langsung pada `training_sessions`.
-
-Saat template disimpan, sistem generate seluruh `training_sessions` sampai batas jadwal/periode, bukan hanya rolling 14 hari.
-
-Session aktual adalah source of truth untuk:
-
-- tanggal/jam aktual;
-- Coach aktual;
-- lokasi aktual;
-- cancel/reschedule;
-- attendance.
-
-Tidak ada `schedule_exceptions`.
-
-Cancel/reschedule/substitute Coach dilakukan langsung pada `training_sessions`.
-
-Validasi conflict:
-
-- Squad tidak boleh overlap;
-- Coach tidak boleh overlap;
-- lokasi belum perlu conflict validation.
-
-`calendar_events` digunakan untuk libur, event SSB, kegiatan khusus, dan event yang dapat memengaruhi Training Session. Jika `affects_training=true`, service rule dapat memengaruhi atau membatalkan Session terkait.
-
-## 10. Student Attendance QR
-
-Flow final:
-
-```text
-Coach/Admin membuka Training Session
-→ Coach sudah check-in bila actor Coach
-→ Open Attendance
-→ backend menghasilkan signed QR
-→ QR berubah setiap 60 detik
-→ Student scan QR dari PWA
-→ server validasi token/session/roster
-→ student_attendance_entries dibuat
-```
-
-QR bersifat stateless. Tidak ada tabel QR/token per menit.
-
-Token secara konsep mengikat:
-
-- tenant;
-- training session;
-- Squad/Tournament Team;
-- time window 60 detik;
-- server signature.
-
-Status Student attendance:
-
-- hadir;
-- terlambat;
-- izin;
-- sakit;
-- alpa.
-
-Source cukup `qr` atau `manual`.
-
-Unique: satu Student satu attendance per Training Session.
-
-## 11. Employee & Coach Attendance
-
-### Employee
-
-Pegawai non-Coach melakukan check-in/check-out harian weekday ke satu titik lokasi tenant dengan GPS radius. GPS wajib pada check-in dan check-out; selfie mengikuti `attendance_settings.require_selfie` pada kedua action.
-
-### Coach
-
-Coach attendance terkait Training Session, bukan attendance harian. Coach check-in/check-out Session menggunakan GPS; selfie mengikuti `attendance_settings.require_selfie`.
-
-Tidak ada face matching. Foto selfie disimpan pada object storage S3-compatible/Cloudflare; database hanya menyimpan path/key.
-
-## 12. Leave / Izin
-
-### Student Leave
-
-Flow:
-
-```text
-Student submit
-→ Coach review
-   → reject: selesai
-   → approve: status coach_approved + auto_approve_at = now + 10 menit
-→ Admin review
-   → approve
-   → reject
-   → bila tidak ada tindakan sampai 10 menit: auto approve
-```
-
-Reviewer Coach hanya dapat memproses Student yang berada dalam scope Team Coach.
-
-### Employee Leave
-
-```text
-Employee submit
-→ Admin/authorized Web actor approve/reject
-```
-
-Tidak ada auto approve untuk Employee.
-Employee Leave menggunakan `employee_leave_requests`, tersedia pada menu PWA `Izin Saya` untuk Employee dan Coach, serta Web untuk Employee/authorized Web actor dengan permission terkait. Status final hanya `submitted`, `approved`, atau `rejected`; tidak ada cancel lifecycle.
-
-## 13. Raport & Prestasi
-
-### Raport
-
-Tidak ada Assessment, score input, template, criteria, formula, atau kalkulasi nilai.
-
-Raport sangat sederhana:
-
-- Admin memilih Student;
-- memilih Training Period;
-- input `average_score`;
-- upload PDF/file/image yang sudah disiapkan di luar sistem;
-- Begitu berhasil dibuat, raport langsung tersedia untuk Student dan dapat di-download melalui PWA.
-
-Hanya satu tabel: `player_reports`.
-
-### Prestasi
-
-Prestasi diinput manual. `achievement_types.name` adalah kategori prestasi, sedangkan `player_achievements.title` adalah judul prestasi aktual. Tidak ada relasi wajib ke Tournament.
-
-## 14. Finance, Scholarship, Payment
-
-### Finance
-
-Harga dasar ditentukan dengan priority:
-
-1. Student Fee Override;
-2. Squad Billing Rule;
-3. Age Class Billing Rule;
-4. Bill Type Default.
-
-Setelah harga dasar didapat, Scholarship diterapkan.
-
-`finance_bills` menyimpan snapshot nominal dan diskon agar histori tidak berubah.
-Billing period diidentifikasi oleh `finance_bills.period_key` yang nullable, misalnya `2026-08`, `2026-09`, atau `2027`. `training_period_id` bukan bagian dari Finance Bill karena Training Period adalah domain latihan.
-
-### Scholarship
-
-- `full`;
-- `percentage`;
-- `fixed`.
-
-Scholarship dapat dibatasi ke Bill Type tertentu dan di-assign ke Student.
-
-### Finance Payment
-
-Finance mendukung payment attempt dan confirmed payment secara terpisah karena retry/provider/callback/reconciliation dapat terjadi.
-
-Partial payment didukung oleh schema.
-
-Finance payment tidak digunakan untuk Marketplace.
-
-## 15. Tournament
-
-Flow:
-
-```text
-Create Tournament
-→ tentukan start_date/end_date sebagai periode Tournament
-→ create Tournament Team
-→ assign Student langsung ke Tournament Team
-→ create training schedule Tournament Team memakai schedule engine yang sama
-→ create Match
-→ input result pada Match
-```
-
-Tidak ada Student accept/reject call-up.
-
-Tidak ada `tournament_periods` dan `tournament_results` terpisah.
-
-## 16. Health
-
-### Injury
-
-Coach/Admin dapat mencatat cedera. Student hanya read-only cedera miliknya.
-
-### Health Partner & Referral
-
-Mitra menggunakan tabel general `health_partners` dengan `facility_type`, misalnya `hospital` atau `clinic`.
-
-Flow:
-
-```text
-List Student Cedera
-→ Detail Injury
-→ Rujuk
-→ pilih Health Partner
-→ update referral/treatment
-```
-
-## 17. Announcement & Notification
-
-Announcement dan Notification mendukung input Bahasa Indonesia + Bahasa Inggris langsung pada row yang sama.
-
-Tidak dibuat translation table.
-
-Announcement target dapat berupa:
-
-- all;
-- role;
-- age_class;
-- squad;
-- student;
-- employee.
-
-Notification selalu disimpan per `user_id`. Role hanya digunakan saat resolve recipients.
-
-Push notification memakai `user_push_tokens` dan dapat dikirim berdasarkan kebutuhan role/domain event.
-
-## 18. Marketplace Internal
-
-Marketplace dibuat sesederhana mungkin.
-
-Actor buyer: Student dan Coach.
-
-Flow:
-
-```text
-lihat product + stock
-→ cart di client/PWA
-→ submit order
-→ stock product langsung dikurangi dalam DB transaction
-→ buyer mendapat order_number
-→ buyer datang ke lokasi SSB dari Profil SSB
-→ petugas cari order_number
-→ lihat item order
-→ pembayaran real-life: cash / transfer / qris
-→ Admin atau authorized Web actor dengan permission `marketplace.order.complete` melakukan Complete dan input payment_method + sale_note
-```
-
-Buyer dapat cancel order miliknya sendiri selama `pending`. Cancel mengembalikan stock.
-
-Admin **tidak dapat cancel order**.
-
-Tidak ada:
-
-- marketplace variants;
-- cart tables;
-- pickup location table;
-- stock movement table;
-- marketplace payment table;
-- online payment gateway;
-- public marketplace;
-- guest order;
-- shipping/delivery/courier.
-
-## 19. Web Dashboard Final
-
-Admin memiliki seluruh modul tenant. Coach mendapat baseline Web module dan dapat ditambah permission. Custom Role Web 100% mengikuti permission.
-
-Daftar dan permission rinci terdapat pada `../02-contract/WEB_MODULE_PERMISSION_MATRIX.md`.
-
-## 20. PWA Final
-
-Satu aplikasi PWA.
-
-- Student: fixed Student PWA.
-- Coach: fixed Coach PWA.
-- Custom Role: fixed Employee PWA.
-- Admin: tidak perlu PWA.
-- Guardian: tidak login.
-- Superadmin: Web Platform.
-
-Contract rinci terdapat pada `../02-contract/PWA_API_CONTRACT_BY_ROLE_AND_MENU.md`.
-
-## 21. Non-Goals
-
-- Akun Guardian/Parent.
-- Assessment/skill scoring engine.
-- Face recognition.
-- Multi-location attendance pada fase ini.
-- Marketplace online payment.
-- Marketplace public/guest.
-- Marketplace variants/stok per lokasi.
-- Kurir/shipping/delivery.
-- Student approval untuk Tournament assignment.
-- Tournament bracket otomatis.
-- Platform RBAC kompleks untuk Superadmin pada fase awal.
-
-## 22. Definition of Aligned Implementation
-
-Implementasi dianggap aligned apabila:
-
-- database fresh migration berhasil dari kosong;
-- seeder berhasil;
-- tidak ada table/model/route/resource legacy yang bertentangan dengan PRD;
-- Role/Permission sesuai matrix;
-- PWA contract sesuai actor final;
-- Admin Web merupakan superset seluruh modul tenant;
-- Coach Web baseline tersedia;
-- Custom Role terikat Employee;
-- test utama lifecycle Student → Team → Schedule → Session → Attendance berhasil;
-- contract test Finance/Tournament/Health/Marketplace/Notification berhasil.
+Dokumen ini memotret source code/migrasi yang tersedia, bukan data database production. PostgreSQL lokal tidak tersedia saat pembaruan ini, sehingga isi database dan hasil deployment belum diverifikasi. Ketidaksesuaian kode yang ditemukan dicatat di bagian terkait agar pembaca tidak mengira perilaku rencana lama sudah berjalan.

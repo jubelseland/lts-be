@@ -23,6 +23,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -103,10 +104,18 @@ class CalendarEventResource extends TenantResource
         return $table
             ->columns([
                 TextColumn::make('title')->label('Judul')->searchable()->sortable(),
-                TextColumn::make('type')->label('Jenis')->badge(),
+                TextColumn::make('type')
+                    ->label('Jenis')
+                    ->formatStateUsing(fn (?string $state): string => static::typeLabels()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => $state === CalendarEvent::TYPE_HOLIDAY ? 'danger' : 'info'),
                 TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
                 TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
-                TextColumn::make('affects_training')->label('Blok latihan')->badge(),
+                TextColumn::make('affects_training')
+                    ->label('Blok latihan')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Ya' : 'Tidak')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'danger' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('type')->options([
@@ -134,6 +143,33 @@ class CalendarEventResource extends TenantResource
     {
         return [
             'index' => Pages\ManageCalendarEvents::route('/'),
+        ];
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->select([
+                'calendar_events.id',
+                'calendar_events.tenant_id',
+                'calendar_events.title',
+                'calendar_events.type',
+                'calendar_events.start_date',
+                'calendar_events.end_date',
+                'calendar_events.affects_training',
+                'calendar_events.notes',
+            ])
+            ->orderBy('calendar_events.start_date')
+            ->orderBy('calendar_events.end_date')
+            ->orderBy('calendar_events.id');
+    }
+
+    /** @return array<string, string> */
+    public static function typeLabels(): array
+    {
+        return [
+            CalendarEvent::TYPE_HOLIDAY => 'Libur',
+            CalendarEvent::TYPE_EVENT => 'Kegiatan',
         ];
     }
 

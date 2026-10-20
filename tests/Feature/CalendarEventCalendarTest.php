@@ -11,12 +11,15 @@ use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\TrainingSessionService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Guava\Calendar\Enums\Context;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -44,14 +47,25 @@ beforeEach(function (): void {
 
 test('clicking a training session opens its edit form beside session actions and saves only that session', function (): void {
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
     $sessions = TrainingSession::factory()->count(2)->sequence(
         ['session_date' => '2026-09-10'],
         ['session_date' => '2026-09-11'],
     )->create([
         'tenant_id' => $this->tenant->id,
         'squad_id' => $squad->id,
-        'training_period_id' => null,
+        'training_period_id' => $activePeriod->id,
         'location' => 'Lapangan lama',
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
     ]);
     $session = $sessions->first();
 
@@ -79,11 +93,22 @@ test('clicking a training session opens its edit form beside session actions and
 
 test('notification deep link selects the session filters and opens the existing session modal', function (): void {
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
     $session = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'squad_id' => $squad->id,
-        'training_period_id' => null,
+        'training_period_id' => $activePeriod->id,
         'session_date' => '2026-09-20',
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $squad->id,
     ]);
 
     $component = Livewire::actingAs($this->admin)
@@ -96,6 +121,134 @@ test('notification deep link selects the session filters and opens the existing 
         ->assertMountedActionModalSee('Ubah Data Sesi');
 
     expect($component->instance()->getEventRecord()?->getKey())->toBe($session->getKey());
+});
+
+test('clicking a selected calendar date creates a custom session for that team', function (): void {
+    $period = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-12-31',
+    ]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => $period->id,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $period->id,
+        'squad_id' => $squad->id,
+    ]);
+
+    $dateClickData = [
+        'date' => '2026-09-15T00:00:00.000Z',
+        'dateStr' => '2026-09-15',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(TrainingSessionCalendarWidget::class)
+        ->set('selectedAgeClassId', (string) $ageClass->id)
+        ->set('selectedSquadId', (string) $squad->id)
+        ->call('onDateClickJs', $dateClickData)
+        ->assertActionMounted('createSession')
+        ->assertSchemaStateSet([
+            'squad_id' => (string) $squad->id,
+            'training_period_id' => (string) $period->id,
+            'session_date' => '2026-09-15',
+        ], 'mountedActionSchema0')
+        ->fillForm([
+            'start_time' => '17:00',
+            'end_time' => '19:00',
+            'location' => 'Lapangan custom',
+            'training_focus_id' => 'Latihan tambahan',
+        ])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Jadwal custom berhasil dibuat');
+
+    $component
+        ->call('onDateClickJs', $dateClickData)
+        ->assertNotified('Sesi sudah tersedia');
+
+    expect($component->instance()->getMountedAction())->toBeNull();
+
+    $session = TrainingSession::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('squad_id', $squad->id)
+        ->whereDate('session_date', '2026-09-15')
+        ->whereNull('schedule_template_id')
+        ->firstOrFail();
+
+    expect($session->training_focus_id)->toBe('Latihan tambahan')
+        ->and(TrainingSession::query()
+            ->where('tenant_id', $this->tenant->id)
+            ->where('squad_id', $squad->id)
+            ->whereDate('session_date', '2026-09-15')
+            ->count())->toBe(1);
+});
+
+test('calendar event clicks cannot resolve a session from another selected team', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => true,
+    ]);
+    $selectedSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    $otherSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'is_active' => true,
+    ]);
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
+    TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $selectedSquad->id,
+        'training_period_id' => $activePeriod->id,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $selectedSquad->id,
+    ]);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'squad_id' => $otherSquad->id,
+        'training_period_id' => null,
+    ]);
+
+    expect(fn (): mixed => Livewire::actingAs($this->admin)
+        ->test(TrainingSessionCalendarWidget::class)
+        ->set('selectedAgeClassId', (string) $ageClass->id)
+        ->set('selectedSquadId', (string) $selectedSquad->id)
+        ->call('onEventClickJs', ($this->sessionClickData)($session)))
+        ->toThrow(ModelNotFoundException::class);
 });
 
 test('session side action opens confirmation and cancels without saving the edit form', function (): void {
@@ -142,10 +295,10 @@ test('completed training session opens read only details without session mutatio
 test('training session click cannot open another tenants session', function (): void {
     $session = TrainingSession::factory()->create();
 
-    Livewire::actingAs($this->admin)
+    expect(fn (): mixed => Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
-        ->call('onEventClickJs', ($this->sessionClickData)($session))
-        ->assertNotFound();
+        ->call('onEventClickJs', ($this->sessionClickData)($session)))
+        ->toThrow(ModelNotFoundException::class);
 });
 
 test('training session edit validates the end time before saving', function (): void {
@@ -178,7 +331,99 @@ test('kalender page is calendar-first without header tambah button', function ()
         ->assertDontSee('Tambah Event');
 });
 
-test('calendar event maps to all-day guava event with exclusive end', function (): void {
+test('calendar event feed scopes its range and selects only render fields', function (): void {
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'title' => 'Event Dalam Rentang',
+        'start_date' => '2026-09-15',
+        'end_date' => '2026-09-16',
+    ]);
+    CalendarEvent::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'title' => 'Event Di Luar Rentang',
+        'start_date' => '2026-08-01',
+        'end_date' => '2026-08-02',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(CalendarEventCalendarWidget::class);
+    $database = DB::connection();
+    $database->enableQueryLog();
+    $database->flushQueryLog();
+
+    try {
+        $events = $component->instance()->getEventsJs([
+            'startStr' => '2026-09-01',
+            'endStr' => '2026-10-01',
+            'tzOffset' => 420,
+        ]);
+        $calendarQueries = collect($database->getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'calendar_events'));
+    } finally {
+        $database->disableQueryLog();
+    }
+
+    expect($events)->toHaveCount(1)
+        ->and($calendarQueries)->toHaveCount(1)
+        ->and($calendarQueries->first()['query'])->toContain('affects_training')
+        ->not->toContain('"notes"');
+});
+
+test('clicking one calendar cell creates an event for that cell only', function (): void {
+    $dateClickData = [
+        'date' => '2026-09-15T00:00:00.000Z',
+        'dateStr' => '2026-09-15',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    Livewire::actingAs($this->admin)
+        ->test(CalendarEventCalendarWidget::class)
+        ->call('onDateClickJs', $dateClickData)
+        ->assertActionMounted('createCalendarEvent')
+        ->assertSchemaStateSet([
+            'start_date' => '2026-09-15',
+            'end_date' => '2026-09-15',
+        ], 'mountedActionSchema0');
+});
+
+test('dragging calendar cells creates an event for the selected inclusive range', function (): void {
+    $dateSelectData = [
+        'start' => '2026-09-15T00:00:00.000Z',
+        'startStr' => '2026-09-15',
+        'end' => '2026-09-17T00:00:00.000Z',
+        'endStr' => '2026-09-17',
+        'allDay' => true,
+        'tzOffset' => 420,
+        'view' => [
+            'type' => 'dayGridMonth',
+            'title' => 'September 2026',
+            'currentStart' => '2026-09-01',
+            'currentEnd' => '2026-10-01',
+            'activeStart' => '2026-08-31',
+            'activeEnd' => '2026-10-05',
+        ],
+    ];
+
+    Livewire::actingAs($this->admin)
+        ->test(CalendarEventCalendarWidget::class)
+        ->call('onDateSelectJs', $dateSelectData)
+        ->assertActionMounted('createCalendarEvent')
+        ->assertSchemaStateSet([
+            'start_date' => '2026-09-15',
+            'end_date' => '2026-09-16',
+        ], 'mountedActionSchema0');
+});
+
+test('calendar event maps to all-day guava event with its inclusive end date', function (): void {
     $event = CalendarEvent::factory()->create([
         'tenant_id' => $this->tenant->id,
         'title' => 'Libur Nasional',
@@ -193,7 +438,7 @@ test('calendar event maps to all-day guava event with exclusive end', function (
     expect($calendarEvent->getTitle())->toBe('Libur Nasional')
         ->and($calendarEvent->getAllDay())->toBeTrue()
         ->and($calendarEvent->getStart()->toDateString())->toBe('2026-09-10')
-        ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-13')
+        ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-12')
         ->and($calendarEvent->getBackgroundColor())->toBe('#dc2626');
 });
 
@@ -249,7 +494,9 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
 
     expect($view)
         ->toContain('data-training-session-calendar')
+        ->toContain('wire:key="training-session-calendar-')
         ->toContain('x-data="calendar({')
+        ->toContain('dateClickEnabled: @js(')
         ->toContain('wire:poll.10s="refreshRecords"')
         ->toContain('hasEventClickContextMenu: false')
         ->not->toContain('x-on:click.capture')
@@ -257,11 +504,11 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
 
     expect($calendarScript)
         ->toContain('showMaterialPopover')
-        ->toContain("document.addEventListener('click', openSessionForDate, true)")
         ->toContain('calendarData?.calendar?.getView?.()')
         ->toContain("document.addEventListener('contextmenu', openSessionContextMenu, true)")
         ->toContain("contextMenu.loadActions('eventClick', data, eventElement)")
         ->toContain('contextMenu.openMenu(mouseEvent, eventElement)')
+        ->toContain('if (! eventElement || ! root.contains(eventElement))')
         ->not->toContain("setAttribute('title', 'Materi: '");
 
     $calendarEvent = $session->toCalendarEvent();
@@ -273,6 +520,123 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
         ->and($calendarEvent->getEnd()->toDateString())->toBe('2026-09-10')
         ->and($calendarEvent->getStart()->toDateString())->toBe('2026-09-10')
         ->and($calendarEvent->getBackgroundColor())->toBe('#2563eb');
+});
+
+test('calendar dropdowns only show teams with sessions in the active period', function (): void {
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
+    $oldPeriod = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'is_active' => false,
+    ]);
+    $activeAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Usia Aktif',
+        'age' => 12,
+        'is_active' => true,
+    ]);
+    $oldAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Usia Lama',
+        'age' => 13,
+        'is_active' => true,
+    ]);
+    $activeSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $activeAgeClass->id,
+        'is_active' => true,
+    ]);
+    $oldSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $oldAgeClass->id,
+        'is_active' => true,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $activeSquad->id,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $oldPeriod->id,
+        'squad_id' => $oldSquad->id,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)->test(TrainingSessionCalendarWidget::class);
+
+    expect($component->instance()->ageClasses()->pluck('id')->all())
+        ->toContain($activeAgeClass->id)
+        ->not->toContain($oldAgeClass->id);
+
+    $component->set('selectedAgeClassId', (string) $activeAgeClass->id);
+
+    expect($component->instance()->squads()->pluck('id')->all())
+        ->toContain($activeSquad->id)
+        ->not->toContain($oldSquad->id);
+});
+
+test('calendar restores valid filters from the query string and clears stale team selections', function (): void {
+    $activePeriod = TrainingPeriod::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('is_active', true)
+        ->first() ?? TrainingPeriod::factory()->active()->create([
+            'tenant_id' => $this->tenant->id,
+        ]);
+    $firstAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'QUERY10',
+        'name' => 'Usia Query Pertama',
+        'age' => 10,
+        'is_active' => true,
+    ]);
+    $secondAgeClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'QUERY11',
+        'name' => 'Usia Query Kedua',
+        'age' => 11,
+        'is_active' => true,
+    ]);
+    $firstSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $firstAgeClass->id,
+        'is_active' => true,
+    ]);
+    $secondSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $secondAgeClass->id,
+        'is_active' => true,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $firstSquad->id,
+    ]);
+    TrainingScheduleTemplate::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'training_period_id' => $activePeriod->id,
+        'squad_id' => $secondSquad->id,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->withQueryParams([
+            'age_class_id' => (string) $firstAgeClass->id,
+            'squad_id' => (string) $secondSquad->id,
+        ])
+        ->test(TrainingSessionCalendarWidget::class)
+        ->assertSet('selectedAgeClassId', (string) $firstAgeClass->id)
+        ->assertSet('selectedSquadId', null);
+
+    $component
+        ->set('selectedSquadId', (string) $firstSquad->id)
+        ->set('selectedAgeClassId', (string) $secondAgeClass->id)
+        ->assertSet('selectedAgeClassId', (string) $secondAgeClass->id)
+        ->assertSet('selectedSquadId', null)
+        ->set('selectedSquadId', (string) $secondSquad->id)
+        ->assertSet('selectedSquadId', (string) $secondSquad->id);
 });
 
 test('opening attendance through the API is visible in schedule status and calendar event', function (): void {

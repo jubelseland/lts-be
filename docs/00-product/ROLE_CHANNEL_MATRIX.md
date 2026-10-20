@@ -1,171 +1,45 @@
 # Role & Channel Matrix — SIMS-SSB
 
-**Versi:** 3.0  
-**Status:** Final baseline hasil Audit 0–37
+**Snapshot implementasi:** 8 Oktober 2026. Acuan utama: `ActorContextResolver`, `ApiAccess`, `AuthService`, `PermissionCatalog`, dan route API.
 
-## 1. Actor Final
-
-| Actor | Identity | Web Tenant | PWA | Catatan |
+| Aktor | Sumber identitas | Panel Platform | Panel tenant | PWA/API |
 |---|---|---:|---:|---|
-| Superadmin | `platform_users` | Tidak | Tidak | Web Platform terpisah |
-| Admin | tenant `users`, role `admin` | Full | Tidak wajib/tidak digunakan | Semua tenant permission |
-| Coach | `users` → `employees` → `coach_profiles`, role `pelatih` | Ya, baseline Coach + permission tambahan | Ya, fixed Coach PWA | Scope dibatasi assignment/session |
-| Custom Role | `users` → `employees` | Ya, sesuai permission | Ya, fixed Employee PWA | Role custom selalu untuk Employee |
-| Student | `users` ↔ `students`, role `siswa` | Tidak | Ya, fixed Student PWA | Hanya data sendiri |
-| Guardian | `student_guardians` | Tidak | Tidak | Tidak memiliki login |
+| Superadmin | `platform_users` | Ya | Tidak | Tidak |
+| Admin | `users` + role `admin` | Tidak | Semua modul | Endpoint shared dan path Employee mengizinkan admin; aksi tetap memeriksa actor/permission |
+| Pelatih | `users` + role `pelatih` + Employee/CoachProfile | Tidak | Baseline permission, ditambah sesuai role | Coach |
+| Pegawai/official | `users` + Employee + role custom | Tidak | Sesuai permission | Employee |
+| Siswa | `users` + Student + role `siswa` | Tidak | Tidak | Student |
+| Wali | `student_guardians` | Tidak | Tidak | Tidak |
 
-Public Visitor bukan authenticated role. Public registration tidak menjadi bagian dari backend REST API; pembuatan data siswa dilakukan melalui alur Web Tenant/Filament.
+## Role dan permission
 
-## 2. System Role
+Role sistem `admin`, `pelatih`, dan `siswa` dilindungi dari penghapusan. Permission didefinisikan di `database/seeders/PermissionCatalog.php`. Admin mendapat seluruh katalog; baseline pelatih berasal dari `coachBaseline()`; role custom hanya mendapat permission yang ditetapkan. Satu User boleh punya banyak role, dengan permission efektif sebagai gabungan. Setiap resource tetap menjalankan batas tenant, assignment, atau ownership.
 
-System role berikut tidak dapat dihapus:
+## Pemilihan actor PWA
 
-- `admin`
-- `pelatih`
-- `siswa`
+`ActorContextResolver` menghasilkan:
 
-Custom Role dapat dibuat, diubah, diduplikasi, dan dihapus oleh Admin selama aman terhadap assignment user.
+- `student` jika User mempunyai Student;
+- `coach` jika mempunyai CoachProfile dan role `pelatih`;
+- `employee` jika mempunyai Employee dalam tenant yang sama serta role `admin` atau role custom.
 
-## 3. Multiple Role
+Satu konteks dapat dipilih otomatis. Jika ada lebih dari satu, request domain harus membawa `active_actor` pada body/query atau header `X-Active-Actor`. Nilai yang diizinkan: `student`, `coach`, `employee`. `AuthSessionResource` mengembalikan `roles`, `permissions`, `actor_contexts`, `active_actor`, dan profil terkait. Role admin tidak membuat menu PWA Admin tersendiri. Middleware mengizinkan path Employee lewat pengecualian berbasis path; controller tetap memeriksa identitas Employee atau permission pada aksi terkait. `GET /auth/me` dan `POST /auth/logout` tidak mendapat pengecualian admin, sedangkan `GET /pwa/me` mendapatkannya.
 
-Satu user boleh memiliki multiple roles melalui `user_roles`.
+## Login dan batas kanal
 
-Permission Web efektif user adalah union seluruh permission dari role yang dimiliki, dengan policy domain tetap berlaku.
+API login password mencari email, username, atau NISN Student terhubung. Passkey punya endpoint login/register sendiri. Sanctum bearer token dipakai setelah autentikasi. Panel Platform dan tenant memakai mekanisme login web Filament. Tidak ada login Guardian dan tidak ada REST public registration. Detail route ada di [PWA API Contract](../02-contract/PWA_API_CONTRACT_BY_ROLE_AND_MENU.md).
+## Cakupan aksi per aktor
 
-Role/permission dipisahkan dari actor/profile context. Actor context PWA yang tersedia:
+| Domain | Student | Coach | Employee/official | Admin tenant |
+|---|---|---|---|---|
+| Profil sendiri | Student terhubung | CoachProfile sendiri | Employee sendiri | Panel tenant; `pwa/me` shared |
+| Sesi latihan | Jadwal dan sesi tim/turnamen relevan | Sesi assignment; check-in, buka/tutup absensi siswa | Operasional sesi bila permission terkait | Panel dan aksi Employee yang lolos identitas/permission |
+| Absensi | Scan QR atau GPS/selfie untuk sesi sendiri | GPS/selfie per sesi; melihat/memperbarui absensi siswa dalam scope | GPS/selfie harian; aksi sesi bila permission | Override/pengelolaan melalui panel |
+| Izin | Ajukan dan lihat izin sendiri | Review izin siswa tim; izin diri sebagai Employee | Izin diri; review bila permission | Review melalui panel atau aksi Employee yang diizinkan |
+| Cedera | Laporkan dan lihat milik sendiri | Review siswa tim | Review bila permission | Review melalui panel atau aksi Employee yang diizinkan |
+| Tagihan | Lihat tagihan sendiri, ajukan pembayaran | Tidak ada menu tagihan pribadi Coach | Tidak ada menu tagihan pribadi Employee | Mengelola tagihan/pembayaran melalui panel |
+| Marketplace buyer | Katalog, cart, favorit, order sendiri | Fungsi buyer yang sama | Tergantung actor buyer yang diterima controller | Route shared lolos middleware, tetapi katalog dan checkout sama-sama memanggil pemeriksaan buyer Student/Coach |
 
-- `student`: user memiliki Student profile;
-- `coach`: user adalah Employee + `coach_profile` dan memiliki role `pelatih`;
-- `employee`: user adalah Employee dan memiliki Custom Role.
+`api-access:allow-admin` dipasang pada route shared. `EnsureApiAccess` juga mengizinkan admin pada path `pwa/employee/*` walau group Employee tidak menulis parameter itu secara eksplisit. Login admin dapat berhasil, tetapi `auth/me` dan `auth/logout` masih ditolak oleh middleware untuk role admin; `pwa/me` dapat dipakai untuk mengambil sesi. Ini adalah ketidakkonsistenan route yang perlu diketahui integrator.
 
-Jika hanya ada satu context, backend/client auto-resolve. Jika ada lebih dari satu distinct context, user wajib memilih `active_actor`, misalnya Student Mode atau Coach Mode. Admin tidak memiliki Admin PWA mode. Coach + Custom Role tetap menggunakan satu Employee identity.
-
-Contoh: memiliki permission `student.view` tidak otomatis membuat Coach dapat melihat seluruh Student. Coach tetap hanya dapat melihat Student yang berada dalam scope Team/assignment-nya.
-
-## 4. PWA Access
-
-PWA menggunakan actor-scoped contract, bukan sekadar permission Web.
-
-### 4.1 Student PWA — Fixed
-
-- Home
-- Jadwal
-- Absensi
-- Izin
-- Raport
-- Prestasi
-- Turnamen
-- Kesehatan
-- Tagihan
-- Marketplace
-- Notifikasi
-- Profil
-
-### 4.2 Coach PWA — Fixed
-
-- Home
-- Jadwal Saya
-- Session / Absensi Pemain
-- Absensi Saya
-- Izin Saya
-- Team Saya
-- Izin Pemain
-- Turnamen
-- Marketplace
-- Notifikasi
-- Profil
-
-### 4.3 Employee / Custom Role PWA — Fixed
-
-- Home
-- Absensi Saya
-- Izin Saya
-- Notifikasi
-- Profil
-
-Penambahan module operasional ke PWA Employee harus menjadi contract produk baru; Web permission tidak otomatis membuka CRUD Web di PWA.
-
-### 4.4 Admin
-
-Admin tidak membutuhkan PWA. Seluruh operasi tenant tersedia di Web Dashboard.
-
-## 5. Web Access
-
-### Admin
-
-- Memiliki semua tenant permissions.
-- Memiliki seluruh module/action tenant.
-- Menjadi superset kemampuan Web Coach dan Custom Role.
-
-### Coach
-
-Role `pelatih` mendapatkan baseline Web permission yang sudah di-seed. Admin dapat menambah permission tambahan.
-
-Baseline Coach Web mencakup:
-
-- Dashboard;
-- Student read pada scope Team Coach;
-- Team Saya;
-- Jadwal Saya;
-- Training Session;
-- Open/View/Close Student Attendance;
-- Student Attendance view/update sesuai session;
-- Student Leave review;
-- Raport view;
-- Prestasi view;
-- Tournament view;
-- Injury view/create;
-- Announcement/Notification view.
-
-PWA Employee dan Coach dapat melihat serta membuat Izin Saya melalui `employee_leave_requests`. Status Employee Leave hanya `submitted`, `approved`, atau `rejected`; tidak ada cancel action. Review dilakukan Admin atau authorized Web actor dengan permission terkait.
-
-### Custom Role
-
-- Tidak memiliki baseline module Web selain yang diberikan melalui permission.
-- User yang menerima Custom Role wajib merupakan Employee.
-
-## 6. Authorization Rule
-
-Authorization memiliki dua lapisan:
-
-```text
-Permission Check
-+
-Domain Ownership / Scope Policy
-```
-
-Contoh:
-
-- Admin dengan `student.view`: seluruh Student tenant.
-- Coach dengan `student.view`: Student pada Team Coach.
-- Student: data dirinya sendiri walaupun tidak memakai Web permission catalog.
-
-## 7. Tenant Isolation
-
-- Tenant diambil dari authenticated context.
-- Client tidak memilih `tenant_id` bebas.
-- FK lintas domain wajib berasal dari tenant yang sama.
-- `platform_users` tidak memiliki `tenant_id`.
-
-## 8. Permission Philosophy
-
-Permission merupakan katalog system-defined.
-
-Format direkomendasikan:
-
-```text
-<domain>.<action>
-```
-
-Contoh:
-
-- `student.view`
-- `student.create`
-- `student.update`
-- `student.registration.review`
-- `squad.manage`
-- `session.attendance.open`
-- `finance.bill.manage`
-- `marketplace.order.complete`
-
-Admin tidak membuat permission code arbitrer dari UI. UI Role & Permission hanya memilih permission yang sudah dikenal sistem.
+Hak web dan hak PWA tidak identik. Kode permission dari role menentukan aksi panel dan sebagian aksi operasional Employee; konteks actor menentukan profil domain yang boleh dipakai. Tenant dan kepemilikan record tetap divalidasi setelah route lolos middleware.

@@ -18,13 +18,17 @@ final class StudentLeaveExportController extends Controller
 
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
-            'filters.status.value' => ['nullable', 'in:submitted,coach_approved,approved,rejected,auto_approved'],
+            'filters.status.value' => ['nullable', 'in:submitted,coach_approved,approved,rejected'],
+            'filters.age_group.value' => ['nullable', 'regex:/^(unknown|[0-9]+)$/'],
+            'filters.squad_id.value' => ['nullable', 'uuid', 'exists:squads,id'],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date'],
             'filters.date_range.date_until' => ['nullable', 'date', 'after_or_equal:filters.date_range.date_from'],
             'date_from' => ['nullable', 'date'],
             'date_until' => ['nullable', 'date', 'after_or_equal:date_from'],
-            'status' => ['nullable', 'in:submitted,coach_approved,approved,rejected,auto_approved'],
+            'status' => ['nullable', 'in:submitted,coach_approved,approved,rejected'],
+            'age_group' => ['nullable', 'regex:/^(unknown|[0-9]+)$/'],
+            'squad_id' => ['nullable', 'uuid', 'exists:squads,id'],
         ]);
 
         $query = StudentLeaveResource::getEloquentQuery();
@@ -34,7 +38,9 @@ final class StudentLeaveExportController extends Controller
         ];
         StudentLeaveResource::applyDateRangeFilter($query, $dateRange);
         StudentLeaveResource::applyStatusFilter($query, data_get($filters, 'filters.status.value', $filters['status'] ?? null));
+        StudentLeaveResource::applyAgeGroupFilter($query, data_get($filters, 'filters.age_group.value', $filters['age_group'] ?? null));
+        StudentLeaveResource::applySquadFilter($query, data_get($filters, 'filters.squad_id.value', $filters['squad_id'] ?? null));
 
-        return Excel::download(new StudentLeaveExport($query), 'izin-siswa.xlsx');
+        return Excel::download(new StudentLeaveExport($query, $user), 'izin-siswa.xlsx');
     }
 }

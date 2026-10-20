@@ -17,9 +17,9 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class StudentScholarshipsRelationManager extends RelationManager
@@ -48,10 +48,19 @@ class StudentScholarshipsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('scholarship.name')->label('Beasiswa')->searchable(),
-                TextColumn::make('starts_on')->label('Mulai')->date(),
-                TextColumn::make('ends_on')->label('Selesai')->date(),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('starts_on')->label('Mulai')->date()->sortable(),
+                TextColumn::make('ends_on')->label('Selesai')->date()->sortable(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('scholarship:id,name')
+                ->orderByDesc('is_active')
+                ->orderByDesc('starts_on')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignScholarship')
                     ->label('Tambah Beasiswa')

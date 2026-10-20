@@ -2,14 +2,17 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Models\Squad;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class SquadStudentImportGuideExport implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+final class SquadStudentImportGuideExport implements FromArray, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function __construct(private readonly Squad $squad) {}
 
     public function array(): array

@@ -26,6 +26,7 @@ final class TrainingSessionService
     {
         $this->ensureTenant($user);
         $this->ensurePermission($user, 'session.create');
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $owner = $this->validatedOwner($user, $data);
         $data = $this->applyActivePeriod($user, $owner, $data);
@@ -61,6 +62,7 @@ final class TrainingSessionService
     {
         $this->ensureSessionAccess($user, $session, 'session.update');
         $this->ensureMutable($session);
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $attributes = array_intersect_key($data, array_flip([
             'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'notes', 'training_period_id',
@@ -495,6 +497,25 @@ final class TrainingSessionService
         if ($user->tenant_id === null) {
             throw new ApiException('FORBIDDEN_ROLE', 'Akun belum terhubung ke SSB', 403);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeTranslatedAttributes(array $data): array
+    {
+        foreach (['training_focus', 'training_focus_description', 'notes'] as $attribute) {
+            $localizedAttribute = $attribute . '_id';
+
+            if (array_key_exists($localizedAttribute, $data) && ! array_key_exists($attribute, $data)) {
+                $data[$attribute] = $data[$localizedAttribute];
+            }
+
+            unset($data[$localizedAttribute]);
+        }
+
+        return $data;
     }
 
     private function activeCoachForSquad(?string $squadId, string $date): ?string

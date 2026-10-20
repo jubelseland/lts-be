@@ -25,42 +25,6 @@ function getEventElement(target) {
     return asElement(target)?.closest('[data-event-id], .ec-event')
 }
 
-function getDateElement(root, target, mouseEvent) {
-    const directDateElement = asElement(target)?.closest('.ec-day, [data-date]')
-
-    if (directDateElement && root.contains(directDateElement)) {
-        return directDateElement
-    }
-
-    return [...root.querySelectorAll('.ec-day, [data-date]')].find((dateElement) => {
-        const rect = dateElement.getBoundingClientRect()
-
-        return mouseEvent.clientX >= rect.left
-            && mouseEvent.clientX <= rect.right
-            && mouseEvent.clientY >= rect.top
-            && mouseEvent.clientY <= rect.bottom
-    })
-}
-
-function getDateEvents(root, dateElement) {
-    const nestedEvents = [...dateElement.querySelectorAll('[data-event-id], .ec-event')]
-
-    if (nestedEvents.length) {
-        return [...new Set(nestedEvents)]
-    }
-
-    const dateRect = dateElement.getBoundingClientRect()
-
-    return [...root.querySelectorAll('[data-event-id], .ec-event')].filter((eventElement) => {
-        const eventRect = eventElement.getBoundingClientRect()
-
-        return eventRect.left < dateRect.right
-            && eventRect.right > dateRect.left
-            && eventRect.top < dateRect.bottom
-            && eventRect.bottom > dateRect.top
-    })
-}
-
 function getEventData(eventElement) {
     return eventElement?._x_dataStack?.[0] ?? window.Alpine?.$data(eventElement)
 }
@@ -182,16 +146,7 @@ async function openSessionContextMenu(mouseEvent) {
         return
     }
 
-    let eventElement = getEventElement(target)
-
-    if (! eventElement) {
-        const dateElement = getDateElement(root, target, mouseEvent)
-        const dateEvents = dateElement ? getDateEvents(root, dateElement) : []
-
-        if (dateEvents.length === 1) {
-            eventElement = dateEvents[0]
-        }
-    }
+    const eventElement = getEventElement(target)
 
     if (! eventElement || ! root.contains(eventElement)) {
         return
@@ -229,18 +184,15 @@ function handleMaterialPointerOver(mouseEvent) {
     }
 
     let eventElement = getEventElement(target)
-    const dateElement = getDateElement(root, target, mouseEvent)
 
-    if (! eventElement && dateElement) {
-        const dateEvents = getDateEvents(root, dateElement)
+    if (! eventElement) {
+        hideMaterialPopover()
 
-        if (dateEvents.length === 1) {
-            eventElement = dateEvents[0]
-        }
+        return
     }
 
-    if (eventElement && eventElement !== materialPopoverState.eventElement) {
-        showMaterialPopover(root, eventElement, dateElement ?? eventElement, mouseEvent)
+    if (eventElement !== materialPopoverState.eventElement) {
+        showMaterialPopover(root, eventElement, eventElement, mouseEvent)
     }
 }
 
@@ -280,31 +232,6 @@ function syncNotificationSessionTargets() {
     document.querySelectorAll(calendarSelector).forEach((root) => openNotificationSession(root))
 }
 
-function openSessionForDate(mouseEvent) {
-    const target = pointerElement(mouseEvent)
-    const root = getCalendarRoot(target)
-
-    if (! root) {
-        return
-    }
-
-    hideMaterialPopover()
-
-    if (getEventElement(target) || target?.closest('button, a, [calendar-context-menu]')) {
-        return
-    }
-
-    const dateElement = target?.closest('.ec-day, [data-date]')
-    const dateEvents = dateElement ? getDateEvents(root, dateElement) : []
-
-    if (dateEvents.length === 1) {
-        mouseEvent.preventDefault()
-        mouseEvent.stopPropagation()
-        dateEvents[0].click()
-    }
-}
-
-document.addEventListener('click', openSessionForDate, true)
 document.addEventListener('contextmenu', openSessionContextMenu, true)
 document.addEventListener('pointerover', handleMaterialPointerOver)
 document.addEventListener('pointermove', (mouseEvent) => {

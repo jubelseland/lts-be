@@ -2,6 +2,11 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Platform\Pages\BtnMerchantConfirmations;
+use App\Filament\Platform\Pages\BtnProviderHistory;
+use App\Filament\Platform\Pages\DeploymentModeHistory;
+use App\Filament\Platform\Pages\DeploymentModePreflight;
+use App\Filament\Platform\Pages\DeploymentModeSettings;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -26,10 +31,16 @@ class PlatformPanelProvider extends PanelProvider
             ->path('platform')
             ->authGuard('platform')
             ->login()
-            ->brandName('SIMS-SSB Platform')
+            ->brandName('Akademi Platform')
+            ->favicon(secure_asset('images/landing/bb-logo.png'))
             ->darkMode(false)
             ->pages([
                 Dashboard::class,
+                DeploymentModeSettings::class,
+                BtnMerchantConfirmations::class,
+                BtnProviderHistory::class,
+                DeploymentModeHistory::class,
+                DeploymentModePreflight::class,
             ])
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
             ->middleware([

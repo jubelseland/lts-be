@@ -4,9 +4,13 @@ namespace App\Console\Commands;
 
 use App\Jobs\TranslateModelAttribute;
 use App\Models\Announcement;
+use App\Models\FinanceBill;
+use App\Models\HomeBanner;
 use App\Models\MarketplaceOrderItem;
 use App\Models\MarketplaceProduct;
 use App\Models\Notification;
+use App\Models\TrainingScheduleTemplate;
+use App\Models\TrainingSession;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -23,6 +27,10 @@ final class BackfillTranslations extends Command
         'notification' => ['class' => Notification::class, 'attributes' => ['title', 'message']],
         'marketplace-product' => ['class' => MarketplaceProduct::class, 'attributes' => ['name', 'description']],
         'marketplace-order-item' => ['class' => MarketplaceOrderItem::class, 'attributes' => ['product_name_snapshot']],
+        'home-banner' => ['class' => HomeBanner::class, 'attributes' => ['description']],
+        'training-schedule' => ['class' => TrainingScheduleTemplate::class, 'attributes' => ['training_focus', 'training_focus_description']],
+        'training-session' => ['class' => TrainingSession::class, 'attributes' => ['training_focus', 'training_focus_description', 'notes']],
+        'finance-bill' => ['class' => FinanceBill::class, 'attributes' => ['title', 'notes']],
     ];
 
     public function handle(): int

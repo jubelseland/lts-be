@@ -3,12 +3,14 @@
 namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class EmployeeImportExampleSheet implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+final class EmployeeImportExampleSheet implements FromArray, WithHeadings, WithStyles, WithTitle
 {
+    use Concerns\HasProfessionalExcelPresentation;
+
     public function array(): array
     {
         return [

@@ -64,6 +64,14 @@ class ManageEmployeeLeaves extends ManageTenantRecords
             ];
         }
 
+        foreach (['training_period_id', 'leave_type', 'employee_role'] as $filter) {
+            if (filled(data_get($this->tableFilters, "{$filter}.value"))) {
+                $filters[$filter] = [
+                    'value' => data_get($this->tableFilters, "{$filter}.value"),
+                ];
+            }
+        }
+
         return $filters;
     }
 }

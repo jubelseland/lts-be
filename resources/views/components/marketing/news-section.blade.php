@@ -4,7 +4,7 @@
 
 <section
     id="news"
-    class="landing-reveal scroll-mt-28 relative bg-[#F8FAFC]/80 py-20 sm:py-28 overflow-hidden border-t border-slate-100"
+    class="landing-reveal scroll-mt-28 relative bg-[#F8FAFC]/80 py-20 sm:py-28 overflow-hidden"
     data-landing-reveal
 >
     {{-- FULL-WIDTH Sky and Clouds Animation Banner across Section Header --}}

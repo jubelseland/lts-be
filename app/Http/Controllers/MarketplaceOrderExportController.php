@@ -21,6 +21,7 @@ final class MarketplaceOrderExportController extends Controller
             'filters' => ['nullable', 'array'],
             'filters.status.value' => ['nullable', 'in:pending,completed,cancelled'],
             'filters.payment_method.value' => ['nullable', 'in:cash,transfer,qris'],
+            'filters.product.value' => ['nullable', 'uuid'],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date_format:Y-m-d'],
             'filters.date_range.date_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filters.date_range.date_from'],
@@ -36,6 +37,7 @@ final class MarketplaceOrderExportController extends Controller
         MarketplaceOrderResource::applyDateRangeFilter($query, $dateRange);
         MarketplaceOrderResource::applyStatusFilter($query, data_get($filters, 'filters.status.value'));
         MarketplaceOrderResource::applyPaymentMethodFilter($query, data_get($filters, 'filters.payment_method.value'));
+        MarketplaceOrderResource::applyProductFilter($query, data_get($filters, 'filters.product.value'));
 
         return Excel::download(new MarketplaceOrderExport($query, $user), 'riwayat-pesanan.xlsx');
     }

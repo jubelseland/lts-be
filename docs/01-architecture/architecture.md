@@ -1,370 +1,61 @@
 # Arsitektur Backend — SIMS-SSB
 
-**Versi:** 3.0  
-**Status:** Final baseline hasil Audit 0–37
-
-## 1. Prinsip Arsitektur
-
-1. Docs final adalah source of truth; code existing harus menyesuaikan.
-2. Project masih development sehingga destructive refactor dan rebuild schema diperbolehkan.
-3. Tenant data terisolasi berdasarkan authenticated tenant context.
-4. Superadmin dipisah dari tenant user.
-5. Satu PWA application digunakan untuk Student, Coach, dan Employee/Custom Role.
-6. Admin Web adalah superset seluruh tenant module.
-7. Coach Web memiliki baseline access + additional permission.
-8. Custom Role Web sepenuhnya permission-based dan selalu terkait Employee.
-9. Tidak mempertahankan domain/tabel legacy yang sudah digantikan.
-10. Hindari tabel/field redundan kecuali historical snapshot memang diperlukan.
-
-## 2. High-Level Architecture
-
-```text
-PLATFORM WEB
-└── platform_users
-    └── tenant management
-
-TENANT WEB / FILAMENT
-└── users
-    ├── Admin: full module
-    ├── Coach: baseline + permission
-    └── Custom Role: permission based
-
-ONE PWA APPLICATION
-└── users
-    ├── Student actor
-    ├── Coach actor
-    └── Employee/Custom Role actor
-```
-
-## 3. Domain Boundaries
-
-```text
-Platform
-Tenant & Settings
-Identity & Access
-Personnel & Coaching
-Student Lifecycle
-Age Class & Squad
-Training Period & Promotion
-Schedule & Training Session
-Attendance & Leave
-Raport & Achievement
-Finance & Scholarship
-Tournament
-Health & Referral
-Communication
-Marketplace
-```
-
-## 4. Identity & Access
-
-### 4.1 Platform
-
-`platform_users` adalah identity platform yang tidak memiliki `tenant_id`.
-
-Tidak ada platform RBAC kompleks pada fase awal.
-
-### 4.2 Tenant
-
-Tenant users menggunakan:
-
-```text
-users
-→ user_roles
-→ roles
-→ role_permissions
-→ permissions
-```
+**Snapshot implementasi:** 8 Oktober 2026. Laravel 13, Filament 5, Sanctum 4, Octane 2, Pest 3, dan `guava/calendar` 3 (versi terpasang tetap ditentukan `composer.lock`).
 
-`permissions` adalah katalog system-defined. `roles` adalah tenant-scoped.
+## 1. Permukaan aplikasi
 
-Tenant user login menggunakan `username OR email + password`; phone bukan login identifier. Minimal salah satu dari `username` atau `email` harus tersedia dan masing-masing unique dalam tenant bila diisi.
+`app/Providers/Filament/PlatformPanelProvider.php` dan `AppPanelProvider.php` memisahkan panel Platform dan tenant. Resource tenant berada di `app/Filament/App`, sedangkan manajemen tenant/platform user berada di `app/Filament/Platform`. REST API memakai prefix `/api/v1`: auth di `routes/api/auth.php`, PWA shared/student/coach/employee di `routes/api/pwa/*.php`. Tidak ada REST admin/platform CRUD terpisah.
 
-### 4.3 Actor Resolution
+## 2. Lapisan kode
 
-- Role/permission dipisahkan dari actor/profile context.
-- Student context: `users` terhubung ke `students`.
-- Coach context: `users` → `employees` → `coach_profiles` dan memiliki role `pelatih`.
-- Employee context: `users` → `employees` dan memiliki Custom Role.
+Route mengarah ke controller API v1; endpoint PWA dikelompokkan dalam concern per actor. Controller memvalidasi input dan memanggil service/action/repository. Resource menyusun respons. Filament resource/page mengakses domain yang sama melalui service dan model. Model Eloquent berisi relasi, cast, dan sebagian invariant; seeder menyediakan permission sistem. Notifikasi dibuat oleh domain action dan push menggunakan token user.
 
-Jika hanya ada satu context, backend/client melakukan auto-resolve. Jika ada lebih dari satu distinct actor context, PWA mewajibkan user memilih `active_actor`. Admin adalah actor Web Tenant dan tidak memiliki Admin PWA mode. Coach + Custom Role tetap memakai satu Employee identity; permission Web efektif adalah union role.
+`ApiAccess` memeriksa kelayakan akun API. `ActorContextResolver` memeriksa konteks aktif; middleware tenant dan `auth:sanctum` membatasi API. Query domain harus menegakkan tenant yang sama untuk parent dan FK terkait. Record PWA milik siswa/pegawai dibaca dari User login, bukan dari ID bebas client. Octane berjalan lama, sehingga state request tidak boleh disimpan pada singleton/static mutable.
 
-## 5. Student Lifecycle
+## 3. Alur domain utama
 
-```text
-Public/Landing Registration
-→ students(user_id nullable)
-→ Admin review registration_status
-→ accepted
-→ create/link users
-→ role siswa
-→ player_status active
-→ Age Class calculated
-→ Squad Membership
-```
+- **Identitas:** `platform_users` terpisah dari `users` tenant; `user_roles` dan `role_permissions` menghubungkan katalog `permissions` global.
+- **Siswa:** Student, Guardian, Document, status registrasi dan pemain, SquadMembership historis; penerimaan dapat menghubungkan User dan role siswa.
+- **Pelatih dan latihan:** Employee → CoachProfile → CoachSquadAssignment; template jadwal membuat TrainingSession untuk Squad atau Tournament Team. Session aktual memegang jadwal dan absensi.
+- **Kalender:** `calendar_events` bertipe holiday/event. `CalendarEventService` membatalkan sesi terjadwal dalam rentang blocking; generator melewati tanggal yang diblok.
+- **Absensi:** Employee harian, Coach per session, Student per session. Lokasi tersimpan di `tenant_locations`; radius/selfie dan jam kerja di `attendance_settings`. QR siswa adalah kode lima digit persisten pada Session. Check-in siswa berbasis GPS/selfie tersedia sebagai route lain.
+- **Izin dan kesehatan:** StudentLeave memakai review Coach dan/atau Admin tanpa auto-approve aktif; EmployeeLeave memakai review admin/aktor berizin. Injury berasal dari laporan siswa dan review pelatih/admin.
+- **Keuangan:** rule/override/beasiswa → snapshot FinanceBill → PaymentAttempt → FinancePayment. PaymentMethod adalah katalog tenant. Receipt dapat diunduh.
+- **Marketplace:** Product → ProductSize atau Variant → VariantSize; Cart/CartItem dan Favorite milik buyer; OrderItem menyimpan snapshot. Checkout dan pembatalan mengubah stok secara transaksional. QRIS adalah data/gambar tenant.
+- **Komunikasi:** AnnouncementTarget menentukan penerima; Notification disimpan per User dan dapat dikirim push lewat UserPushToken.
 
-Landing Registration adalah public unauthenticated channel, bukan role. Backend REST API tidak mengekspos public registration endpoint. Alur Web Tenant/Filament membuat `students(user_id = NULL, registration_status = submitted, player_status = pending)` sebelum review Admin.
+## 4. Data, file, dan bahasa
 
-Tidak ada `player_registrations`.
+Sebagian besar tabel domain ber-UUID dan memiliki `tenant_id`. `permissions` global; `platform_users` tidak tenant-scoped. `passkeys` menggunakan ID numerik sesuai paket. Konstraint unik kritis ada pada membership/attendance/order/SKU di migrasi. Migrasi bertahap dapat menghapus kolom yang tampak pada migrasi awal; lihat [ERD keadaan akhir](ERD_SIMS-SSB.md).
 
-Guardian dan documents adalah child Student.
+Object storage S3-compatible dipakai untuk foto, dokumen siswa, file raport/prestasi, selfie, banner, gambar produk, dan lampiran. Database menyimpan path; URL dibentuk sesuai visibility. Konten yang dilokalkan disimpan sebagai JSON `id`/`en` pada sejumlah model; jangan menyimpulkan semua tabel bilingual.
 
-## 6. Age Class, Squad & Promotion
+## 5. Integrasi dan batas
 
-```text
-students.birth_date
-+
-training_periods.reference_year
-→ Age Class
+PWA client mengakses API Sanctum; panel Filament menggunakan session. Login password, reset password, dan passkey berada di modul auth. Firebase push dan token perangkat berada di domain notifikasi. Tidak ada service REST terpisah untuk CRUD panel, registrasi publik, atau pengiriman marketplace. Modul rujukan kesehatan lama masih menyisakan model/resource, tetapi migrasi akhir menghapus `injury_referrals`; status ini perlu dibaca sebagai keterbatasan implementasi, bukan alur aktif.
 
-Age Class
-→ Squad
-→ Student Membership
-→ Coach Assignment
-```
+Lihat [PRD](../00-product/PRD_SIMS-SSB.md), [kontrak API](../02-contract/API_CONTRACT_SIMS-SSB.md), dan [handoff kalender](../calendar-modul/HANDOFF_KALENDER.md).
+## 6. Pekerjaan terjadwal dan konsekuensinya
 
-Promotion:
+| Jadwal (`routes/console.php`) | Pelaksana | Dampak |
+|---|---|---|
+| Setiap hari 00:05 | `training-sessions:generate --days=14` | **Saat ini tidak sesuai signature command** yang hanya menerima `--tenant`. Scheduler tidak dapat diandalkan untuk generasi harian sampai argumen diperbaiki. Command manual tanpa `--days` memproses seluruh rentang template aktif. |
+| Setiap hari 01:00 | Prune token Sanctum | Menghapus token kadaluarsa dengan logika pengecualian tertentu untuk User yang terkait Employee. |
+| 1 Januari 00:30 | `squads:promote-automatically` | Menerapkan progression rule pada membership aktif dan mencatat `promotion_runs`. |
+| Setiap menit | `AutoCompleteOpenedTrainingSessions` | Menyelesaikan sesi yang memenuhi aturan auto-complete setelah jam 18:00 waktu tenant. |
 
-```text
-new reference_year
-→ calculate new Age Class
-→ squad_progression_rules
-→ realtime preview
-→ Admin confirm/override
-→ close old membership
-→ create new membership
-→ promotion_runs history
-```
+Scheduler memerlukan runner Laravel yang aktif di deployment agar pekerjaan di atas berjalan. Status aktual runner dan antrean deployment tidak diverifikasi pada snapshot ini.
 
-## 7. Schedule Engine Tunggal
+## 7. Integritas transaksi dan batas domain
 
-Sistem hanya memiliki satu schedule/session engine.
+| Domain | Mekanisme yang tampak pada source |
+|---|---|
+| Penugasan pelatih | Service mengunci Squad sebelum assign/replace. Migrasi akhir membuat unique index parsial satu assignment aktif per tenant+Squad; service juga melarang satu Coach aktif di lebih dari satu Squad. |
+| Promosi siswa | Eksekusi manual dan otomatis memakai transaksi, menutup membership lama, membuat membership tujuan, dan mencatat run yang unik per tenant+tanggal efektif. |
+| Absensi siswa | Unique pasangan session+student di database; service memeriksa status sesi, roster, dan absensi terbuka. QR disimpan pada sesi; keunikan kode dicek aplikasi, bukan unique index database. |
+| Finance | Bill menyimpan snapshot nominal/diskon. Attempt pending dan pembayaran selesai berbeda; settlement memperbarui total/status bill. |
+| Marketplace | Checkout mengunci row pilihan stok, membuat order/item snapshot, lalu mengurangi stok dalam transaksi. Pembatalan order pending mengembalikan stok. |
 
-```text
-              Squad
-                \
-                 \
-                  → training_schedule_templates
-                 /               ↓
-Tournament Team /         training_sessions
-                                 ↓
-                         attendance / coach attendance
-```
+## 8. Batas observasi arsitektur
 
-`training_schedule_templates` adalah recurrence definition. Schedule template memiliki exactly one owner:
-
-- `squad_id`, atau
-- `tournament_team_id`.
-
-Tidak boleh keduanya sekaligus.
-
-Regular schedule biasanya terhubung Training Period. Tournament Team memakai engine yang sama dan dapat memakai date range sendiri.
-
-## 8. Session as Actual Source of Truth
-
-`training_sessions` adalah actual session snapshot untuk satu tanggal. Saat dibuat dari template, actual fields dicopy ke Session; perubahan template tidak retroaktif mengubah Session yang sudah ada. Reschedule, change Coach, change location, dan cancel dilakukan langsung pada `training_sessions`.
-
-Perubahan satu kejadian dilakukan langsung pada Session. Additional session dibuat langsung sebagai `training_sessions` tanpa template.
-
-Tidak ada `schedule_exceptions`.
-
-`calendar_events` digunakan untuk libur, event SSB, kegiatan khusus, dan event yang dapat memengaruhi Training Session. Jika `affects_training=true`, service rule dapat memengaruhi atau membatalkan Session terkait.
-
-## 9. Attendance Architecture
-
-### 9.1 Student Attendance
-
-Coach/Admin membuka attendance pada Session.
-
-QR tidak disimpan ke database. Backend menghasilkan signed token yang berubah setiap 60 detik dan mengikat Session/Team/time window.
-
-Student scan QR menggunakan authenticated Student. `student_id` tidak diterima bebas dari client.
-
-Roster source:
-
-- regular Session → active `student_squad_memberships`;
-- tournament Session → `tournament_rosters`.
-
-### 9.2 Employee Attendance
-
-Pegawai non-Coach melakukan daily weekday attendance menggunakan lokasi tunggal SSB. GPS wajib pada check-in dan check-out; selfie mengikuti `attendance_settings.require_selfie`.
-
-### 9.3 Coach Attendance
-
-Coach attendance terkait Training Session. Coach check-in/check-out Session menggunakan GPS; selfie mengikuti `attendance_settings.require_selfie`. Coach dapat membuka Student Attendance setelah check-in.
-
-Tidak ada face matching.
-
-## 10. Leave State Machine
-
-Student:
-
-```text
-submitted
-→ Coach reject → rejected
-→ Coach approve → coach_approved + auto_approve_at
-   → Admin approve → approved
-   → Admin reject → rejected
-   → timeout 10 menit → approved(approval_source=auto)
-```
-
-Employee:
-
-```text
-submitted → Admin approve/reject
-```
-
-Employee Leave menggunakan `employee_leave_requests`, tersedia melalui PWA `Izin Saya` untuk Employee dan Coach serta Web untuk Employee/authorized Web actor. Status hanya `submitted/approved/rejected`; tidak ada cancel lifecycle.
-
-## 11. Report Architecture
-
-Tidak ada Assessment subsystem.
-
-Raport adalah upload artifact + average score tanpa publish lifecycle:
-
-```text
-Admin/authorized Web actor upload
-→ player_reports
-→ Student reads average_score + downloads file
-```
-
-Begitu dibuat oleh Admin/authorized Web actor, raport langsung tersedia untuk Student.
-
-## 12. Finance Architecture
-
-Pricing resolution:
-
-```text
-Student Override
-→ Squad Rule
-→ Age Class Rule
-→ Bill Type Default
-→ Scholarship
-→ Finance Bill Snapshot
-```
-
-Payment lifecycle dipisahkan:
-
-```text
-finance_bills
-→ finance_payment_attempts
-→ finance_payments
-```
-
-Marketplace tidak memakai Finance payment domain.
-
-Billing period menggunakan nullable `finance_bills.period_key`, misalnya `2026-08`, `2026-09`, atau `2027`. Finance Bill tidak memiliki `training_period_id` karena Training Period adalah domain latihan.
-
-## 13. Tournament Architecture
-
-```text
-Tournament(start/end)
-→ Tournament Team
-→ Tournament Roster
-→ shared Training Schedule/Session engine
-→ Tournament Match
-```
-
-Tidak ada call-up confirmation, tournament period table, schedule table, attendance table, atau result table tambahan.
-
-Tournament Team menggunakan `training_schedule_templates` dan `training_sessions` yang sama dengan Squad. Tidak ada Tournament scheduler/session subsystem terpisah.
-
-## 14. Health Architecture
-
-```text
-Student
-→ Injury
-→ Referral
-→ Health Partner(hospital/clinic)
-```
-
-Student hanya read-only terhadap data kesehatannya sendiri.
-
-## 15. Communication Architecture
-
-Announcement bilingual disimpan pada field JSON dengan key `id` dan `en`. Dashboard hanya menerima Bahasa Indonesia; English dihasilkan otomatis oleh provider translasi.
-
-Target disimpan dengan `target_type + target_id`.
-
-Saat publish:
-
-```text
-Announcement Target
-→ resolve recipient users
-→ notifications per user
-→ push via user_push_tokens
-```
-
-Notification juga menggunakan field JSON `id` dan `en`.
-
-## 16. Marketplace Architecture
-
-Marketplace internal sederhana:
-
-```text
-Category
-→ Product(price + stock)
-→ Cart(client-side)
-→ Order
-→ Order Items(snapshot name + price)
-→ order_number
-→ buyer datang ke alamat SSB
-→ Admin atau authorized Web actor dengan permission `marketplace.order.complete` complete dengan cash/transfer/qris + note
-```
-
-Stock langsung berkurang ketika order dibuat dalam DB transaction dan kembali bila buyer cancel pending order.
-
-Tidak ada Marketplace payment, pickup location, stock ledger, variant, guest/public order, atau shipping.
-
-## 17. File/Object Storage
-
-File/image yang perlu disimpan menggunakan object storage S3-compatible/Cloudflare. Database menyimpan object key/path.
-
-Contoh:
-
-- Student photo/documents;
-- Coach/Employee selfie attendance;
-- Raport file;
-- Achievement certificate;
-- Referral document;
-- Announcement attachment;
-- Home banner;
-- Marketplace product image.
-
-## 18. Tenant & Same-Tenant Validation
-
-Semua tenant-domain mutation harus memvalidasi:
-
-```text
-actor.tenant_id == parent.tenant_id == related_fk.tenant_id
-```
-
-Tidak cukup hanya memeriksa bahwa UUID exists.
-
-## 19. Historical Data
-
-Snapshot hanya disimpan ketika data transaksi/histori harus tetap stabil:
-
-- `finance_bills`: nominal + discount snapshot;
-- `marketplace_order_items`: JSON product name (`id`/`en`) + unit price snapshot;
-- `student_squad_memberships`: history team;
-- `promotion_runs`: summary eksekusi;
-- `player_reports`: file/rata-rata per period.
-
-Master data tidak perlu disalin tanpa alasan.
-
-## 20. Deprecated/Removed Architecture
-
-Tidak digunakan lagi:
-
-- separate PPDB/player registration domain;
-- age groups;
-- squad linked to training period;
-- squad capacity;
-- assessment engine;
-- schedule exception subsystem;
-- Coach scan Student QR;
-- face matching;
-- Tournament subsystem schedule/attendance/result terpisah;
-- Marketplace public/pickup/payment/variant/stock-location subsystem;
-- fixed `admin_*` roles.
+Dokumen ini berdasarkan source, migrasi, route, dan test yang tersedia. Database PostgreSQL lokal tidak terhubung saat pembaruan; skema live, data yang telah bermigrasi, konfigurasi antrean, dan pekerjaan scheduler di deployment belum dibuktikan. Perilaku penting yang belum konsisten pada source adalah argumen `--days` pada scheduler dan pengecualian admin berbasis path di `EnsureApiAccess`: `pwa/employee/*` mengizinkan admin, tetapi `auth/me` dan `auth/logout` tidak.

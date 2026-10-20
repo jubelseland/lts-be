@@ -1,0 +1,22 @@
+meta {
+  name: Student Bills (PWA copy)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+docs {
+  Salinan dari 10-student/09-finance. Daftar tagihan hanya membaca Finance
+  milik Student dan Tenant aktif; mendukung status, page, dan per_page.
+}

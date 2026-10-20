@@ -30,6 +30,11 @@ final class DocumentStorage
         return self::MIME_TYPES;
     }
 
+    public static function uploadHelperText(): string
+    {
+        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB (tidak ada batas minimum). Format yang didukung: PDF, JPG, JPEG, PNG, WEBP, DOC, DOCX, XLS, XLSX.';
+    }
+
     public static function store(UploadedFile $file, string $directory): string
     {
         if (! self::isValid($file)) {

@@ -1,6 +1,5 @@
 <?php
 
-use App\Filament\App\Pages\ListTeams;
 use App\Filament\App\Resources\AchievementTypes\AchievementTypeResource;
 use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\Announcements\AnnouncementResource;
@@ -9,6 +8,7 @@ use App\Filament\App\Resources\Injuries\InjuryResource;
 use App\Filament\App\Resources\PlayerAchievements\PlayerAchievementResource;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
+use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
@@ -142,12 +142,13 @@ test('pelatih can access the requested web dashboard modules without content man
         ->and(StudentResource::shouldRegisterNavigation())->toBeTrue()
         ->and(StudentAttendanceResource::shouldRegisterNavigation())->toBeTrue()
         ->and(StudentLeaveResource::shouldRegisterNavigation())->toBeTrue()
-        ->and(ListTeams::canAccess())->toBeTrue()
+        ->and(SquadResource::shouldRegisterNavigation())->toBeTrue()
         ->and(TrainingPeriodResource::shouldRegisterNavigation())->toBeTrue()
         ->and(ScheduleResource::shouldRegisterNavigation())->toBeTrue()
         ->and(TrainingSessionResource::shouldRegisterNavigation())->toBeTrue()
         ->and(CalendarEventResource::shouldRegisterNavigation())->toBeTrue()
         ->and(InjuryResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(InjuryResource::getNavigationGroup())->toBe('Siswa')
         ->and(InjuryResource::getNavigationLabel())->toBe('Cedera')
         ->and(AchievementTypeResource::shouldRegisterNavigation())->toBeTrue()
         ->and(PlayerAchievementResource::shouldRegisterNavigation())->toBeTrue()

@@ -6,15 +6,23 @@ use App\Filament\App\Resources\TenantResource;
 use App\Models\HomeBanner;
 use App\Support\RichEditorStorage;
 use BackedEnum;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 class HomeBannerResource extends TenantResource
@@ -48,7 +56,7 @@ class HomeBannerResource extends TenantResource
             'directory' => 'home-banners',
             'required' => true,
         ],
-        'description' => 'textarea',
+        'description_id' => 'textarea',
         'sort_order' => 'number',
         'is_active' => 'boolean',
     ];
@@ -66,26 +74,45 @@ class HomeBannerResource extends TenantResource
     public static function formComponents(): array
     {
         return [
-            static::makeFormComponent('image_path', [
-                'type' => 'image',
-                'label' => 'Gambar banner',
-                'directory' => 'home-banners',
-                'required' => true,
-            ]),
-            RichEditorStorage::configure(
-                RichEditor::make('description')->label('Deskripsi')->nullable()->columnSpanFull(),
-                'rich-editor/home-banners',
-            ),
-            TextInput::make('sort_order')
-                ->label('Urutan tampil')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->default(0)
-                ->helperText('Angka lebih kecil tampil lebih dahulu.'),
-            Toggle::make('is_active')
-                ->label('Status aktif')
-                ->default(true),
+            Section::make('Materi banner')
+                ->description('Gunakan gambar yang jelas dan tambahkan deskripsi jika banner membutuhkan keterangan.')
+                ->schema([
+                    static::makeFormComponent('image_path', [
+                        'type' => 'image',
+                        'label' => 'Gambar banner',
+                        'directory' => 'home-banners',
+                        'required' => true,
+                    ])->columnSpanFull(),
+                    RichEditorStorage::configure(
+                        RichEditor::make('description_id')
+                            ->label('Deskripsi')
+                            ->placeholder('Tulis deskripsi singkat untuk banner...')
+                            ->nullable()
+                            ->columnSpanFull(),
+                        'rich-editor/home-banners',
+                    ),
+                ])
+                ->columnSpanFull(),
+            Section::make('Pengaturan tampilan')
+                ->schema([
+                    Grid::make(2)
+                        ->schema([
+                            TextInput::make('sort_order')
+                                ->label('Urutan tampil')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
+                                ->default(0)
+                                ->helperText('Angka lebih kecil tampil lebih dahulu.'),
+                            Toggle::make('is_active')
+                                ->label('Status aktif')
+                                ->helperText('Nonaktifkan jika banner belum ingin ditampilkan di beranda.')
+                                ->default(true)
+                                ->inline(false),
+                        ])
+                        ->columnSpanFull(),
+                ])
+                ->columnSpanFull(),
         ];
     }
 
@@ -96,8 +123,9 @@ class HomeBannerResource extends TenantResource
                 ->label('Gambar banner')
                 ->disk('s3')
                 ->visibility('public'),
-            TextColumn::make('description')
+            TextColumn::make('description_id')
                 ->label('Deskripsi')
+                ->state(fn (HomeBanner $record): ?string => $record->description_id)
                 ->html()
                 ->limit(80)
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -108,8 +136,47 @@ class HomeBannerResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status')
+                    ->options([
+                        '1' => 'Aktif',
+                        '0' => 'Nonaktif',
+                    ]),
+            ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('id'))
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('activateBanners')
+                        ->label('Aktifkan banner')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->action(fn (Collection $records): int => static::setBulkActiveState($records, true))
+                        ->visible(fn (): bool => static::allows('home_banner.update')),
+                    BulkAction::make('deactivateBanners')
+                        ->label('Nonaktifkan banner')
+                        ->icon(Heroicon::OutlinedXCircle)
+                        ->action(fn (Collection $records): int => static::setBulkActiveState($records, false))
+                        ->visible(fn (): bool => static::allows('home_banner.update')),
+                    DeleteBulkAction::make()
+                        ->label('Hapus banner terpilih')
+                        ->visible(fn (): bool => static::canDeleteAny()),
+                ]),
+            ]);
+    }
+
+    /** @param Collection<int, HomeBanner> $records */
+    private static function setBulkActiveState(Collection $records, bool $isActive): int
+    {
+        $ids = $records->pluck('id')->filter()->values()->all();
+        $updated = HomeBanner::query()
+            ->where('tenant_id', auth()->user()?->tenant_id)
+            ->whereKey($ids)
+            ->update(['is_active' => $isActive]);
+
+        return $updated;
     }
 
     public static function getPages(): array

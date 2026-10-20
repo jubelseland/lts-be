@@ -9,6 +9,7 @@ use App\Filament\App\Resources\Roles\Pages\ManageRoles;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
+use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Filament\App\Resources\Students\RelationManagers\StudentGuardiansRelationManager;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
@@ -132,6 +133,21 @@ test('student resource exposes identifiers and keeps scholarships on the student
         ->not->toHaveKey('view')
         ->and(StudentGuardiansRelationManager::getTitle(new Student, EditStudent::class))
         ->toBe('Orang Tua / Wali');
+});
+
+test('student table groups by age and colors registration and player statuses', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)->test(ManageStudents::class);
+    $table = $component->instance()->getTable();
+
+    expect($table->getDefaultGroup()?->getId())->toBe('age')
+        ->and($table->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($table->areGroupingSettingsHidden())->toBeTrue()
+        ->and($table->getColumn('registration_status')->getColor('accepted'))->toBe('success')
+        ->and($table->getColumn('registration_status')->getColor('rejected'))->toBe('danger')
+        ->and($table->getColumn('player_status')->getColor('active'))->toBe('success')
+        ->and($table->getColumn('player_status')->getColor('inactive'))->toBe('gray');
 });
 
 test('role management uses user-friendly labels and shows role user counts', function (): void {

@@ -59,7 +59,7 @@
 
 <section
     id="turnamen"
-    class="landing-reveal scroll-mt-28 relative bg-white py-20 sm:py-28 overflow-hidden border-t border-slate-100"
+    class="landing-reveal scroll-mt-28 relative bg-white py-20 sm:py-28 overflow-hidden"
     data-landing-reveal
     x-data="{
         activeFilter: 'all',

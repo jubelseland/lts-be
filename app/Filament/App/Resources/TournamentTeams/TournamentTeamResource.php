@@ -77,7 +77,9 @@ class TournamentTeamResource extends TenantResource
             $query->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('tournament_teams.created_at')
+            ->orderByDesc('tournament_teams.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool

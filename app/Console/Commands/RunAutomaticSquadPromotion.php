@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 class RunAutomaticSquadPromotion extends Command
 {
-    protected $signature = 'squads:promote-automatically {--tenant= : UUID tenant tertentu} {--year= : Tahun promotion, default tahun berjalan}';
+    protected $signature = 'squads:promote-automatically {--tenant= : UUID tenant tertentu} {--year= : Tahun promotion, default tahun berjalan} {--timezone= : Batasi tenant menurut timezone}';
 
     protected $description = 'Pindahkan siswa ke Tim tujuan berdasarkan jalur kenaikan aktif setiap awal tahun';
 
@@ -17,10 +17,17 @@ class RunAutomaticSquadPromotion extends Command
     {
         $tenantId = $this->option('tenant');
         $yearOption = $this->option('year');
+        $timezoneOption = $this->option('timezone');
 
         $tenants = $tenantId
             ? Tenant::query()->whereKey($tenantId)->get()
             : Tenant::query()->where('status', 'active')->get();
+
+        if ($timezoneOption !== null) {
+            $tenants = $tenants
+                ->filter(fn (Tenant $tenant): bool => TenantTimezone::forTenant($tenant) === $timezoneOption)
+                ->values();
+        }
 
         if ($yearOption === null) {
             $tenants = $tenants->filter(function (Tenant $tenant): bool {

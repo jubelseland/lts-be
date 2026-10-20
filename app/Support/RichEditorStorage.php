@@ -18,6 +18,7 @@ final class RichEditorStorage
             ->fileAttachmentsVisibility('public')
             ->fileAttachmentsAcceptedFileTypes(ImageStorage::acceptedMimeTypes())
             ->fileAttachmentsMaxSize(ImageStorage::MAX_SIZE_KB)
+            ->helperText(ImageStorage::uploadHelperText())
             ->saveUploadedFileAttachmentUsing(fn (TemporaryUploadedFile $file): string => self::store($file, $directory))
             ->getFileAttachmentUrlUsing(fn (mixed $file): ?string => self::url($file, $directory))
             ->preventFileAttachmentPathTampering();
@@ -87,6 +88,12 @@ final class RichEditorStorage
 
         if (! is_string($content)) {
             return [];
+        }
+
+        $decoded = json_decode($content, true);
+
+        if (is_array($decoded)) {
+            return self::pathsInContent($decoded);
         }
 
         preg_match_all('/["\'](rich-editor\/[A-Za-z0-9._\/-]+)["\']/', $content, $matches);

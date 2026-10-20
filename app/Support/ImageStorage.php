@@ -21,6 +21,11 @@ final class ImageStorage
         return self::MIME_TYPES;
     }
 
+    public static function uploadHelperText(): string
+    {
+        return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB (tidak ada batas minimum). Format yang didukung: JPG, JPEG, PNG, GIF, WEBP.';
+    }
+
     public static function isImage(UploadedFile $file): bool
     {
         $mimeType = $file->getMimeType() ?: $file->getClientMimeType();

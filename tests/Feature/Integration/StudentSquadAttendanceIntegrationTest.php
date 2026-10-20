@@ -99,6 +99,28 @@ test('student squad session attendance is completed through coach QR lifecycle',
     $this->withToken($studentToken)
         ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
         ->assertCreated();
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($coachToken)
+        ->patchJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/' . $student->student->id, [
+            'status' => 'alpa',
+            'notes' => 'Koreksi lokasi setelah verifikasi coach',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'alpa')
+        ->assertJsonPath('data.source', 'manual');
+
+    expect(StudentAttendanceEntry::query()
+        ->where('training_session_id', $session->id)
+        ->where('student_id', $student->student->id)
+        ->firstOrFail()
+        ->only(['status', 'source', 'notes']))
+        ->toBe([
+            'status' => 'alpa',
+            'source' => 'manual',
+            'notes' => 'Koreksi lokasi setelah verifikasi coach',
+        ]);
+
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
         ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])

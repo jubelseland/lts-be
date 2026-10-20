@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class MarketplaceProductVariantsRelationManager extends RelationManager
@@ -50,10 +51,20 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     ->state(fn (MarketplaceProductVariant $record): string => $record->sizes->pluck('size')->implode(', ') ?: '-'),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok')
-                    ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes->sum('stock_quantity'))
+                    ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes
+                        ->where('is_active', true)
+                        ->sum('stock_quantity'))
                     ->numeric(),
-                TextColumn::make('is_active')->label('Aktif')->badge(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->orderBy('id'))
             ->headerActions([
                 Action::make('createVariant')
                     ->label('Tambah varian')
@@ -85,8 +96,24 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                 DeleteAction::make()
                     ->icon(Heroicon::OutlinedTrash)
                     ->iconButton()
-                    ->tooltip('Hapus varian')
-                    ->visible(fn (): bool => self::canManage()),
+                    ->tooltip(fn (MarketplaceProductVariant $record): string => $record->hasOrderItems()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus varian')
+                    ->disabled(fn (MarketplaceProductVariant $record): bool => $record->hasOrderItems())
+                    ->visible(fn (): bool => self::canManage())
+                    ->before(function (MarketplaceProductVariant $record, DeleteAction $action): void {
+                        if (! $record->hasOrderItems()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Varian tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
     }
 

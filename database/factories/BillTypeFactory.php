@@ -13,6 +13,6 @@ class BillTypeFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'name' => 'Monthly Fee', 'code' => fake()->unique()->bothify('FEE-###'), 'default_amount' => 500000, 'billing_cycle' => 'monthly', 'description' => null, 'is_active' => true];
+        return ['tenant_id' => Tenant::factory(), 'name' => 'Academic Fee', 'code' => fake()->unique()->bothify('FEE-###'), 'default_amount' => 500000, 'billing_cycle' => 'four_monthly', 'description' => null, 'is_active' => true];
     }
 }

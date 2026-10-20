@@ -5,10 +5,13 @@ use App\Models\Announcement;
 use App\Models\CoachAttendanceEntry;
 use App\Models\CoachProfile;
 use App\Models\Employee;
+use App\Models\EmployeeLeaveRequest;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Notification;
 use App\Models\Squad;
+use App\Models\Student;
+use App\Models\StudentLeaveRequest;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -45,6 +48,60 @@ test('notification list exposes status and supports status filtering', function 
         ->assertJsonPath('meta.total', 1);
 });
 
+test('every Firebase-backed notification type is available in the PWA API and renders in the web bell', function (): void {
+    $types = [
+        'announcement',
+        'training_schedule_changed',
+        'student_attendance_recorded',
+        'coach_check_in',
+        'coach_check_out',
+        'employee_check_in',
+        'employee_check_out',
+        'student_leave_submitted',
+        'student_leave_coach_reviewed',
+        'student_leave_admin_reviewed',
+        'employee_leave_submitted',
+        'employee_leave_reviewed',
+        'finance_bill_issued',
+        'finance_bill_cancelled',
+        'finance_payment_attempt_created',
+        'finance_payment_settled',
+        'marketplace_order_created',
+        'marketplace_order_cancelled',
+        'marketplace_order_completed',
+        'student_injury_submitted',
+        'student_injury_reviewed',
+    ];
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $token = $user->createToken('all-notification-types')->plainTextToken;
+    $notifications = collect($types)->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+        'title' => ['id' => 'Judul ' . $type],
+        'message' => ['id' => 'Pesan ' . $type],
+    ]));
+
+    $response = $this->withToken($token)
+        ->getJson('/api/v1/pwa/notifications?per_page=100')
+        ->assertOk()
+        ->assertJsonCount(count($types), 'data');
+
+    expect(collect($response->json('data'))->pluck('type')->all())
+        ->toEqualCanonicalizing($types);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = new SsbDatabaseNotifications;
+
+    foreach ($notifications as $notification) {
+        $rendered = $component->getNotification($notification);
+
+        expect($rendered->getTitle())->toBe('Judul ' . $notification->type)
+            ->and($rendered->getBody())->toBe('Pesan ' . $notification->type)
+            ->and($rendered->getIcon())->not->toBeNull();
+    }
+});
+
 test('notification API can delete one notification and all notifications', function (): void {
     $tenant = $this->tenant;
     $user = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
@@ -73,6 +130,47 @@ test('notification API can delete one notification and all notifications', funct
     expect(Notification::query()->where('tenant_id', $tenant->id)->where('user_id', $user->id)->count())->toBe(0);
 });
 
+test('web notification actions use the scoped read, delete, and read-all endpoints', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $otherUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $readNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $deletedNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $remainingNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+    $otherNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $otherUser->id,
+    ]);
+
+    $this->actingAs($user)
+        ->patchJson(route('notifications.read', ['notification' => $readNotification]))
+        ->assertOk()
+        ->assertJsonPath('data.id', (string) $readNotification->id);
+
+    $this->actingAs($user)
+        ->deleteJson(route('notifications.destroy', ['notification' => $deletedNotification]))
+        ->assertOk()
+        ->assertJsonPath('data.id', (string) $deletedNotification->id);
+
+    $this->actingAs($user)
+        ->postJson(route('notifications.read-all'))
+        ->assertOk()
+        ->assertJsonPath('data.updated_count', 1);
+
+    expect($readNotification->refresh()->read_at)->not->toBeNull()
+        ->and(Notification::query()->whereKey($deletedNotification->id)->exists())->toBeFalse()
+        ->and($remainingNotification->refresh()->read_at)->not->toBeNull()
+        ->and($otherNotification->refresh()->read_at)->toBeNull();
+});
+
 test('web notification bell reads app notifications and opens the related module', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $announcement = Announcement::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -96,6 +194,7 @@ test('web notification bell reads app notifications and opens the related module
 
     expect($component->instance()->getUnreadNotificationsCount())->toBe(1)
         ->and($component->instance()->getNotificationUrl($linkedNotification))->toBe($announcementUrl)
+        ->and($component->instance()->getNotificationPayload($linkedNotification)['url'])->toBe($announcementUrl)
         ->and($component->instance()->getNotification($linkedNotification)->getBody())->toContain('Direksi Demo');
 
     $component->call('openNotification', $linkedNotification->id)
@@ -103,9 +202,91 @@ test('web notification bell reads app notifications and opens the related module
         ->assertRedirect($announcementUrl);
 
     expect($linkedNotification->refresh()->read_at)->not->toBeNull();
+
+    $linkedNotification->update(['read_at' => null]);
+
+    $this->actingAs($user)
+        ->get(route('notifications.open', ['notification' => $linkedNotification]))
+        ->assertRedirect($announcementUrl);
+
+    expect($linkedNotification->refresh()->read_at)->not->toBeNull();
 });
 
-test('payment notification opens the related bill detail', function (): void {
+test('web notification bell shows the exact unread count above ninety-nine', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+    $trigger = $component->instance()->getTrigger();
+    $rendered = $trigger?->with(['unreadNotificationsCount' => 150])->render();
+
+    expect($rendered)
+        ->toContain('150')
+        ->not->toContain('99+');
+});
+
+test('web notification clear action sends success feedback and closes the modal', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    Notification::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(SsbDatabaseNotifications::class)
+        ->call('clearNotifications')
+        ->assertNotified('Semua notifikasi berhasil dihapus');
+
+    expect(Notification::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('user_id', $user->id)
+        ->count())->toBe(0);
+});
+
+test('web notification mark all action sends success feedback', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $notifications = Notification::factory()->count(2)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(SsbDatabaseNotifications::class)
+        ->call('markAllNotificationsAsRead')
+        ->assertNotified('Semua notifikasi ditandai dibaca');
+
+    expect($notifications->fresh()->every(fn (Notification $notification): bool => $notification->read_at !== null))->toBeTrue();
+});
+
+test('web notification payload uses an icon for each module', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $expectedIcons = collect([
+        'finance_bill_issued' => 'payment',
+        'student_leave_submitted' => 'leave',
+        'student_injury_submitted' => 'injury',
+        'marketplace_order_created' => 'marketplace',
+        'training_schedule_changed' => 'training',
+    ]);
+    $notifications = $expectedIcons->keys()->map(fn (string $type): Notification => Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => $type,
+    ]));
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+
+    foreach ($notifications as $notification) {
+        expect($component->instance()->getNotificationPayload($notification)['icon'])
+            ->toBe($expectedIcons[$notification->type]);
+    }
+});
+
+test('payment notification opens the payment verification table', function (): void {
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id]);
     $attempt = FinancePaymentAttempt::factory()->create([
@@ -125,7 +306,51 @@ test('payment notification opens the related bill detail', function (): void {
     $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
 
     expect($component->instance()->getNotificationUrl($notification))
-        ->toBe(route('filament.ssb.resources.finance-bills.view', ['record' => $bill]));
+        ->toBe(route('filament.ssb.resources.finance-payment-attempts.index', ['search' => $bill->student->name]));
+});
+
+test('leave notifications open their tables by searching the subject name', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Tujuan Notifikasi',
+    ]);
+    $studentLeave = StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+    ]);
+    $employee = Employee::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'full_name' => 'Official Tujuan Notifikasi',
+    ]);
+    $employeeLeave = EmployeeLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'employee_id' => $employee->id,
+    ]);
+    $studentNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'student_leave_submitted',
+        'data' => ['student_leave_id' => (string) $studentLeave->id],
+        'source_type' => StudentLeaveRequest::class,
+        'source_id' => $studentLeave->id,
+    ]);
+    $employeeNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'employee_leave_submitted',
+        'data' => ['employee_leave_id' => (string) $employeeLeave->id],
+        'source_type' => EmployeeLeaveRequest::class,
+        'source_id' => $employeeLeave->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+
+    expect($component->instance()->getNotificationUrl($studentNotification))
+        ->toBe(route('filament.ssb.resources.student-leaves.index', ['search' => $student->name]))
+        ->and($component->instance()->getNotificationUrl($employeeNotification))
+        ->toBe(route('filament.ssb.resources.employee-leaves.index', ['search' => $employee->full_name]));
 });
 
 test('web notification inbox keeps read notifications and paginates older records', function (): void {
@@ -151,6 +376,40 @@ test('web notification inbox keeps read notifications and paginates older record
         ->and($notifications->hasPages())->toBeTrue()
         ->and($notifications->getCollection()->pluck('id'))->toContain($readNotification->id)
         ->and($component->instance()->getUnreadNotificationsCount())->toBe(20);
+});
+
+test('web notification inbox feed returns every page with total counts', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $readNotification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'read_at' => now()->subMinute(),
+    ]);
+    Notification::factory()->count(21)->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($user)->test(SsbDatabaseNotifications::class);
+    $firstPage = $component->instance()->getNotificationFeed();
+    $secondPage = $component->instance()->getNotificationFeed(2);
+    $unreadPage = $component->instance()->getNotificationFeed(1, 'unread');
+
+    expect($firstPage['data'])->toHaveCount(20)
+        ->and($secondPage['data'])->toHaveCount(2)
+        ->and($firstPage['meta'])->toMatchArray([
+            'page' => 1,
+            'per_page' => 20,
+            'total' => 22,
+            'unread_count' => 21,
+            'has_more' => true,
+        ])
+        ->and($secondPage['meta']['has_more'])->toBeFalse()
+        ->and($unreadPage['meta']['total'])->toBe(21)
+        ->and(collect($unreadPage['data'])->pluck('id')->all())
+        ->not->toContain((string) $readNotification->id);
 });
 
 test('web notification details enrich legacy session and coach notifications from their source records', function (): void {

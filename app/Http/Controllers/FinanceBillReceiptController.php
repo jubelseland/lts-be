@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\FinanceBill;
 use App\Models\User;
-use App\Services\FinanceBillReceiptService;
-use Illuminate\Contracts\View\View;
+use App\Services\FinanceBillReceiptPdfService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class FinanceBillReceiptController extends Controller
 {
-    public function __construct(private readonly FinanceBillReceiptService $receiptService) {}
+    public function __construct(
+        private readonly FinanceBillReceiptPdfService $pdfService,
+    ) {}
 
-    public function __invoke(Request $request, string $bill): View
+    public function pdf(Request $request, string $bill): Response
     {
         $user = $request->user();
 
@@ -30,6 +32,6 @@ class FinanceBillReceiptController extends Controller
 
         abort_unless($financeBill->status === 'paid', 404);
 
-        return view('finance.bills.receipt', $this->receiptService->viewData($financeBill, $user));
+        return $this->pdfService->download($financeBill, $user, inline: true);
     }
 }

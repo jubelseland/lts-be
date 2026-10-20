@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Support\NewsArticles;
+use App\Support\TenantLogoStorage;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
 class HomeController extends Controller
@@ -79,7 +80,7 @@ class HomeController extends Controller
             [
                 'id' => '1',
                 'slug' => 'bina-banua',
-                'external_url' => 'https://staging-ssb.jubelse.com/',
+                'external_url' => 'https://binnabanuafc.com/',
                 'name' => 'Bina Banua FC',
                 'city' => 'Jakarta Selatan',
                 'province' => 'DKI Jakarta',
@@ -145,23 +146,61 @@ class HomeController extends Controller
         $ssbList = $defaultSsbList;
         $cities = $defaultCities;
 
+        try {
+            $tenants = Tenant::query()
+                ->where('status', 'active')
+                ->with('location')
+                ->withCount(['students as active_students_count' => fn (Builder $query): Builder => $query
+                    ->where('registration_status', 'accepted')
+                    ->where('player_status', 'active')])
+                ->get();
+
+            if ($tenants->isNotEmpty()) {
+                $databaseSsbList = $tenants->map(function (Tenant $tenant): array {
+                    $location = $tenant->location;
+
+                    return [
+                        'id' => (string) $tenant->getKey(),
+                        'slug' => $tenant->slug,
+                        'name' => $tenant->name,
+                        'city' => $location?->city ?? $tenant->main_city ?? 'Indonesia',
+                        'province' => $location?->province ?? $tenant->main_province ?? 'Indonesia',
+                        'homebase' => $location?->name ?? $location?->address ?? $tenant->main_address ?? $tenant->address ?? 'Informasi lokasi belum tersedia',
+                        'ku' => 'Kelompok usia pemain',
+                        'head_coach' => 'Informasi pelatih tersedia di profil',
+                        'active_students' => number_format($tenant->active_students_count, 0, ',', '.') . ' Siswa',
+                        'rating' => '—',
+                        'reviews_count' => 'Belum ada ulasan',
+                        'badge' => 'TERSEDIA',
+                        'updated_at' => 'Akademi terdaftar di Liga TopSkor',
+                        'tagline' => $tenant->official_nickname ?: 'Pembinaan sepak bola usia dini',
+                        'description' => $tenant->description ?: 'Informasi akademi dan program latihan tersedia melalui profil SSB.',
+                        'features' => ['Program Pembinaan', 'Jadwal Latihan', 'Profil Akademi'],
+                        'image' => asset('images/landing/sec3.png'),
+                        'logo' => TenantLogoStorage::url($tenant->logo_path) ?: asset('images/landing/bb-logo.png'),
+                        'verified' => true,
+                    ];
+                })->all();
+
+                $databaseSsbList = array_values(array_filter(
+                    $databaseSsbList,
+                    fn (array $ssb): bool => $ssb['slug'] !== 'bina-banua',
+                ));
+
+                $ssbList = [$defaultSsbList[0], ...$databaseSsbList];
+            }
+        } catch (Throwable) {
+        }
+
         return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities'));
     }
 
     /**
      * Display the detailed profile page for a specific football academy (SSB).
      */
-    public function showSsb(string $slug): View | RedirectResponse
+    public function showSsb(string $slug): View
     {
         $normalizedSlug = strtolower(trim($slug));
-
-        if (
-            in_array($normalizedSlug, ['bina-banua', 'bina-banua-fc', 'bina-bennua', 'bina-bennua-fc', 'bina-banua-football-club', 'bina-bennua-football-club'], true)
-            || str_contains($normalizedSlug, 'banua')
-            || str_contains($normalizedSlug, 'bennua')
-        ) {
-            return redirect()->away('https://staging-ssb.jubelse.com/');
-        }
 
         $database = [
             'young-tigers' => [
@@ -724,6 +763,54 @@ class HomeController extends Controller
             ],
         ];
 
+        try {
+            $tenant = Tenant::query()
+                ->where('slug', $normalizedSlug)
+                ->where('status', 'active')
+                ->with('location')
+                ->first();
+        } catch (Throwable) {
+            $tenant = null;
+        }
+
+        if ($tenant instanceof Tenant) {
+            $ssb = $database['young-tigers'];
+            $location = $tenant->location;
+            $address = $location?->address ?? $tenant->main_address ?? $tenant->address;
+            $city = $location?->city ?? $tenant->main_city ?? 'Indonesia';
+            $province = $location?->province ?? $tenant->main_province ?? 'Indonesia';
+            $logo = TenantLogoStorage::url($tenant->logo_path) ?: asset('images/landing/bb-logo.png');
+            $activeStudents = $tenant->students()
+                ->where('registration_status', 'accepted')
+                ->where('player_status', 'active')
+                ->count();
+
+            $ssb = array_replace($ssb, [
+                'slug' => $tenant->slug,
+                'name' => $tenant->name,
+                'short_name' => $tenant->short_name ?: $tenant->name,
+                'tagline' => $tenant->official_nickname ?: 'Pembinaan sepak bola usia dini',
+                'city' => $city,
+                'province' => $province,
+                'rating' => '—',
+                'reviews_count' => 'Belum ada ulasan',
+                'full_address' => $address ?: 'Informasi lokasi belum tersedia',
+                'active_students' => number_format($activeStudents, 0, ',', '.') . ' Siswa Aktif',
+                'hero_stadium_image' => asset('images/lts/lapangan-1.jpeg'),
+                'logo' => $logo,
+                'google_maps_embed_url' => $location?->maps_embed_url ?: $ssb['google_maps_embed_url'],
+                'google_maps_link' => $address
+                    ? 'https://maps.google.com/?q=' . urlencode($address)
+                    : $ssb['google_maps_link'],
+                'description' => $tenant->description ?: 'Informasi program pembinaan tersedia melalui akademi.',
+                'homebase_name' => $location?->name ?: $tenant->name,
+                'homebase_image' => asset('images/lts/lapangan-1.jpeg'),
+                'homebase_address' => $address ?: 'Informasi lokasi belum tersedia',
+            ]);
+
+            return view('ssb-detail', compact('ssb'));
+        }
+
         // Slug aliases
         $aliases = [
             'young-tigers-football-club' => 'young-tigers',
@@ -737,7 +824,9 @@ class HomeController extends Controller
             $normalizedSlug = $aliases[$normalizedSlug];
         }
 
-        $ssb = $database[$normalizedSlug] ?? $database['young-tigers'];
+        abort_unless(isset($database[$normalizedSlug]), 404);
+
+        $ssb = $database[$normalizedSlug];
 
         return view('ssb-detail', compact('ssb'));
     }

@@ -126,7 +126,7 @@
         {{-- DIREKTORI RESMI TEMUKAN SSB --}}
         <section
             id="temukan-ssb"
-            class="landing-reveal relative scroll-mt-28 overflow-hidden bg-[#F8FAFC]/80 py-16 md:py-24 border-y border-slate-100"
+            class="landing-reveal relative scroll-mt-28 overflow-hidden bg-[#F8FAFC]/80 py-16 md:py-24"
             data-landing-reveal
             x-data="{
                 search: '',

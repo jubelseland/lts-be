@@ -63,7 +63,7 @@ final class SaveTrainingPeriod
             default => throw new ApiException('TRAINING_PERIOD_ACTIVE_INVALID', 'Status aktif periode tidak valid', 422),
         };
 
-        return DB::transaction(function () use ($user, $period, $start, $end, $name, $isActive): TrainingPeriod {
+        $savedPeriod = DB::transaction(function () use ($user, $period, $start, $end, $name, $isActive): TrainingPeriod {
             Tenant::query()
                 ->whereKey($user->tenant_id)
                 ->lockForUpdate()
@@ -113,5 +113,7 @@ final class SaveTrainingPeriod
 
             return $period->refresh();
         });
+
+        return $savedPeriod;
     }
 }

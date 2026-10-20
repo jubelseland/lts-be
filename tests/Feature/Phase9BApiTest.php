@@ -251,14 +251,14 @@ test('coach can update the training session content from pwa', function (): void
 
     $response
         ->assertOk()
-        ->assertJsonPath('data.training_focus', 'Teknik passing')
-        ->assertJsonPath('data.training_focus_description', 'Latihan passing pendek dan kontrol bola.')
-        ->assertJsonPath('data.notes', 'Bawa bola latihan.');
+        ->assertJsonPath('data.training_focus.id', 'Teknik passing')
+        ->assertJsonPath('data.training_focus_description.id', 'Latihan passing pendek dan kontrol bola.')
+        ->assertJsonPath('data.notes.id', 'Bawa bola latihan.');
 
     expect($session->refresh())
-        ->training_focus->toBe('Teknik passing')
-        ->training_focus_description->toBe('Latihan passing pendek dan kontrol bola.')
-        ->notes->toBe('Bawa bola latihan.');
+        ->training_focus_id->toBe('Teknik passing')
+        ->training_focus_description_id->toBe('Latihan passing pendek dan kontrol bola.')
+        ->notes_id->toBe('Bawa bola latihan.');
 });
 
 test('non-admin employee pwa can list, view, and update training sessions', function (): void {
@@ -289,7 +289,7 @@ test('non-admin employee pwa can list, view, and update training sessions', func
     $this->withToken($token)
         ->getJson('/api/v1/pwa/employee/sessions/' . $session->id)
         ->assertOk()
-        ->assertJsonPath('data.training_focus', 'Materi lama');
+        ->assertJsonPath('data.training_focus.id', 'Materi lama');
 
     $this->withToken($token)
         ->getJson('/api/v1/pwa/employee/sessions/filters?age_class_id=' . $squad->age_class_id)
@@ -332,9 +332,9 @@ test('non-admin employee pwa can list, view, and update training sessions', func
             'notes' => 'Gunakan cone latihan.',
         ])
         ->assertOk()
-        ->assertJsonPath('data.training_focus', 'Teknik dribbling')
-        ->assertJsonPath('data.training_focus_description', 'Latihan dribbling melewati cone.')
-        ->assertJsonPath('data.notes', 'Gunakan cone latihan.');
+        ->assertJsonPath('data.training_focus.id', 'Teknik dribbling')
+        ->assertJsonPath('data.training_focus_description.id', 'Latihan dribbling melewati cone.')
+        ->assertJsonPath('data.notes.id', 'Gunakan cone latihan.');
 });
 
 test('employee pwa can manage session attendance', function (): void {

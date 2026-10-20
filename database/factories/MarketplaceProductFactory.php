@@ -14,6 +14,6 @@ class MarketplaceProductFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'marketplace_category_id' => MarketplaceCategory::factory(), 'name' => ['id' => 'Development Jersey', 'en' => 'Development Jersey'], 'description' => ['id' => null, 'en' => null], 'image_path' => null, 'price' => 250000, 'stock_quantity' => 10, 'is_active' => true];
+        return ['tenant_id' => Tenant::factory(), 'marketplace_category_id' => MarketplaceCategory::factory(), 'sort_order' => 0, 'name' => ['id' => 'Development Jersey', 'en' => 'Development Jersey'], 'description' => ['id' => null, 'en' => null], 'image_path' => null, 'price' => 250000, 'stock_quantity' => 10, 'is_active' => true];
     }
 }

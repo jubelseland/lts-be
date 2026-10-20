@@ -24,7 +24,7 @@ enum MarketplaceCategoryType: string
             self::Sepatu => ['id' => 'Sepatu', 'en' => 'Football Shoes'],
             self::Bola => ['id' => 'Bola', 'en' => 'Football'],
             self::Aksesori => ['id' => 'Aksesori', 'en' => 'Accessories'],
-            self::Merchandise => ['id' => 'Merchandise SSB', 'en' => 'SSB Merchandise'],
+            self::Merchandise => ['id' => 'Merchandise Akademi', 'en' => 'Akademi Merchandise'],
         };
     }
 

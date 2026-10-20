@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,25 @@ final class MarketplaceProductService
         });
     }
 
+    public function addProductSizeStock(User $user, MarketplaceProductSize $productSize, int $quantity): MarketplaceProductSize
+    {
+        if ($quantity < 1) {
+            throw new ApiException('INVALID_STOCK', 'Jumlah stok tambahan harus lebih besar dari nol', 422);
+        }
+
+        return DB::transaction(function () use ($user, $productSize, $quantity): MarketplaceProductSize {
+            $productSize = MarketplaceProductSize::query()
+                ->whereKey($productSize->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertCanUpdateStock($user, $productSize);
+            $productSize->increment('stock_quantity', $quantity);
+
+            return $productSize->refresh();
+        });
+    }
+
     public function updateVariantSizeStock(User $user, MarketplaceProductVariantSize $variantSize, int $stockQuantity): MarketplaceProductVariantSize
     {
         if ($user->tenant_id === null || (string) $variantSize->tenant_id !== (string) $user->tenant_id) {
@@ -80,7 +100,7 @@ final class MarketplaceProductService
         });
     }
 
-    private function assertCanUpdateStock(User $user, MarketplaceProduct | MarketplaceProductVariantSize $stockable): void
+    private function assertCanUpdateStock(User $user, MarketplaceProduct | MarketplaceProductSize | MarketplaceProductVariantSize $stockable): void
     {
         if ($user->tenant_id === null || (string) $stockable->tenant_id !== (string) $user->tenant_id) {
             throw new ApiException('RESOURCE_NOT_FOUND', 'Produk tidak ditemukan', 404);

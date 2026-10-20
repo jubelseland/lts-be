@@ -10,14 +10,14 @@ return new class extends Migration
     {
         Schema::table('employee_attendance_entries', function (Blueprint $table): void {
             $table->string('status', 20)->default('present')->after('attendance_date');
-            $table->index(['tenant_id', 'status', 'attendance_date'], 'emp_att_tenant_status_date_idx');
+            $table->index(['tenant_id', 'status', 'attendance_date']);
         });
     }
 
     public function down(): void
     {
         Schema::table('employee_attendance_entries', function (Blueprint $table): void {
-            $table->dropIndex('emp_att_tenant_status_date_idx');
+            $table->dropIndex(['tenant_id', 'status', 'attendance_date']);
             $table->dropColumn('status');
         });
     }

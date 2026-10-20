@@ -1,6 +1,6 @@
 @php
     $livewireId = method_exists($this, 'getId') ? $this->getId() : null;
-    $title = $title ?? 'Pilih titik lokasi SSB';
+    $title = $title ?? 'Pilih titik lokasi Akademi';
     $latitudeField = $latitudeField ?? 'maps_latitude';
     $longitudeField = $longitudeField ?? 'maps_longitude';
     $addressField = $addressField ?? 'location_address';
@@ -51,10 +51,10 @@
         class="ssb-google-map-picker__search"
         data-google-map-search
         placeholder="Cari nama tempat atau alamat..."
-        aria-label="Cari lokasi SSB di Google Maps"
+        aria-label="Cari lokasi Akademi di Google Maps"
     >
 
-    <div class="ssb-google-map-picker__canvas" data-google-map-canvas aria-label="Peta lokasi SSB"></div>
+    <div class="ssb-google-map-picker__canvas" data-google-map-canvas aria-label="Peta lokasi Akademi"></div>
 
     <p class="ssb-google-map-picker__status" data-google-map-status>
         Memuat peta...

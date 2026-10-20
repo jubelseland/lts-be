@@ -14,7 +14,9 @@ use Illuminate\Database\Eloquent\Model;
 
 final class SaveAnnouncementTarget
 {
-    /** @param array{target_type: string, target_id?: string|null} $data */
+    public const ALL_TARGETS_KEY = '__all__';
+
+    /** @param array{target_type: string, target_id?: string|array<int, string>|null} $data */
     public function __invoke(User $user, Announcement $announcement, array $data): Model
     {
         if ($user->tenant_id === null
@@ -30,29 +32,62 @@ final class SaveAnnouncementTarget
             if ($targetId !== null) {
                 throw new ApiException('INVALID_ANNOUNCEMENT_TARGET', 'Target all tidak boleh memiliki target_id', 422);
             }
-        } else {
-            $modelClass = match ($type) {
-                'role' => Role::class,
-                'age_class' => AgeClass::class,
-                'squad' => Squad::class,
-                'student' => Student::class,
-                'employee' => Employee::class,
-                default => null,
-            };
 
-            if ($modelClass === null || $targetId === null || $modelClass::query()
+            return $announcement->targets()->create([
+                'tenant_id' => $user->tenant_id,
+                'target_type' => $type,
+                'target_id' => null,
+                'created_at' => now(),
+            ]);
+        }
+
+        $modelClass = match ($type) {
+            'role' => Role::class,
+            'age_class' => AgeClass::class,
+            'squad' => Squad::class,
+            'student' => Student::class,
+            'employee' => Employee::class,
+            default => null,
+        };
+
+        $targetIds = is_array($targetId) ? $targetId : [$targetId];
+        $targetIds = collect($targetIds)
+            ->filter(fn (mixed $id): bool => filled($id))
+            ->map(fn (mixed $id): string => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $supportsAllTarget = in_array($type, ['squad', 'student', 'employee'], true);
+        $hasAllTarget = in_array(self::ALL_TARGETS_KEY, $targetIds, true)
+            || ($supportsAllTarget && $targetId === null);
+
+        if ($hasAllTarget) {
+            $targetIds = [null];
+        }
+
+        if ($modelClass === null || $targetIds === []) {
+            throw new ApiException('INVALID_ANNOUNCEMENT_TARGET', 'Target announcement tidak ditemukan pada tenant ini', 422);
+        }
+
+        $createdTarget = null;
+
+        foreach ($targetIds as $selectedTargetId) {
+            if ($selectedTargetId !== null && $modelClass::query()
                 ->where('tenant_id', $user->tenant_id)
-                ->whereKey($targetId)
+                ->whereKey($selectedTargetId)
                 ->doesntExist()) {
                 throw new ApiException('INVALID_ANNOUNCEMENT_TARGET', 'Target announcement tidak ditemukan pada tenant ini', 422);
             }
+
+            $createdTarget = $announcement->targets()->create([
+                'tenant_id' => $user->tenant_id,
+                'target_type' => $type,
+                'target_id' => $selectedTargetId,
+                'created_at' => now(),
+            ]);
         }
 
-        return $announcement->targets()->create([
-            'tenant_id' => $user->tenant_id,
-            'target_type' => $type,
-            'target_id' => $targetId,
-            'created_at' => now(),
-        ]);
+        return $createdTarget;
     }
 }

@@ -34,8 +34,7 @@ class CalendarEvent extends Model implements Eventable
         return CalendarEventValueObject::make($this)
             ->title($this->title)
             ->start($this->start_date->startOfDay())
-            // vkurko/FullCalendar all-day end is exclusive.
-            ->end($this->end_date->copy()->addDay()->startOfDay())
+            ->end($this->end_date->startOfDay())
             ->allDay()
             ->backgroundColor($isHolidayLike ? '#dc2626' : '#2563eb')
             ->textColor('#ffffff');

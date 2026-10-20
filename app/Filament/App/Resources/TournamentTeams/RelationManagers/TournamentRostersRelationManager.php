@@ -18,6 +18,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class TournamentRostersRelationManager extends RelationManager
@@ -46,8 +47,9 @@ class TournamentRostersRelationManager extends RelationManager
                 TextColumn::make('student.name')->label('Siswa')->searchable()->sortable(),
                 TextColumn::make('jersey_number')->label('Nomor punggung')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('position')->label('Posisi')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user()))->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('assigned_at')->label('Ditambahkan')->dateTime()->timezone(fn (): string => TenantTimezone::forUser(auth()->user()))->toggleable(isToggledHiddenByDefault: true)->sortable(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('assigned_at')->orderByDesc('id'))
             ->headerActions([
                 Action::make('addRoster')
                     ->label('Tambah Roster')

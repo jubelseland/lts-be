@@ -2,24 +2,62 @@
 
 namespace App\Models;
 
-use App\Support\TenantLogoStorage;
+use App\Jobs\DeleteTenantLogo;
+use App\Models\Concerns\SyncsPhoneRegistry;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Schema;
 
 class Tenant extends Model
 {
     use HasFactory;
     use HasUuids;
+    use SyncsPhoneRegistry;
 
-    protected $fillable = ['name', 'slug', 'address', 'phone', 'email', 'logo_path', 'status'];
+    protected $fillable = [
+        'name',
+        'slug',
+        'academy_code',
+        'owner_name',
+        'founded_at',
+        'short_name',
+        'official_nickname',
+        'description',
+        'admin_contacts',
+        'address',
+        'main_address',
+        'main_province',
+        'main_city',
+        'main_district',
+        'main_postal_code',
+        'phone',
+        'email',
+        'logo_path',
+        'status',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'admin_contacts' => 'array',
+            'founded_at' => 'date:Y-m-d',
+        ];
+    }
 
     protected ?string $oldLogoPathPendingDeletion = null;
 
     protected static function booted(): void
     {
+        static::created(function (Tenant $tenant): void {
+            if (Schema::hasTable('payment_methods')) {
+                PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
+            }
+        });
+
         static::updating(function (Tenant $tenant): void {
             if ($tenant->isDirty('logo_path')) {
                 $tenant->oldLogoPathPendingDeletion = $tenant->getRawOriginal('logo_path');
@@ -27,13 +65,24 @@ class Tenant extends Model
         });
 
         static::updated(function (Tenant $tenant): void {
-            TenantLogoStorage::delete($tenant->oldLogoPathPendingDeletion);
+            if (filled($tenant->oldLogoPathPendingDeletion)) {
+                DeleteTenantLogo::dispatch(
+                    (string) $tenant->getKey(),
+                    $tenant->oldLogoPathPendingDeletion,
+                )->afterCommit();
+            }
         });
     }
 
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /** @return BelongsTo<CanonicalIdentity, $this> */
+    public function canonicalIdentity(): BelongsTo
+    {
+        return $this->belongsTo(CanonicalIdentity::class);
     }
 
     public function employees(): HasMany
@@ -54,6 +103,12 @@ class Tenant extends Model
     public function settings(): HasOne
     {
         return $this->hasOne(TenantSetting::class);
+    }
+
+    /** @return HasOne<TenantBtnGiroDestination, $this> */
+    public function btnGiroDestination(): HasOne
+    {
+        return $this->hasOne(TenantBtnGiroDestination::class);
     }
 
     public function location(): HasOne

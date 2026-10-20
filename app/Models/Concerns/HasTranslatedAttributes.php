@@ -73,7 +73,7 @@ trait HasTranslatedAttributes
             } else {
                 $english = app(TranslationService::class)->translateToEnglish(
                     (string) $value,
-                    $attribute === 'content' ? 'html' : 'text',
+                    $this->translationFormat($attribute),
                 );
             }
         }
@@ -89,5 +89,16 @@ trait HasTranslatedAttributes
         return filled(config('services.google_translate.key'))
             && (bool) config('services.google_translate.async', true)
             && config('queue.default') !== 'sync';
+    }
+
+    public function translationFormat(string $attribute): string
+    {
+        return static::translatedAttributeFormats()[$attribute] ?? 'text';
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['content' => 'html'];
     }
 }

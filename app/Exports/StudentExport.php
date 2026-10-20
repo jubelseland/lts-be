@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
@@ -9,11 +10,13 @@ use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 
-final class StudentExport extends SafeExcelValueBinder implements FromCollection, ShouldAutoSize, WithHeadings
+final class StudentExport extends SafeExcelValueBinder implements FromCollection, WithHeadings, WithStyles
 {
+    use HasProfessionalExcelPresentation;
+
     /** @param array<string, mixed> $filters */
     public function __construct(
         private readonly User $actor,
@@ -23,9 +26,29 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
     /** @return Collection<int, array<int, mixed>> */
     public function collection(): Collection
     {
-        $query = Student::query()
-            ->where('tenant_id', $this->actor->tenant_id)
-            ->with('user');
+        $query = StudentResource::getEloquentQuery()
+            ->select([
+                'id',
+                'tenant_id',
+                'user_id',
+                'student_code',
+                'name',
+                'birth_date',
+                'birth_place',
+                'religion',
+                'nik',
+                'nisn',
+                'gender',
+                'address',
+                'phone',
+                'join_date',
+                'registration_status',
+                'player_status',
+            ])
+            ->with('user:id,tenant_id,username,email');
+
+        StudentResource::applyAgeGroupFilter($query, data_get($this->filters, 'age_group.value'));
+        StudentResource::applySquadFilter($query, data_get($this->filters, 'squad_id.value'));
 
         if (is_array($this->filters['date_range'] ?? null)) {
             StudentResource::applyDateRangeFilter($query, $this->filters['date_range']);
@@ -43,6 +66,7 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
 
         return $query->get()
             ->map(fn (Student $student): array => [
+                $student->student_code,
                 $student->name,
                 $student->birth_date?->format('Y-m-d'),
                 $student->birth_place,
@@ -62,6 +86,6 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
 
     public function headings(): array
     {
-        return ['Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
+        return ['Kode siswa', 'Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
     }
 }

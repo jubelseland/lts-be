@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Services\EmployeeService;
 use App\Services\SquadMembershipService;
 use App\Support\EmailNormalizer;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -117,7 +116,7 @@ final class CreateEmployeeWithAccount
             }
         }
 
-        if (! $role instanceof Role || in_array($role->code, ['admin', 'siswa'], true)) {
+        if (! $role instanceof Role || $role->code === 'siswa') {
             throw ValidationException::withMessages(['role_id' => 'Pilih role Official yang valid.']);
         }
 
@@ -130,15 +129,6 @@ final class CreateEmployeeWithAccount
         $query = User::query()
             ->where('tenant_id', $tenantId)
             ->whereDoesntHave('student')
-            ->whereNotExists(function (QueryBuilder $roleQuery) use ($tenantId): void {
-                $roleQuery
-                    ->selectRaw('1')
-                    ->from('user_roles')
-                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
-                    ->whereColumn('user_roles.user_id', 'users.id')
-                    ->where('roles.tenant_id', $tenantId)
-                    ->where('roles.code', 'admin');
-            })
             ->whereDoesntHave('employee');
 
         $email = EmailNormalizer::normalize($data['account_email'] ?? null);
@@ -207,7 +197,7 @@ final class CreateEmployeeWithAccount
 
         if ($squad === null) {
             throw ValidationException::withMessages([
-                'squad_code' => "Kode tim {$squadCode} tidak ditemukan pada SSB ini.",
+                'squad_code' => "Kode tim {$squadCode} tidak ditemukan pada Akademi ini.",
             ]);
         }
 

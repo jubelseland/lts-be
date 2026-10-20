@@ -8,8 +8,8 @@ test('tenant profile page uses a compact settings shell', function (): void {
     expect($page->getExtraBodyAttributes())->toMatchArray([
         'class' => 'ssb-tenant-profile-page',
     ])
-        ->and($page->getSubheading())->toBe('Kelola identitas SSB, absensi, dan pengaturan dasar.')
-        ->and($page->getTitle())->toBe('Profil SSB & Pengaturan');
+        ->and($page->getSubheading())->toBe('Kelola identitas Akademi, absensi, dan pengaturan dasar.')
+        ->and($page->getTitle())->toBe('Profil Akademi & Pengaturan');
 });
 
 test('tenant profile tabs stay compact and do not use oversized pill buttons', function (): void {
@@ -32,4 +32,33 @@ test('tenant profile tabs stay compact and do not use oversized pill buttons', f
         ->not->toContain('min-width: 10.5rem')
         ->not->toContain('min-height: 3.35rem')
         ->not->toContain('min-width: 13rem');
+});
+
+test('sidebar brand logos match the landing brand marks', function (): void {
+    $logo = (string) file_get_contents(base_path('resources/views/filament/ssb/logo.blade.php'));
+    $collapseToggle = (string) file_get_contents(base_path('resources/views/filament/ssb/sidebar-collapse-toggle.blade.php'));
+
+    expect($logo)
+        ->toContain('src="/images/landing/bb-logo.png"')
+        ->toContain('width="48"')
+        ->toContain('height="48"')
+        ->toContain('src="/images/landing/fcb.webp"')
+        ->toContain('alt="FC Bayern München"')
+        ->toContain('width="40"')
+        ->toContain('height="40"');
+
+    expect($collapseToggle)
+        ->toContain('src="/images/landing/bb-logo.png"')
+        ->toContain('width="48"')
+        ->toContain('height="48"');
+});
+
+test('sidebar navigation adds full-label tooltips', function (): void {
+    $script = (string) file_get_contents(base_path('resources/js/ssb-tour.js'));
+
+    expect($script)
+        ->toContain('applySidebarItemTooltips')
+        ->toContain('.fi-sidebar-item-label, .fi-sidebar-group-label')
+        ->toContain("'.fi-sidebar-item-btn, .fi-sidebar-group-dropdown-trigger-btn'")
+        ->toContain("item.setAttribute('title', label)");
 });

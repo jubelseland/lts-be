@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Auth;
 use App\Support\EmailNormalizer;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\Login as FilamentLogin;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Enums\Width;
@@ -39,7 +40,7 @@ class SsbLogin extends FilamentLogin
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Masukkan email dan kata sandi untuk akses dashboard LTS.';
+        return 'Masukkan email dan kata sandi untuk akses dashboard Akademi.';
     }
 
     /** @return array<string, mixed> */
@@ -59,6 +60,12 @@ class SsbLogin extends FilamentLogin
             ->required()
             ->autocomplete('email')
             ->autofocus();
+    }
+
+    protected function getRememberFormComponent(): Component
+    {
+        return Hidden::make('remember')
+            ->default(true);
     }
 
     /** @param array<string, mixed> $data */

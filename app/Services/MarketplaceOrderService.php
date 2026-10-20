@@ -3,18 +3,18 @@
 namespace App\Services;
 
 use App\Models\MarketplaceOrder;
-use App\Support\TenantTimezone;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
+use App\Support\TenantCodePrefix;
 
 final class MarketplaceOrderService
 {
-    public function nextNumber(string $tenantId, ?string $timezone = null): string
+    public function __construct(private TenantCodePrefix $tenantCodePrefix) {}
+
+    public function nextNumber(string $tenantId): string
     {
-        $timezone ??= TenantTimezone::DEFAULT;
+        $prefix = $this->tenantCodePrefix->forTenant($tenantId);
 
         do {
-            $number = 'SSB-' . CarbonImmutable::now($timezone)->format('Ymd') . '-' . Str::upper(Str::random(8));
+            $number = $prefix . str_pad((string) random_int(0, 9_999_999_999), 10, '0', STR_PAD_LEFT);
         } while (MarketplaceOrder::query()->where('tenant_id', $tenantId)->where('order_number', $number)->exists());
 
         return $number;

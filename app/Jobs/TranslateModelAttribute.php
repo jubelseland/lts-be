@@ -50,10 +50,7 @@ final class TranslateModelAttribute implements ShouldQueue
             return;
         }
 
-        $translation = $translationService->translateToEnglishOrNull(
-            $this->indonesian,
-            $this->attribute === 'content' ? 'html' : 'text',
-        );
+        $translation = $translationService->translateToEnglishOrNull($this->indonesian, $model->translationFormat($this->attribute));
 
         if ($translation === null) {
             throw new RuntimeException('Google Translate did not return a translation.');

@@ -14,6 +14,6 @@ class StudentGuardianFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'name' => fake()->name(), 'relation' => fake()->randomElement(['father', 'mother', 'guardian']), 'occupation' => fake()->jobTitle(), 'phone' => fake()->phoneNumber(), 'email' => fake()->safeEmail(), 'address' => fake()->address(), 'is_primary_contact' => true, 'is_emergency_contact' => true, 'notes' => null];
+        return ['tenant_id' => Tenant::factory(), 'student_id' => Student::factory(), 'name' => fake()->name(), 'relation' => fake()->randomElement(['father', 'mother', 'guardian']), 'occupation' => fake()->jobTitle(), 'phone' => fake()->unique()->numerify('+6281#########'), 'email' => fake()->safeEmail(), 'address' => fake()->address(), 'is_primary_contact' => true, 'is_emergency_contact' => true, 'notes' => null];
     }
 }

@@ -137,6 +137,66 @@ test('announcement target resolution is tenant-scoped and publish retry does not
     expect(fn (): mixed => app(CreateAnnouncement::class)($this->admin, ['title_id' => 'Invalid', 'content_id' => 'Isi', 'targets' => [['target_type' => 'student', 'target_id' => User::factory()->asStudent()->create(['tenant_id' => Tenant::factory()->create()->id])->student->id]]]))->toThrow(ApiException::class);
 });
 
+test('announcement supports multiple and all targets for teams students and officials', function (): void {
+    $studentOne = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $studentTwo = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $employeeOne = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employeeTwo = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employeeProfileOne = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeOne->id]);
+    $employeeProfileTwo = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeTwo->id]);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $firstSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+    $secondSquad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
+
+    $firstSquad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentOne->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+    $secondSquad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentTwo->student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
+
+    $announcement = app(CreateAnnouncement::class)($this->admin, [
+        'title_id' => 'Target Multi',
+        'content_id' => 'Isi',
+        'targets' => [
+            ['target_type' => 'squad', 'target_id' => [$firstSquad->id, $secondSquad->id]],
+            ['target_type' => 'student', 'target_id' => ['__all__']],
+            ['target_type' => 'employee', 'target_id' => [$employeeProfileOne->id, $employeeProfileTwo->id]],
+        ],
+    ]);
+
+    expect($announcement->targets()->where('target_type', 'squad')->pluck('target_id')->sort()->values()->all())
+        ->toBe(collect([$firstSquad->id, $secondSquad->id])->sort()->values()->all())
+        ->and($announcement->targets()->where('target_type', 'student')->pluck('target_id')->all())
+        ->toBe([null])
+        ->and($announcement->targets()->where('target_type', 'employee')->pluck('target_id')->sort()->values()->all())
+        ->toBe(collect([$employeeProfileOne->id, $employeeProfileTwo->id])->sort()->values()->all());
+
+    app(PublishAnnouncement::class)($announcement, $this->admin);
+
+    $expectedRecipients = User::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where(function ($query) use ($employeeOne, $employeeTwo): void {
+            $query->whereHas('student')
+                ->orWhereKey([$employeeOne->id, $employeeTwo->id]);
+        })
+        ->pluck('id')
+        ->sort()
+        ->values()
+        ->all();
+
+    expect(Notification::query()->where('source_id', $announcement->id)->pluck('user_id')->sort()->values()->all())
+        ->toBe($expectedRecipients);
+});
+
 test('announcement image attachments use the private s3 webp pipeline', function (): void {
     Storage::fake('s3');
 

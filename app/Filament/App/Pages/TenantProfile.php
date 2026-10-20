@@ -4,20 +4,27 @@ namespace App\Filament\App\Pages;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\DeploymentModePolicy;
+use App\Services\TenantBtnGiroDestinationWriter;
 use App\Support\ImageStorage;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Pages\PageConfiguration;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Panel;
+use Filament\Schemas\Components\Actions as SchemaActions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -28,14 +35,17 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class TenantProfile extends EditTenantProfile
 {
-    private const MAX_ATTENDANCE_LOCATIONS = 5;
+    private const MAX_ATTENDANCE_LOCATIONS = 10;
 
     /**
      * @var array<string, mixed>
@@ -48,13 +58,13 @@ class TenantProfile extends EditTenantProfile
 
     protected static string | UnitEnum | null $navigationGroup = 'Data Master';
 
-    protected static ?string $navigationLabel = 'Profil SSB & Pengaturan';
+    protected static ?string $navigationLabel = 'Profil Akademi & Pengaturan';
 
     protected static ?int $navigationSort = -1;
 
     public static function getLabel(): string
     {
-        return 'Profil SSB & Pengaturan';
+        return 'Profil Akademi & Pengaturan';
     }
 
     public function getBreadcrumbs(): array
@@ -77,7 +87,7 @@ class TenantProfile extends EditTenantProfile
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Kelola identitas SSB, absensi, dan pengaturan dasar.';
+        return 'Kelola identitas Akademi, absensi, dan pengaturan dasar.';
     }
 
     public static function canAccess(): bool
@@ -93,61 +103,146 @@ class TenantProfile extends EditTenantProfile
     {
         return $this->defaultForm($schema)
             ->components([
-                Tabs::make('Pengaturan SSB')
+                Tabs::make('Pengaturan Akademi')
                     ->contained(false)
                     ->persistTabInQueryString('pengaturan')
                     ->extraAttributes([
                         'class' => 'ssb-profile-tabs',
                     ])
                     ->tabs([
-                        Tab::make('Profil SSB')
+                        Tab::make('Profil Akademi')
                             ->icon(Heroicon::OutlinedBuildingOffice2)
                             ->schema([
-                                Section::make('Profil SSB')
-                                    ->description('Informasi utama SSB yang digunakan di dashboard dan aplikasi.')
+                                Section::make('Profil Akademi')
+                                    ->description('Informasi utama Akademi yang digunakan di dashboard dan aplikasi.')
                                     ->icon(Heroicon::OutlinedBuildingOffice2)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('name')
-                                            ->label('Nama SSB')
-                                            ->placeholder('Contoh: SSB Bina Banua')
+                                            ->label('Nama Akademi')
+                                            ->placeholder('Contoh: Akademi Binna Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
+                                            ->maxLength(255)
                                             ->required(),
                                         FileUpload::make('logo_path')
-                                            ->label('Logo SSB')
+                                            ->label('Logo Akademi')
                                             ->image()
                                             ->disk('s3')
                                             ->visibility('public')
-                                            ->fetchFileInformation(false)
+                                            ->previewable(false)
                                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                                             ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                                            ->helperText(ImageStorage::uploadHelperText())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
                                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
                                             ->disabled(fn (): bool => ! $this->canUpdateProfile()),
                                     ])
                                     ->columns(1),
-                                Section::make('Informasi Kontak')
-                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi SSB.')
-                                    ->icon(Heroicon::OutlinedPhone)
+                                Section::make('Identitas Akademi')
+                                    ->description('Kelola identitas resmi yang tampil pada profil publik Akademi.')
+                                    ->icon(Heroicon::OutlinedIdentification)
+                                    ->iconSize(IconSize::Small)
+                                    ->schema([
+                                        TextInput::make('academy_code')->label('ID Akademi')->maxLength(30)->nullable(),
+                                        TextInput::make('owner_name')->label('Pemilik / Ketua / CEO')->maxLength(150)->nullable(),
+                                        DatePicker::make('founded_at')->label('Tanggal Berdiri')->native(false)->nullable(),
+                                        TextInput::make('short_name')->label('Nama Singkatan')->maxLength(80)->nullable(),
+                                        TextInput::make('official_nickname')->label('Julukan Resmi')->maxLength(100)->nullable(),
+                                        Textarea::make('description')->label('Deskripsi Akademi')->rows(3)->nullable()->columnSpanFull(),
+                                    ])
+                                    ->columns(2),
+                                Section::make('Alamat Utama')
+                                    ->description('Alamat resmi Akademi yang digunakan pada header dan tanggal kwitansi. Data ini terpisah dari lokasi absensi.')
+                                    ->icon(Heroicon::OutlinedMapPin)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
                                         TextInput::make('email')
                                             ->label('Email')
-                                            ->placeholder('email@ssb.id')
+                                            ->placeholder('email@akademi.id')
                                             ->email()
+                                            ->nullable()
+                                            ->columnSpanFull(),
+                                        Textarea::make('main_address')
+                                            ->label('Alamat Lengkap')
+                                            ->placeholder('Jalan, nomor, dan patokan alamat resmi Akademi')
+                                            ->rows(3)
+                                            ->nullable()
+                                            ->columnSpanFull(),
+                                        TextInput::make('main_province')
+                                            ->label('Provinsi')
                                             ->nullable(),
-                                        TextInput::make('phone')
-                                            ->label('Telepon')
-                                            ->placeholder('08xxxxxxxxxx')
+                                        TextInput::make('main_city')
+                                            ->label('Kota/Kabupaten')
+                                            ->nullable(),
+                                        TextInput::make('main_district')
+                                            ->label('Kecamatan')
+                                            ->nullable(),
+                                        TextInput::make('main_postal_code')
+                                            ->label('Kode Pos')
                                             ->nullable(),
                                     ])
                                     ->columns(2),
+                                Section::make('Informasi Kontak')
+                                    ->description('Gunakan kontak aktif untuk kebutuhan komunikasi Akademi.')
+                                    ->icon(Heroicon::OutlinedPhone)
+                                    ->iconSize(IconSize::Small)
+                                    ->schema([
+                                        TextInput::make('phone')
+                                            ->label('Telepon Resmi Akademi')
+                                            ->placeholder('08xxxxxxxxxx')
+                                            ->helperText('Nomor resmi organisasi Akademi. Masukkan angka 0–9 saja.')
+                                            ->maxLength(30)
+                                            ->rules(['regex:/^[0-9]+$/'])
+                                            ->formatStateUsing(function (mixed $state): string {
+                                                $digits = preg_replace('/[^0-9]/', '', (string) $state);
+
+                                                return str_starts_with($digits, '62') ? '0' . substr($digits, 2) : $digits;
+                                            })
+                                            ->extraInputAttributes([
+                                                'inputmode' => 'numeric',
+                                                'pattern' => '[0-9]*',
+                                                'oninput' => "this.value = this.value.replace(/[^0-9]/g, '')",
+                                            ])
+                                            ->nullable(),
+                                        Repeater::make('admin_contacts')
+                                            ->label('Daftar Kontak')
+                                            ->schema([
+                                                Hidden::make('contact_id'),
+                                                TextInput::make('name')->label('Nama / Label Kontak')->placeholder('Kontak Utama, Admin 1, Finance')->required()->maxLength(100),
+                                                TextInput::make('number')
+                                                    ->label('Nomor')
+                                                    ->placeholder('08xxxxxxxxxx')
+                                                    ->helperText('Hanya angka 0–9.')
+                                                    ->required()
+                                                    ->maxLength(30)
+                                                    ->rules(['regex:/^[0-9]+$/'])
+                                                    ->formatStateUsing(fn (mixed $state): string => preg_replace('/[^0-9]/', '', (string) $state))
+                                                    ->extraInputAttributes([
+                                                        'inputmode' => 'numeric',
+                                                        'pattern' => '[0-9]*',
+                                                        'oninput' => "this.value = this.value.replace(/[^0-9]/g, '')",
+                                                    ]),
+                                            ])
+                                            ->columns(2)
+                                            ->addActionLabel('Tambah Kontak')
+                                            ->columnSpanFull(),
+                                    ])
+                                    ->columnSpanFull(),
+                                SchemaActions::make([
+                                    Action::make('saveAcademyProfile')
+                                        ->label('Simpan Profil Akademi')
+                                        ->icon(Heroicon::OutlinedCheck)
+                                        ->visible(fn (): bool => $this->canUpdateProfile())
+                                        ->action(function (): void {
+                                            $this->saveTab('Profil Akademi');
+                                        }),
+                                ])->alignEnd(),
                             ]),
                         Tab::make('Pengaturan Absensi')
                             ->icon(Heroicon::OutlinedClock)
                             ->schema([
                                 Section::make('Lokasi Absensi')
-                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi staff, maksimal 5 titik.')
+                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi Official, pelatih, dan siswa, maksimal 10 titik.')
                                     ->icon(Heroicon::OutlinedMap)
                                     ->iconSize(IconSize::Small)
                                     ->headerActions([
@@ -190,7 +285,7 @@ class TenantProfile extends EditTenantProfile
                                             ->required(),
                                         TextInput::make('attendance_radius_meters')
                                             ->label('Radius Absensi')
-                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi SSB.')
+                                            ->helperText('Jarak maksimal Official dari salah satu titik lokasi Akademi.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(1)
@@ -199,12 +294,21 @@ class TenantProfile extends EditTenantProfile
                                         Toggle::make('attendance_require_selfie')->label('Wajib selfie'),
                                     ])
                                     ->columns(3),
+                                SchemaActions::make([
+                                    Action::make('saveAttendanceSettings')
+                                        ->label('Simpan Pengaturan Absensi')
+                                        ->icon(Heroicon::OutlinedCheck)
+                                        ->visible(fn (): bool => $this->canUpdateLocation() || $this->canUpdateAttendance())
+                                        ->action(function (): void {
+                                            $this->saveTab('Pengaturan Absensi');
+                                        }),
+                                ])->alignEnd(),
                             ]),
                         Tab::make('Pengaturan Umum')
                             ->icon(Heroicon::OutlinedCog6Tooth)
                             ->schema([
                                 Section::make('Konfigurasi Umum')
-                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel SSB.')
+                                    ->description('Tentukan pengaturan dasar yang digunakan oleh panel Akademi.')
                                     ->icon(Heroicon::OutlinedCog6Tooth)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
@@ -224,9 +328,101 @@ class TenantProfile extends EditTenantProfile
                                         'default' => 1,
                                         'sm' => 2,
                                     ]),
+                                SchemaActions::make([
+                                    Action::make('saveGeneralSettings')
+                                        ->label('Simpan Pengaturan Umum')
+                                        ->icon(Heroicon::OutlinedCheck)
+                                        ->visible(fn (): bool => $this->canUpdateSettings())
+                                        ->action(function (): void {
+                                            $this->saveTab('Pengaturan Umum');
+                                        }),
+                                ])->alignEnd(),
+                            ]),
+                        Tab::make('Rekening Penerimaan')
+                            ->icon(Heroicon::OutlinedBanknotes)
+                            ->visible(fn (): bool => app(DeploymentModePolicy::class)->tenantReceivingAccountEnabled())
+                            ->schema([
+                                Section::make('BTN Giro Tujuan')
+                                    ->description('Simpan rekening penerimaan BTN untuk pembayaran siswa. Data tersimpan langsung di SIMS-SSB; tidak ada pemeriksaan atau persetujuan bank pada tahap ini.')
+                                    ->icon(Heroicon::OutlinedBanknotes)
+                                    ->iconSize(IconSize::Small)
+                                    ->schema([
+                                        Select::make('giro_bank_identifier')
+                                            ->label('Bank')
+                                            ->options(['BTN' => 'BTN'])
+                                            ->default('BTN')
+                                            ->required(),
+                                        TextInput::make('giro_account_number')
+                                            ->label('Nomor Rekening Giro BTN')
+                                            ->maxLength(16)
+                                            ->helperText(fn (): string => $this->savedGiroAccountNumber()),
+                                        TextInput::make('giro_account_name')
+                                            ->label('Nama pemilik rekening')
+                                            ->maxLength(150)
+                                            ->helperText('Kosongkan kedua kolom rekening untuk mempertahankan data tersimpan.'),
+                                    ])
+                                    ->columns(2),
+                                SchemaActions::make([
+                                    Action::make('saveReceivingAccount')
+                                        ->label('Simpan Rekening Penerimaan')
+                                        ->icon(Heroicon::OutlinedCheck)
+                                        ->visible(fn (): bool => $this->canUpdateProfile())
+                                        ->action(function (): void {
+                                            $this->saveTab('Rekening Penerimaan');
+                                        }),
+                                ])->alignEnd(),
                             ]),
                     ]),
             ]);
+    }
+
+    public function save(): void
+    {
+        Notification::make()
+            ->warning()
+            ->title('Gunakan tombol simpan pada tab yang ingin disimpan.')
+            ->send();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getFormActions(): array
+    {
+        return [];
+    }
+
+    private function saveTab(string $tabLabel): void
+    {
+        $tabs = collect($this->form->getComponents())
+            ->first(fn ($component): bool => $component instanceof Tabs);
+
+        abort_unless($tabs instanceof Tabs, 500);
+
+        $tab = collect($tabs->getChildSchema()?->getComponents() ?? [])
+            ->first(fn ($component): bool => $component instanceof Tab && $component->getLabel() === $tabLabel);
+
+        abort_unless($tab instanceof Tab, 404);
+
+        $data = $tab->getChildSchema()?->getState() ?? [];
+
+        if ($tabLabel === 'Profil Akademi') {
+            Validator::make($data, [
+                'name' => ['required', 'string', 'max:255'],
+                'admin_contacts' => ['nullable', 'array'],
+                'admin_contacts.*.name' => ['required', 'string', 'max:100'],
+                'admin_contacts.*.number' => ['required', 'string', 'max:30', 'regex:/^[0-9]+$/'],
+            ])->validate();
+            $this->validateAcademyContactNumbers($data);
+            $data = $this->preserveExistingAcademyPhone($data);
+        }
+
+        DB::transaction(fn (): Model => $this->handleRecordUpdate($this->tenant, $data));
+
+        Notification::make()
+            ->success()
+            ->title("{$tabLabel} berhasil disimpan.")
+            ->send();
     }
 
     /**
@@ -291,20 +487,24 @@ class TenantProfile extends EditTenantProfile
         $schema[] = TextInput::make($fields['latitude'])
             ->label('Latitude')
             ->numeric()
+            ->minValue(-90)
+            ->maxValue(90)
             ->helperText($isPrimary ? 'Bisa diisi manual jika Google Maps belum tersedia.' : null)
             ->required($isConfigured);
         $schema[] = TextInput::make($fields['longitude'])
             ->label('Longitude')
             ->numeric()
+            ->minValue(-180)
+            ->maxValue(180)
             ->required($isConfigured);
 
         return Tab::make("Titik Lokasi {$slot}")
             ->icon($isPrimary ? Heroicon::OutlinedMap : Heroicon::OutlinedMapPin)
             ->schema([
-                Section::make($isPrimary ? 'Informasi Lokasi SSB' : "Informasi Titik Lokasi {$slot}")
+                Section::make($isPrimary ? 'Informasi Lokasi Akademi' : "Informasi Titik Lokasi {$slot}")
                     ->iconSize(IconSize::Small)
                     ->description($isPrimary
-                        ? 'Lengkapi alamat SSB dan tentukan titik lokasi melalui Google Maps.'
+                        ? 'Lengkapi alamat Akademi dan tentukan titik lokasi melalui Google Maps.'
                         : 'Tentukan titik lokasi tambahan yang juga diperbolehkan untuk absensi staff.')
                     ->headerActions([
                         Action::make("removeAttendanceLocation{$slot}")
@@ -360,7 +560,12 @@ class TenantProfile extends EditTenantProfile
             3 => 'location_three_',
             4 => 'location_four_',
             5 => 'location_five_',
-            default => throw new InvalidArgumentException('Lokasi absensi maksimal 5 titik.'),
+            6 => 'location_six_',
+            7 => 'location_seven_',
+            8 => 'location_eight_',
+            9 => 'location_nine_',
+            10 => 'location_ten_',
+            default => throw new InvalidArgumentException('Lokasi absensi maksimal 10 titik.'),
         };
 
         return [
@@ -387,15 +592,19 @@ class TenantProfile extends EditTenantProfile
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $settings = $this->tenant->settings;
-        $attendance = $this->tenant->attendanceSettings;
-        $locations = $this->tenant->locations->keyBy('slot');
+        $tenant = $this->tenant;
+        abort_unless($tenant instanceof Tenant, 404);
+
+        $tenant->loadMissing(['settings', 'attendanceSettings', 'locations', 'btnGiroDestination']);
+        $settings = $tenant->settings;
+        $attendance = $tenant->attendanceSettings;
+        $locations = $tenant->locations->keyBy('slot');
         $primaryLocation = $locations->get(1);
         $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($locations->max('slot') ?? 1)));
         $defaults = [
             'attendance_location_count' => $locationCount,
             'timezone' => $settings?->timezone ?: TenantTimezone::DEFAULT,
-            'location_address' => $primaryLocation?->address ?? $this->tenant->address,
+            'location_address' => $primaryLocation?->address ?? $tenant->address,
             'location_name' => $primaryLocation?->name ?? 'Lokasi 1',
             'location_province' => $primaryLocation?->province,
             'location_city' => $primaryLocation?->city,
@@ -410,6 +619,40 @@ class TenantProfile extends EditTenantProfile
             'attendance_radius_meters' => $attendance?->radius_meters,
             'attendance_require_selfie' => $attendance?->require_selfie,
         ];
+
+        $contacts = collect($tenant->admin_contacts ?? [])
+            ->map(function (array $contact): ?array {
+                $type = $contact['type'] ?? null;
+                $name = $contact['name'] ?? $contact['label'] ?? null;
+                $number = $contact['number'] ?? ($type === 'phone' ? ($contact['value'] ?? null) : null);
+
+                if (! filled($number)) {
+                    return null;
+                }
+
+                return [
+                    ...(isset($contact['contact_id']) ? ['contact_id' => $contact['contact_id']] : []),
+                    'name' => filled($name) ? $name : 'Kontak Admin',
+                    'number' => $number,
+                ];
+            })
+            ->filter()
+            ->values();
+
+        $data['admin_contacts'] = $contacts->all();
+        $giroDestination = $tenant->btnGiroDestination;
+        $data['giro_bank_identifier'] = $giroDestination?->bank_identifier ?? 'BTN';
+        $data['giro_account_number'] = $giroDestination?->account_number_encrypted;
+        $data['giro_account_name'] = $giroDestination?->account_name_encrypted;
+
+        if (! filled($data['email'] ?? null)) {
+            $legacyEmail = collect($tenant->admin_contacts ?? [])
+                ->first(fn (array $contact): bool => ($contact['type'] ?? null) === 'email');
+
+            if (filled($legacyEmail['value'] ?? null)) {
+                $data['email'] = $legacyEmail['value'];
+            }
+        }
 
         for ($slot = 2; $slot <= $locationCount; $slot++) {
             $location = $locations->get($slot);
@@ -435,16 +678,78 @@ class TenantProfile extends EditTenantProfile
             abort(403);
         }
 
-        if ($this->canUpdateProfile()) {
-            $tenant->update(array_intersect_key($data, array_flip(['name', 'email', 'phone', 'logo_path'])));
+        abort_unless((string) $user->tenant_id === (string) $tenant->getKey(), 403);
+
+        $hasLocationData = array_key_exists('attendance_location_count', $data);
+        $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
+
+        if ($this->canUpdateLocation() && $hasLocationData) {
+            $coordinateRules = [];
+            $coordinateAttributes = [];
+
+            for ($slot = 1; $slot <= $locationCount; $slot++) {
+                $fields = $this->attendanceLocationFieldNames($slot);
+                $coordinateRules[$fields['latitude']] = ['required', 'numeric', 'between:-90,90'];
+                $coordinateRules[$fields['longitude']] = ['required', 'numeric', 'between:-180,180'];
+                $coordinateAttributes[$fields['latitude']] = 'latitude';
+                $coordinateAttributes[$fields['longitude']] = 'longitude';
+            }
+
+            Validator::make($data, $coordinateRules, [], $coordinateAttributes)->validate();
         }
 
-        $locationCount = max(1, min(self::MAX_ATTENDANCE_LOCATIONS, (int) ($data['attendance_location_count'] ?? 1)));
+        $profileFieldNames = [
+            'name',
+            'email',
+            'logo_path',
+            'academy_code',
+            'owner_name',
+            'founded_at',
+            'short_name',
+            'official_nickname',
+            'description',
+            'phone',
+            'admin_contacts',
+            'main_address',
+            'main_province',
+            'main_city',
+            'main_district',
+            'main_postal_code',
+        ];
+
+        $profileData = array_intersect_key($data, array_flip($profileFieldNames));
+
+        if ($this->canUpdateProfile() && $profileData !== []) {
+            if (array_key_exists('admin_contacts', $profileData)) {
+                $profileData['admin_contacts'] = $this->normalizeAdminContacts($profileData['admin_contacts']);
+            }
+
+            $tenant->update($profileData);
+        }
+
+        if (
+            $this->canUpdateProfile()
+            && (array_key_exists('giro_account_number', $data) || array_key_exists('giro_account_name', $data))
+        ) {
+            app(TenantBtnGiroDestinationWriter::class)->save(
+                $tenant,
+                filled($data['giro_account_number'] ?? null) ? (string) $data['giro_account_number'] : null,
+                filled($data['giro_account_name'] ?? null) ? (string) $data['giro_account_name'] : null,
+                $user,
+            );
+        }
+
         $primaryLatitude = $this->normalizeCoordinate($data['maps_latitude'] ?? null);
         $primaryLongitude = $this->normalizeCoordinate($data['maps_longitude'] ?? null);
 
-        if ($this->canUpdateLocation()) {
+        if ($this->canUpdateLocation() && $hasLocationData) {
             $tenant->locations()->where('slot', '>', $locationCount)->delete();
+            $existingLocations = $tenant->locations()
+                ->whereIn('slot', range(1, $locationCount))
+                ->get()
+                ->keyBy('slot');
+            $now = now();
+            $locationRows = [];
 
             for ($slot = 1; $slot <= $locationCount; $slot++) {
                 $fields = $this->attendanceLocationFieldNames($slot);
@@ -453,7 +758,11 @@ class TenantProfile extends EditTenantProfile
 
                 abort_unless($latitude !== null && $longitude !== null, 422);
 
-                $tenant->locations()->updateOrCreate(['slot' => $slot], [
+                $existingLocation = $existingLocations->get($slot);
+                $locationRows[] = [
+                    'id' => $existingLocation?->getKey() ?? (string) Str::uuid(),
+                    'tenant_id' => $tenant->getKey(),
+                    'slot' => $slot,
                     'name' => $data[$fields['name']],
                     'address' => $data[$fields['address']] ?? null,
                     'province' => $slot === 1 ? ($data[$fields['province']] ?? null) : null,
@@ -465,7 +774,9 @@ class TenantProfile extends EditTenantProfile
                     'maps_embed_url' => "https://maps.google.com/maps?q={$latitude},{$longitude}&z=16&output=embed",
                     'maps_latitude' => $latitude,
                     'maps_longitude' => $longitude,
-                ]);
+                    'created_at' => $existingLocation?->created_at ?? $now,
+                    'updated_at' => $now,
+                ];
 
                 if ($slot === 1) {
                     $primaryLatitude = $latitude;
@@ -473,18 +784,40 @@ class TenantProfile extends EditTenantProfile
                 }
             }
 
-            $tenant->update(['address' => $data['location_address']]);
+            $tenant->locations()->upsert(
+                $locationRows,
+                ['tenant_id', 'slot'],
+                [
+                    'name',
+                    'address',
+                    'province',
+                    'city',
+                    'district',
+                    'postal_code',
+                    'maps_place_id',
+                    'maps_formatted_address',
+                    'maps_embed_url',
+                    'maps_latitude',
+                    'maps_longitude',
+                    'updated_at',
+                ],
+            );
         }
 
-        if ($this->canUpdateSettings()) {
-            $settings = $tenant->settings;
-
+        if ($this->canUpdateSettings() && array_key_exists('timezone', $data)) {
             $tenant->settings()->updateOrCreate([], [
                 'timezone' => $data['timezone'],
             ]);
         }
 
-        if ($this->canUpdateAttendance()) {
+        $attendanceFieldNames = [
+            'work_start_time',
+            'late_tolerance_minutes',
+            'attendance_radius_meters',
+            'attendance_require_selfie',
+        ];
+
+        if ($this->canUpdateAttendance() && array_intersect($attendanceFieldNames, array_keys($data)) !== []) {
             $tenant->attendanceSettings()->updateOrCreate([], [
                 'latitude' => $primaryLatitude,
                 'longitude' => $primaryLongitude,
@@ -501,6 +834,101 @@ class TenantProfile extends EditTenantProfile
     private function normalizeCoordinate(mixed $value): ?string
     {
         return filled($value) ? number_format((float) $value, 7, '.', '') : null;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateAcademyContactNumbers(array $data): void
+    {
+        $phone = $data['phone'] ?? null;
+        $existingPhone = (string) ($this->tenant->phone ?? '');
+        $matchesExistingPhone = $existingPhone !== ''
+            && (
+                $existingPhone === (string) $phone
+                || preg_replace('/[^0-9]/', '', $existingPhone) === (string) $phone
+            );
+        $contacts = $data['admin_contacts'] ?? [];
+
+        $existingContacts = array_values($this->tenant->admin_contacts ?? []);
+        $rules = [
+            'phone' => $matchesExistingPhone
+                ? ['nullable', 'string']
+                : ['nullable', 'string', 'regex:/^[0-9]+$/'],
+            'admin_contacts' => ['array'],
+        ];
+        $position = 0;
+
+        foreach (is_array($contacts) ? $contacts : [] as $index => $contact) {
+            $contactId = is_array($contact) ? ($contact['contact_id'] ?? null) : null;
+            $existingContact = collect($existingContacts)->first(
+                fn (array $existing): bool => filled($contactId)
+                    && (string) ($existing['contact_id'] ?? '') === (string) $contactId,
+            );
+            $existingContact ??= $existingContacts[$position] ?? null;
+            $existingNumber = is_array($existingContact) ? (string) ($existingContact['number'] ?? '') : '';
+            $submittedNumber = is_array($contact) ? (string) ($contact['number'] ?? '') : '';
+            $matchesExistingNumber = $existingNumber !== ''
+                && (
+                    $existingNumber === $submittedNumber
+                    || preg_replace('/[^0-9]/', '', $existingNumber) === $submittedNumber
+                );
+
+            $rules["admin_contacts.{$index}.number"] = $matchesExistingNumber
+                ? ['required', 'string']
+                : ['required', 'string', 'regex:/^[0-9]+$/'];
+            $position++;
+        }
+
+        Validator::make(
+            ['admin_contacts' => $contacts],
+            $rules,
+            [],
+            ['admin_contacts.*.number' => 'nomor kontak aktif'],
+        )->validate();
+    }
+
+    /** @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function preserveExistingAcademyPhone(array $data): array
+    {
+        $currentPhone = $this->tenant->phone;
+        $submittedPhone = preg_replace('/[^0-9]/', '', (string) ($data['phone'] ?? ''));
+        $normalizedSubmittedPhone = str_starts_with($submittedPhone, '62')
+            ? '0' . substr($submittedPhone, 2)
+            : $submittedPhone;
+        $currentPhoneDigits = preg_replace('/[^0-9]/', '', (string) $currentPhone);
+        $normalizedCurrentPhone = str_starts_with($currentPhoneDigits, '62')
+            ? '0' . substr($currentPhoneDigits, 2)
+            : $currentPhoneDigits;
+
+        if (
+            array_key_exists('phone', $data)
+            && filled($currentPhone)
+            && $normalizedCurrentPhone === $normalizedSubmittedPhone
+        ) {
+            $data['phone'] = $currentPhone;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $contacts
+     * @return array<int, array{name: string, number: string}>
+     */
+    private function normalizeAdminContacts(array $contacts): array
+    {
+        return collect($contacts)
+            ->filter(fn (array $contact): bool => filled($contact['name'] ?? null) && filled($contact['number'] ?? null))
+            ->map(fn (array $contact): array => [
+                ...(filled($contact['contact_id'] ?? null)
+                    ? ['contact_id' => (string) $contact['contact_id']]
+                    : (config('phone_registry.writes_enabled', false) ? ['contact_id' => (string) Str::uuid()] : [])),
+                'name' => (string) $contact['name'],
+                'number' => (string) $contact['number'],
+            ])
+            ->values()
+            ->all();
     }
 
     private function currentAttendanceLocationCount(): int
@@ -595,5 +1023,15 @@ class TenantProfile extends EditTenantProfile
     private function canViewLocation(): bool
     {
         return $this->canView($this->tenant);
+    }
+
+    private function savedGiroAccountNumber(): string
+    {
+        $tenant = $this->tenant;
+        $accountNumber = $tenant instanceof Tenant ? $tenant->btnGiroDestination?->account_number_encrypted : null;
+
+        return $accountNumber === null
+            ? 'Belum ada rekening tersimpan.'
+            : "Rekening tersimpan: {$accountNumber}. Isi nomor baru jika ingin menggantinya.";
     }
 }

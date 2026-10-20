@@ -48,7 +48,7 @@ class ManageEmployees extends ManageTenantRecords
             Action::make('exportEmployees')
                 ->label('Export Excel')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->url(route('employees.export'), shouldOpenInNewTab: true)
+                ->url(fn (): string => route('employees.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => EmployeeResource::canViewAny()),
             Action::make('importEmployees')
                 ->label('Import Official')
@@ -70,7 +70,7 @@ class ManageEmployees extends ManageTenantRecords
                             ])->fullWidth(),
                         ]),
                     Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Maksimal 10 MB.')
+                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
                         ->schema([
                             FileUpload::make('file')
                                 ->label('File Excel Official')
@@ -82,7 +82,7 @@ class ManageEmployees extends ManageTenantRecords
                                 ->storeFiles(false)
                                 ->maxSize(10240)
                                 ->required()
-                                ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses.'),
+                                ->helperText('Unggah sheet pertama dari template setelah diisi. Sheet contoh tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                         ]),
                 ])
                 ->action(function (array $data, Component $livewire): void {
@@ -144,5 +144,21 @@ class ManageEmployees extends ManageTenantRecords
                 })
                 ->visible(fn (): bool => EmployeeResource::canCreate()),
         ];
+    }
+
+    /** @return array<string, array{value: mixed}> */
+    protected function getExportFilters(): array
+    {
+        $filters = [];
+
+        foreach (['status', 'employee_role', 'gender', 'religion'] as $filter) {
+            $value = data_get($this->tableFilters, "{$filter}.value");
+
+            if (filled($value)) {
+                $filters[$filter] = ['value' => $value];
+            }
+        }
+
+        return $filters;
     }
 }

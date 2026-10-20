@@ -12,16 +12,19 @@ final class UsernameGenerator
 {
     private const MAX_ATTEMPTS = 20;
 
+    public function __construct(private TenantCodePrefix $tenantCodePrefix) {}
+
     public function generate(string $tenantId, string $name, ?Closure $suffixGenerator = null): string
     {
         $base = $this->baseFromName($name);
+        $tenantPrefix = $this->tenantCodePrefix->forTenant($tenantId);
 
         for ($attempt = 0; $attempt < self::MAX_ATTEMPTS; $attempt++) {
             $suffix = $suffixGenerator instanceof Closure
                 ? ($suffixGenerator)()
-                : random_int(0, 99999);
-            $suffix = max(0, min(99999, (int) $suffix));
-            $candidate = $base . str_pad((string) $suffix, 5, '0', STR_PAD_LEFT);
+                : random_int(0, 999);
+            $suffix = max(0, min(999, (int) $suffix));
+            $candidate = $base . $tenantPrefix . str_pad((string) $suffix, 3, '0', STR_PAD_LEFT);
 
             if (! User::query()
                 ->where('tenant_id', $tenantId)
@@ -58,7 +61,7 @@ final class UsernameGenerator
 
         $base = count($parts) === 1
             ? $parts[0]
-            : $parts[0] . '.' . $parts[array_key_last($parts)];
+            : $parts[0] . '_' . $parts[array_key_last($parts)];
 
         return Str::substr($base, 0, 145);
     }

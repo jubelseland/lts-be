@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             DevelopmentAdminSeeder::class,
             DevelopmentRoleUsersSeeder::class,
             DevelopmentSecondTenantSeeder::class,
+            PaymentMethodSeeder::class,
         ]);
     }
 }

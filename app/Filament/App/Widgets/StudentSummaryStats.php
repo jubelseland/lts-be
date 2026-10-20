@@ -29,13 +29,22 @@ class StudentSummaryStats extends Widget
         $query = Filament::getCurrentPanel() === null
             ? StudentResource::getEloquentQuery()
             : $this->getPageTableQuery();
-        $total = (clone $query)->count();
-        $active = (clone $query)->where('player_status', 'active')->count();
-        $pendingReview = (clone $query)->whereIn('registration_status', ['submitted', 'under_review'])->count();
-        $readyToActivate = (clone $query)
-            ->where('registration_status', 'accepted')
-            ->whereIn('player_status', ['pending', 'inactive'])
-            ->count();
+        $summary = (clone $query)
+            ->without('user')
+            ->reorder()
+            ->select([])
+            ->selectRaw(
+                'COUNT(*) as total_students,
+                COALESCE(SUM(CASE WHEN students.player_status = ? THEN 1 ELSE 0 END), 0) as active_students,
+                COALESCE(SUM(CASE WHEN students.registration_status IN (?, ?) THEN 1 ELSE 0 END), 0) as pending_review,
+                COALESCE(SUM(CASE WHEN students.registration_status = ? AND students.player_status IN (?, ?) THEN 1 ELSE 0 END), 0) as ready_to_activate',
+                ['active', 'submitted', 'under_review', 'accepted', 'pending', 'inactive'],
+            )
+            ->first();
+        $total = (int) ($summary?->total_students ?? 0);
+        $active = (int) ($summary?->active_students ?? 0);
+        $pendingReview = (int) ($summary?->pending_review ?? 0);
+        $readyToActivate = (int) ($summary?->ready_to_activate ?? 0);
 
         return [
             'cards' => [

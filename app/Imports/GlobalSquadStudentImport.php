@@ -6,8 +6,8 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentAge;
 use App\Support\TenantTimezone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -60,7 +60,7 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
                 continue;
             }
 
-            if ($student->birth_date?->age !== $squad->ageClass?->age) {
+            if (StudentAge::fromBirthDate($student->birth_date) !== $squad->ageClass?->age) {
                 $errors[] = "Baris {$rowNumber}: usia siswa tidak sesuai dengan kelompok usia Tim {$squad->name}.";
 
                 continue;
@@ -143,8 +143,7 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
     {
         return [
             'kode_tim' => ['required', 'string', 'max:50'],
-            'nisn_siswa' => ['nullable', 'string', 'max:32', 'required_without:email_akun'],
-            'email_akun' => ['nullable', 'email', 'max:255', 'required_without:nisn_siswa'],
+            'kode_siswa' => ['required', 'string', 'regex:/^\d{6}$/'],
             'tanggal_mulai' => ['nullable', 'date'],
             'catatan' => ['nullable', 'string', 'max:1000'],
         ];
@@ -155,9 +154,8 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
     {
         return [
             '*.kode_tim.required' => 'Kode Tim wajib diisi.',
-            '*.nisn_siswa.required_without' => 'Isi salah satu identitas siswa: NISN atau email akun.',
-            '*.email_akun.required_without' => 'Isi salah satu identitas siswa: NISN atau email akun.',
-            '*.email_akun.email' => 'Email akun harus berupa email yang valid.',
+            '*.kode_siswa.required' => 'Kode siswa wajib diisi.',
+            '*.kode_siswa.regex' => 'Kode siswa harus terdiri dari 6 angka.',
             '*.tanggal_mulai.date' => 'Tanggal mulai harus berformat tanggal yang valid.',
         ];
     }
@@ -166,10 +164,7 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
     public function prepareForValidation(array $data, int $index): array
     {
         $data['kode_tim'] = $this->normalizeString($data['kode_tim'] ?? null);
-        $data['nisn_siswa'] = $this->normalizeString($data['nisn_siswa'] ?? null);
-        $data['email_akun'] = ($email = $this->normalizeString($data['email_akun'] ?? null)) === null
-            ? null
-            : mb_strtolower($email);
+        $data['kode_siswa'] = $this->normalizeString($data['kode_siswa'] ?? null);
         $data['tanggal_mulai'] = $this->normalizeDate($data['tanggal_mulai'] ?? null);
         $data['catatan'] = $this->normalizeString($data['catatan'] ?? null);
 
@@ -184,43 +179,17 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
     /** @param Collection<string, mixed> $row */
     private function findStudent(Collection $row, array &$errors, int $rowNumber): ?Student
     {
-        $nisn = $row['nisn_siswa'] ?? null;
-        $email = $row['email_akun'] ?? null;
-        $nisnStudents = $nisn === null ? collect() : Student::query()
+        $studentCode = $row['kode_siswa'] ?? null;
+        $student = Student::query()
             ->where('tenant_id', $this->actor->tenant_id)
-            ->where('nisn', $nisn)
-            ->get();
-        $emailStudents = $email === null ? collect() : Student::query()
-            ->where('tenant_id', $this->actor->tenant_id)
-            ->whereHas('user', fn (Builder $query): Builder => $query->whereRaw('LOWER(email) = ?', [$email]))
-            ->get();
+            ->where('student_code', $studentCode)
+            ->first();
 
-        if ($nisn !== null && $nisnStudents->count() !== 1) {
-            $errors[] = $nisnStudents->isEmpty()
-                ? "Baris {$rowNumber}: siswa dengan NISN '{$nisn}' tidak ditemukan."
-                : "Baris {$rowNumber}: NISN '{$nisn}' tidak unik.";
-
-            return null;
+        if (! $student instanceof Student) {
+            $errors[] = "Baris {$rowNumber}: siswa dengan kode '{$studentCode}' tidak ditemukan pada Akademi ini.";
         }
 
-        if ($email !== null && $emailStudents->count() !== 1) {
-            $errors[] = $emailStudents->isEmpty()
-                ? "Baris {$rowNumber}: siswa dengan email akun '{$email}' tidak ditemukan."
-                : "Baris {$rowNumber}: email akun '{$email}' tidak unik.";
-
-            return null;
-        }
-
-        $nisnStudent = $nisnStudents->first();
-        $emailStudent = $emailStudents->first();
-
-        if ($nisnStudent !== null && $emailStudent !== null && (string) $nisnStudent->getKey() !== (string) $emailStudent->getKey()) {
-            $errors[] = "Baris {$rowNumber}: NISN dan email akun tidak merujuk siswa yang sama.";
-
-            return null;
-        }
-
-        return $nisnStudent ?? $emailStudent;
+        return $student;
     }
 
     private function normalizeDate(mixed $value): mixed
