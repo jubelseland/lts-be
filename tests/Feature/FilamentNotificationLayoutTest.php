@@ -12,9 +12,12 @@ test('database notification header styles keep filters and actions compact', fun
     expect($theme)
         ->toContain('.ssb-notification-reference-header__top')
         ->toContain('.ssb-notification-reference-header__tabs')
+        ->toContain('flex-wrap: wrap !important;')
+        ->toContain('flex: 1 1 14rem !important;')
+        ->toContain('flex: 0 1 auto !important;')
         ->toContain('[data-fi-modal-id="database-notifications"] > .fi-modal-window-ctn')
+        ->toContain('inset: 4.5rem 2rem 1rem auto !important;')
         ->toContain('justify-content: flex-end !important;')
-        ->toContain('padding: 6.75rem clamp(1rem, 6.5vw, 5rem) 1rem !important;')
         ->toContain('width: min(31.5rem, calc(100vw - 1rem)) !important;')
         ->toContain('.ssb-notification-reference-empty');
 });

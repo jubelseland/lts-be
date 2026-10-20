@@ -5413,12 +5413,39 @@
 /* Keep the teleported notification popover anchored under the top-right toolbar. */
 [data-fi-modal-id="database-notifications"] > .fi-modal-window-ctn {
     position: fixed !important;
-    inset: 0 !important;
+    inset: 4.5rem 2rem 1rem auto !important;
     display: flex !important;
     align-items: flex-start !important;
     justify-content: flex-end !important;
+    min-height: auto !important;
     box-sizing: border-box !important;
-    padding: 6.75rem clamp(1rem, 6.5vw, 5rem) 1rem !important;
+    padding: 0 !important;
+    z-index: 51 !important;
+}
+
+[data-fi-modal-id="database-notifications"] .ssb-notification-reference-header__tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    column-gap: 0.75rem !important;
+    row-gap: 0.35rem !important;
+}
+
+[data-fi-modal-id="database-notifications"] .ssb-notification-reference-tabs {
+    flex: 1 1 14rem !important;
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+}
+
+[data-fi-modal-id="database-notifications"] .ssb-notification-header__actions {
+    flex: 0 1 auto !important;
+    justify-content: flex-end !important;
+    margin-inline-start: auto !important;
+}
+
+[data-fi-modal-id="database-notifications"] .ssb-notification-reference-read-all {
+    max-width: 100%;
+    white-space: nowrap;
 }
 
 [data-fi-modal-id="database-notifications"] .fi-modal-window {
@@ -5428,7 +5455,7 @@
 
 @media (max-width: 639px) {
     [data-fi-modal-id="database-notifications"] > .fi-modal-window-ctn {
-        padding: 5.5rem 0.75rem 0.75rem !important;
+        inset: 5.5rem 0.75rem 0.75rem !important;
     }
 
     [data-fi-modal-id="database-notifications"] .fi-modal-window {
