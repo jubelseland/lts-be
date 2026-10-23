@@ -81,6 +81,17 @@ jobs:
 
           test "$REVISION" = "${{ github.sha }}"
 
+      - name: Verify final image PHP runtime
+        env:
+          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+        run: |
+          PHP_VERSION="$(docker run --rm --entrypoint php "$IMAGE" -r 'echo PHP_VERSION;')"
+
+          echo "EXPECTED=8.3.36"
+          echo "ACTUAL=$PHP_VERSION"
+
+          test "$PHP_VERSION" = "8.3.36"
+
       - name: Push immutable image
         env:
           IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}

@@ -8,7 +8,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "~8.3.36",
         "barryvdh/laravel-dompdf": "^3.1",
         "charrafimed/global-search-modal": "^5.0",
         "f9webltd/simple-qrcode": "^5.0",
@@ -99,7 +99,7 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "platform": {
-            "php": "8.3.33"
+            "php": "8.3.36"
         },
         "allow-plugins": {
             "composer/package-versions-deprecated": true,
