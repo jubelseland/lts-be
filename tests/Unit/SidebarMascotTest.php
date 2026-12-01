@@ -37,6 +37,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => null,
         'initials' => 'DA',
+        'isLtsTenantMode' => false,
     ])->render();
 
     expect($html)
@@ -94,6 +95,7 @@ test('sidebar account footer shows the stored avatar photo when a url is present
         'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => 'https://cdn.example/avatars/dewi.webp',
         'initials' => 'DA',
+        'isLtsTenantMode' => false,
     ])->render();
 
     expect($html)

@@ -572,7 +572,14 @@ function btnPaymentEventFixture(): array
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
     $studentRole = Role::factory()->create(['tenant_id' => $tenant->id, 'code' => 'siswa']);
     $studentRole->users()->attach($user->id);
-    $student = Student::factory()->create(['tenant_id' => $tenant->id, 'user_id' => $user->id, 'phone' => null, 'name' => 'Test BTN Student']);
+    $student = Student::factory()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'phone' => null,
+        'name' => 'Test BTN Student',
+        'registration_status' => 'accepted',
+        'player_status' => 'active',
+    ]);
     $student->forceFill(['canonical_identity_id' => $identity->id])->saveQuietly();
     $billType = BillType::factory()->create(['tenant_id' => $tenant->id]);
     $bill = FinanceBill::factory()->create([

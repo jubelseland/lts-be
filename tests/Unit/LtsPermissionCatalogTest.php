@@ -28,5 +28,5 @@ test('the LTS catalog exposes the specified namespaced permission keys', functio
         'lts-users.manage',
         'lts-roles.manage',
     )->and($permissions)->not->toContain('cms.galleries.manage')
-        ->and(count($permissions))->toBe(34);
+        ->and(count($permissions))->toBe(38);
 });
