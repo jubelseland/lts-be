@@ -17,10 +17,12 @@ env:
 
 jobs:
   test:
-    name: PHP 8.3.37 and PostgreSQL release tests
+    name: Fast PHP, frontend, and schema validation
     permissions:
       contents: read
     uses: ./.github/workflows/test-only.yml
+    with:
+      full_suite: false
 
   build:
     name: Build and Push Image

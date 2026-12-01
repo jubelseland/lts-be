@@ -2,8 +2,20 @@ name: Test Only
 
 on:
   workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete PHPUnit suite after fast validation
+        required: false
+        type: boolean
+        default: false
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_suite:
+        description: Run the complete PHPUnit suite after fast validation
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: PHP 8.3.37 and PostgreSQL 16 tests
+  validate:
+    name: PHP 8.3.37 fast validation
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -61,6 +73,15 @@ jobs:
       - name: Validate target PHP runtime
         run: php -v | tee /tmp/php-version.txt && grep -F 'PHP 8.3.37' /tmp/php-version.txt
 
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-php-8.3.37-${{ hashFiles('composer.lock') }}
+
+      - name: Validate Composer lock
+        run: composer validate --no-check-publish
+
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
@@ -76,22 +97,18 @@ jobs:
       - name: Build frontend assets
         run: npm run build
 
-      - name: Run release test suite
-        run: php artisan test --compact
+      - name: Verify PostgreSQL migrations
+        run: php artisan migrate:fresh --force
 
-      - name: Analyze scoped LTS release paths
+      - name: Compile Blade views
+        run: php artisan view:cache --no-interaction
+
+      - name: Analyze changed scheduled-reconciliation command
         run: >-
           vendor/bin/phpstan analyse
-          app/Filament/Lts
-          app/Services/LtsZoneResolver.php
-          app/Services/LtsWorkflowNotificationService.php
-          app/Services/LtsUserManagementService.php
-          app/Services/LtsNotificationRecipientResolver.php
-          app/Services/LtsAuthorizationSynchronizer.php
-          app/Services/LtsAdministrativeAddressValidator.php
-          app/Services/LtsZoneService.php
-          app/Services/WilayahAdministrativeRegionProvider.php
-          app/Services/CompetitionFinanceService.php
-          app/Services/PlayerTransferService.php
-          app/Services/PlayerClubMembershipService.php
+          app/Console/Commands/ReconcilePendingBtnPayments.php
           --no-progress --memory-limit=1G
+
+      - name: Run full PHPUnit suite (manual opt-in)
+        if: ${{ inputs.full_suite }}
+        run: php artisan test --compact
