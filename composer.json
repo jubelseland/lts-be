@@ -8,7 +8,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "~8.3.36",
+        "php": "~8.3.37",
         "achyutn/filament-log-viewer": "2.5",
         "aliziodev/laravel-wilayah": "^1.0.73",
         "barryvdh/laravel-dompdf": "^3.1",
@@ -101,7 +101,7 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "platform": {
-            "php": "8.3.36"
+            "php": "8.3.37"
         },
         "allow-plugins": {
             "composer/package-versions-deprecated": true,

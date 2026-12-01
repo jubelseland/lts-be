@@ -17,7 +17,7 @@ env:
 
 jobs:
   test:
-    name: PHP 8.3.36 and PostgreSQL release tests
+    name: PHP 8.3.37 and PostgreSQL release tests
     permissions:
       contents: read
     uses: ./.github/workflows/test-only.yml
@@ -95,10 +95,10 @@ jobs:
         run: |
           PHP_VERSION="$(docker run --rm --entrypoint php "$IMAGE" -r 'echo PHP_VERSION;')"
 
-          echo "EXPECTED=8.3.36"
+          echo "EXPECTED=8.3.37"
           echo "ACTUAL=$PHP_VERSION"
 
-          test "$PHP_VERSION" = "8.3.36"
+          test "$PHP_VERSION" = "8.3.37"
 
       - name: Push immutable image
         env:

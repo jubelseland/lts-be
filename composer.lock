@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2b47f706fb99ab532e68f17da8cab110",
+    "content-hash": "a48d7f9b263256e663f58f263225af4f",
     "packages": [
         {
             "name": "achyutn/filament-log-viewer",
@@ -17896,11 +17896,11 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "~8.3.36"
+        "php": "~8.3.37"
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.3.36"
+        "php": "8.3.37"
     },
     "plugin-api-version": "2.9.0"
 }
