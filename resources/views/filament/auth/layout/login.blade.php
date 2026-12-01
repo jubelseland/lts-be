@@ -29,7 +29,7 @@
                 <div class="sky-login-copy">
                     <p class="sky-login-copy-badge">Liga TopSkor Indonesia</p>
                     <h2 class="sky-login-copy-title">Ekosistem Digital Sepak Bola Terlengkap.</h2>
-                    <p class="sky-login-copy-text">Satu panel terpadu untuk pengelolaan akademi, jadwal latihan, dan pembinaan talenta muda Indonesia.</p>
+                    <p class="sky-login-copy-text">Satu ekosistem terpadu untuk mengelola akademi, kompetisi, dan pembinaan talenta muda Indonesia.</p>
                 </div>
             @endif
         </aside>

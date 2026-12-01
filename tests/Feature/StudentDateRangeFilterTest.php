@@ -161,7 +161,7 @@ test('student list shows and filters current team and exports only matching stud
     ]))->assertOk();
 
     Excel::assertDownloaded('data-siswa.xlsx', function (StudentExport $export): bool {
-        $names = $export->collection()->pluck(0);
+        $names = $export->collection()->pluck(1);
 
         return $names->contains('Siswa Tim Garuda')
             && ! $names->contains('Siswa Tim Elang')
@@ -280,7 +280,7 @@ test('student export applies the selected date range', function (): void {
     ]))->assertOk();
 
     Excel::assertDownloaded('data-siswa.xlsx', function (StudentExport $export) use ($studentInRange, $studentOutsideRange): bool {
-        $names = $export->collection()->pluck(0);
+        $names = $export->collection()->pluck(1);
 
         return $names->contains($studentInRange->name)
             && ! $names->contains($studentOutsideRange->name);
@@ -311,7 +311,7 @@ test('student export receives and applies the selected age group', function (): 
     $this->get(route('students.export', ['filters' => $filters]))->assertOk();
 
     Excel::assertDownloaded('data-siswa.xlsx', function (StudentExport $export) use ($studentAge12, $studentAge13): bool {
-        $names = $export->collection()->pluck(0);
+        $names = $export->collection()->pluck(1);
 
         return $names->contains($studentAge12->name)
             && ! $names->contains($studentAge13->name)

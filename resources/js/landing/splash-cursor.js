@@ -24,11 +24,11 @@ export function mountSplashCursor(canvas, options = {}) {
 
     const config = {
         SIM_RESOLUTION: 128,
-        DYE_RESOLUTION: 1440,
+        DYE_RESOLUTION: 720,
         DENSITY_DISSIPATION: 3.5,
         VELOCITY_DISSIPATION: 2,
         PRESSURE: 0.1,
-        PRESSURE_ITERATIONS: 20,
+        PRESSURE_ITERATIONS: 10,
         CURL: 3,
         SPLAT_RADIUS: 0.2,
         SPLAT_FORCE: 6000,
@@ -762,6 +762,8 @@ export function mountSplashCursor(canvas, options = {}) {
     initFramebuffers()
 
     let lastUpdateTime = Date.now()
+    let lastInputTime = 0
+    let lastFrameTime = 0
     let colorUpdateTimer = 0
 
     function scaleByPixelRatio(input) {
@@ -896,7 +898,7 @@ export function mountSplashCursor(canvas, options = {}) {
 
     function calcDeltaTime() {
         const now = Date.now()
-        const dt = Math.min((now - lastUpdateTime) / 1000, 0.016666)
+        const dt = Math.min((now - lastUpdateTime) / 1000, 0.033333)
         lastUpdateTime = now
 
         return dt
@@ -1110,6 +1112,23 @@ export function mountSplashCursor(canvas, options = {}) {
             return
         }
 
+        if (document.hidden || performance.now() - lastInputTime > 1500) {
+            started = false
+            animationId = 0
+
+            return
+        }
+
+        const now = performance.now()
+
+        if (now - lastFrameTime < 1000 / 30) {
+            animationId = requestAnimationFrame(updateFrame)
+
+            return
+        }
+
+        lastFrameTime = now
+
         const dt = calcDeltaTime()
 
         if (resizeCanvas()) {
@@ -1126,16 +1145,24 @@ export function mountSplashCursor(canvas, options = {}) {
     }
 
     function startLoop() {
-        if (started || disposed) {
+        if (disposed) {
+            return
+        }
+
+        lastInputTime = performance.now()
+
+        if (started) {
             return
         }
 
         started = true
+        lastUpdateTime = Date.now()
         updateFrame()
     }
 
     on(window, 'mousedown', (event) => {
         const pointer = pointers[0]
+        startLoop()
         updatePointerDownData(pointer, -1, scaleByPixelRatio(event.clientX), scaleByPixelRatio(event.clientY))
         clickSplat(pointer)
     })
@@ -1155,6 +1182,7 @@ export function mountSplashCursor(canvas, options = {}) {
     on(document.body, 'mousemove', handleFirstMouseMove)
     on(window, 'mousemove', (event) => {
         const pointer = pointers[0]
+        startLoop()
         updatePointerMoveData(
             pointer,
             scaleByPixelRatio(event.clientX),
@@ -1188,6 +1216,7 @@ export function mountSplashCursor(canvas, options = {}) {
                 return
             }
 
+            startLoop()
             updatePointerDownData(pointer, touch.identifier, scaleByPixelRatio(touch.clientX), scaleByPixelRatio(touch.clientY))
         },
         false,
@@ -1203,6 +1232,7 @@ export function mountSplashCursor(canvas, options = {}) {
                 return
             }
 
+            startLoop()
             updatePointerMoveData(pointer, scaleByPixelRatio(touch.clientX), scaleByPixelRatio(touch.clientY), pointer.color)
         },
         false,

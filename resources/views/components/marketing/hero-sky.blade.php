@@ -3,7 +3,7 @@
 
     {{-- Stadium & Field Scenic Background (bg.png) --}}
     <img
-        src="{{ asset('images/lts/bg.png') }}"
+        src="{{ asset('images/lts/bg.jpg') }}"
         alt=""
         class="absolute inset-0 size-full object-cover object-bottom md:object-center"
     >

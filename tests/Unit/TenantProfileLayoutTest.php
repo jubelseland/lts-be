@@ -39,18 +39,12 @@ test('sidebar brand logos match the landing brand marks', function (): void {
     $collapseToggle = (string) file_get_contents(base_path('resources/views/filament/ssb/sidebar-collapse-toggle.blade.php'));
 
     expect($logo)
-        ->toContain('src="/images/landing/bb-logo.png"')
-        ->toContain('width="48"')
-        ->toContain('height="48"')
-        ->toContain('src="/images/landing/fcb.webp"')
-        ->toContain('alt="FC Bayern München"')
-        ->toContain('width="40"')
-        ->toContain('height="40"');
+        ->toContain('images/landing/logo-lts.png')
+        ->toContain('alt="Liga TopSkor Indonesia"');
 
     expect($collapseToggle)
-        ->toContain('src="/images/landing/bb-logo.png"')
-        ->toContain('width="48"')
-        ->toContain('height="48"');
+        ->toContain('images/landing/logo-lts.png')
+        ->toContain('alt="Buka sidebar"');
 });
 
 test('sidebar navigation adds full-label tooltips', function (): void {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\DeleteTenantLogo;
 use App\Models\Concerns\SyncsPhoneRegistry;
+use App\Services\TenantSubdomainRegistry;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,7 @@ class Tenant extends Model
     protected $fillable = [
         'name',
         'slug',
+        'subdomain',
         'academy_code',
         'owner_name',
         'founded_at',
@@ -52,6 +54,12 @@ class Tenant extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Tenant $tenant): void {
+            if (blank($tenant->subdomain)) {
+                $tenant->subdomain = app(TenantSubdomainRegistry::class)->suggest((string) ($tenant->slug ?: $tenant->name));
+            }
+        });
+
         static::created(function (Tenant $tenant): void {
             if (Schema::hasTable('payment_methods')) {
                 PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
@@ -95,6 +103,18 @@ class Tenant extends Model
         return $this->hasMany(Student::class);
     }
 
+    /** @return HasMany<TournamentTeam, $this> */
+    public function tournamentTeams(): HasMany
+    {
+        return $this->hasMany(TournamentTeam::class);
+    }
+
+    /** @return HasMany<TenantReview, $this> */
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(TenantReview::class);
+    }
+
     public function studentGuardians(): HasMany
     {
         return $this->hasMany(StudentGuardian::class);
@@ -103,6 +123,11 @@ class Tenant extends Model
     public function settings(): HasOne
     {
         return $this->hasOne(TenantSetting::class);
+    }
+
+    public function cmsProfile(): HasOne
+    {
+        return $this->hasOne(TenantCmsProfile::class);
     }
 
     /** @return HasOne<TenantBtnGiroDestination, $this> */
@@ -129,6 +154,12 @@ class Tenant extends Model
     public function homeBanners(): HasMany
     {
         return $this->hasMany(HomeBanner::class);
+    }
+
+    /** @return HasMany<Gallery, $this> */
+    public function galleries(): HasMany
+    {
+        return $this->hasMany(Gallery::class);
     }
 
     public function roles(): HasMany

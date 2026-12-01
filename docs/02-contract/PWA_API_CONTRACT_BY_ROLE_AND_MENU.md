@@ -1,6 +1,6 @@
-# PWA API Contract by Role & Menu — SIMS-SSB
+# PWA API Contract by Role & Menu — Liga Top Skor
 
-**Snapshot route:** 8 Oktober 2026. Seluruh path pada tabel berikut relatif terhadap `/api/v1`. Endpoint yang diawali `/pwa` memakai Sanctum, tenant middleware, dan pemeriksaan actor/ownership di controller atau service. Sumber route: `routes/api/pwa/*.php`.
+**Snapshot route:** 24 Oktober 2026 (dibandingkan dengan route terdaftar pada source repo). Seluruh path pada tabel berikut relatif terhadap `/api/v1`. Endpoint yang diawali `/pwa` memakai Sanctum, tenant middleware, dan pemeriksaan actor/ownership di controller atau service. Sumber route: `routes/api/pwa/*.php`.
 
 ## 1. Auth dan fungsi bersama
 
@@ -30,7 +30,7 @@ Tidak ada route `/pwa/home`. Jika satu akun mempunyai beberapa actor contexts, c
 | Raport/prestasi | GET `/pwa/student/reports`, `/pwa/student/reports/{report}`, `/pwa/student/reports/{report}/download`, `/pwa/student/achievements`, `/pwa/student/achievements/{achievement}` |
 | Turnamen | GET `/pwa/student/tournaments`, `/pwa/student/tournaments/{tournament}`, `/pwa/student/tournaments/{tournament}/sessions`, `/pwa/student/tournaments/{tournament}/matches` |
 | Kesehatan | GET `/pwa/student/injuries`, `/pwa/student/injuries/{injury}`; POST `/pwa/student/injuries` (kategori, detail, foto opsional; status pending) |
-| Tagihan | GET `/pwa/student/bills/summary`, `/pwa/student/bills`, `/pwa/student/payment-methods`, `/pwa/student/bills/{bill}`, `/pwa/student/bills/{bill}/payments`, `/pwa/student/bills/{bill}/receipt`, `/pwa/student/bills/{bill}/receipt.pdf`, `/pwa/student/bills/{bill}/receipt/download`, `/pwa/student/payment-history`; POST `/pwa/student/bills/{bill}/payment-attempts` |
+| Tagihan | GET `/pwa/student/bills/summary`, `/pwa/student/bills`, `/pwa/student/payment-methods`, `/pwa/student/bills/{bill}`, `/pwa/student/bills/{bill}/payments`, `/pwa/student/bills/{bill}/payment-status`, `/pwa/student/bills/{bill}/receipt`, `/pwa/student/bills/{bill}/receipt.pdf`, `/pwa/student/bills/{bill}/receipt/download`, `/pwa/student/payment-history`; POST `/pwa/student/bills/{bill}/payment` (BTN VA) dan `/pwa/student/bills/{bill}/payment-attempts` (manual/offline) |
 
 Siswa hanya mengakses data sendiri. Check-in sesi memerlukan sesi relevan, aktif, dan absensi terbuka; duplikat entri ditolak. Route scan QR tetap ada sebagai alur terpisah. Student injury adalah laporan yang harus ditinjau, bukan catatan cedera final yang langsung disetujui.
 
@@ -76,7 +76,7 @@ Setiap endpoint Marketplace memanggil pemeriksaan buyer Student/Coach di control
 
 ## 6. Tidak ada route aktif
 
-Tidak ada `/pwa/home`, endpoint Guardian, API registrasi publik, REST CRUD admin/platform, atau endpoint rujukan cedera. Untuk bentuk respons dan aturan lintas domain lihat [API Contract](API_CONTRACT_SIMS-SSB.md).
+Tidak ada `/pwa/home`, endpoint Guardian, API registrasi publik, REST CRUD admin/platform, atau endpoint rujukan cedera. Untuk bentuk respons dan aturan lintas domain lihat [API Contract](API_CONTRACT_LIGA-TOP-SKOR.md).
 ## 7. Aturan per menu yang perlu diikuti client
 
 | Menu | Detail respons dan state |
@@ -86,7 +86,7 @@ Tidak ada `/pwa/home`, endpoint Guardian, API registrasi publik, REST CRUD admin
 | Absensi siswa | QR dan GPS adalah dua input berbeda untuk satu entri sesi. Setelah satu berhasil, permintaan kedua untuk siswa+sesi yang sama ditolak sebagai duplikat. Ringkasan menerima `period` bernilai `this_month`, `last_2_months`, `last_3_months`, `last_4_months`, atau `training_period`; `from`/`until` juga tersedia. |
 | Izin | Pengajuan baru berstatus `submitted`. Coach dapat mengubah Student Leave ke `coach_approved` atau `rejected`; admin/pegawai berizin dapat mengambil keputusan akhir dari `submitted` atau `coach_approved`. Tidak ada timer auto-approve aktif. |
 | Cedera | Laporan siswa berstatus `pending` sampai Coach/Admin meninjau. Penolakan membutuhkan catatan review. |
-| Finance | Filter `status` daftar tagihan: `issued`, `partially_paid`, `paid`, `overdue`, `cancelled`. Attempt pembayaran dan pembayaran terkonfirmasi adalah record berbeda; client tidak boleh menganggap attempt sebagai bukti lunas. |
+| Finance | Filter `status` daftar tagihan: `issued`, `partially_paid`, `paid`, `overdue`, `cancelled`. `payment-attempts` adalah alur manual/offline; `payment` memulai BTN VA dengan `Idempotency-Key`, sedangkan `payment-status` hanya membaca state lokal. Attempt/VA aktif bukan bukti lunas; pembayaran tercatat setelah konfirmasi yang tervalidasi. Lihat [BTN Student Billing API](../api/student-billing-btn-va.md). |
 | Marketplace | `use_cart=true` membaca cart aktif jika `items` tidak dikirim; cart kosong menghasilkan `CART_EMPTY` (422). Buyer dapat membatalkan order `pending` miliknya saja. Order `completed` dicatat panel tenant, bukan lewat route buyer. |
 
 ### Contoh request ringkas

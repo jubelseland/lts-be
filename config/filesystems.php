@@ -35,6 +35,13 @@ return [
             'root' => storage_path('app'),
         ],
 
+        'lts-private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/lts'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

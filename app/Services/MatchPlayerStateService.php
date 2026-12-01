@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\CompetitionRosterStatus;
+use App\Enums\MatchEventType;
+use App\Enums\MatchLineupRole;
+use App\Models\CompetitionMatch;
+use App\Models\MatchEvent;
+use App\Models\MatchLineup;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+
+class MatchPlayerStateService
+{
+    /** @return array<string, array{on_field: bool, off_field: bool, dismissed: bool}> */
+    public function forMatch(CompetitionMatch $match): array
+    {
+        $lineups = $match->lineups()->with('roster')->get()->keyBy('competition_roster_id');
+        $states = [];
+
+        foreach ($lineups as $lineup) {
+            $states[(string) $lineup->competition_roster_id] = self::initialPlayerState($lineup);
+        }
+
+        $events = $match->orderedEvents()->with(['entry', 'primaryRoster', 'secondaryRoster'])->get();
+
+        foreach ($events as $event) {
+            $states = $this->applyEvent($match, $event, $lineups, $states);
+        }
+
+        return $states;
+    }
+
+    /** @return array{on_field: bool, off_field: bool, dismissed: bool} */
+    private static function initialPlayerState(MatchLineup $lineup): array
+    {
+        $isStarter = $lineup->role === MatchLineupRole::Starter;
+
+        return [
+            'on_field' => $isStarter,
+            'off_field' => ! $isStarter,
+            'dismissed' => false,
+        ];
+    }
+
+    /**
+     * @param  Collection<array-key, MatchLineup>  $lineups
+     * @param  array<string, array{on_field: bool, off_field: bool, dismissed: bool}>  $states
+     * @return array<string, array{on_field: bool, off_field: bool, dismissed: bool}>
+     */
+    private function applyEvent(CompetitionMatch $match, MatchEvent $event, Collection $lineups, array $states): array
+    {
+        $type = $event->type;
+        $entryId = (string) $event->competition_entry_id;
+        $participantIds = [(string) $match->home_entry_id, (string) $match->away_entry_id];
+
+        if (! in_array($entryId, $participantIds, true)) {
+            $this->invalidTimeline('Event team is not a participant in the match.');
+        }
+
+        $primaryId = $event->primary_competition_roster_id === null ? null : (string) $event->primary_competition_roster_id;
+        $secondaryId = $event->secondary_competition_roster_id === null ? null : (string) $event->secondary_competition_roster_id;
+        $primary = $primaryId === null ? null : $lineups->get($primaryId);
+        $secondary = $secondaryId === null ? null : $lineups->get($secondaryId);
+
+        if ($type === MatchEventType::Goal) {
+            $scorer = $event->primaryRoster;
+
+            if ($scorer === null || $scorer->status !== CompetitionRosterStatus::Verified
+                || $secondary !== null || ! in_array((string) $scorer->competition_entry_id, $participantIds, true)
+                || (string) $scorer->competition_entry_id !== $entryId) {
+                $this->invalidTimeline('Goal events require one verified player from a participating team.');
+            }
+
+            return $states;
+        }
+
+        if ($type === MatchEventType::OwnGoal) {
+            $scorer = $event->primaryRoster;
+
+            if ($scorer === null || $scorer->status !== CompetitionRosterStatus::Verified
+                || $secondary !== null || ! in_array((string) $scorer->competition_entry_id, $participantIds, true)) {
+                $this->invalidTimeline('Own-goal events require one verified player from a participating team.');
+            }
+
+            $expectedTeamId = $this->oppositeParticipantId($match, (string) $scorer->competition_entry_id);
+
+            if ($entryId !== $expectedTeamId) {
+                $this->invalidTimeline('The own-goal scoring side must be opposite the player team.');
+            }
+
+            return $states;
+        }
+
+        if (in_array($type, [MatchEventType::YellowCard, MatchEventType::SecondYellowRed, MatchEventType::RedCard], true)) {
+            $cardedRoster = $event->primaryRoster;
+
+            if ($cardedRoster === null || $cardedRoster->status !== CompetitionRosterStatus::Verified
+                || $secondary !== null || (string) $cardedRoster->competition_entry_id !== $entryId) {
+                $this->invalidTimeline('Card events require one verified player from the event team.');
+            }
+
+            if ($primary === null) {
+                return $states;
+            }
+
+            if (! $this->isEligiblePlayer($primary)) {
+                $this->invalidTimeline('Card events require one verified player from the event team.');
+            }
+
+            if ($this->isDismissed($states, $primaryId)) {
+                $this->invalidTimeline('A dismissed player cannot receive another live event.');
+            }
+
+            if (in_array($type, [MatchEventType::SecondYellowRed, MatchEventType::RedCard], true)) {
+                $states[$primaryId] = [
+                    'on_field' => false,
+                    'off_field' => true,
+                    'dismissed' => true,
+                ];
+            }
+
+            return $states;
+        }
+
+        if ($primary === null || $secondary === null || $primaryId === $secondaryId
+            || ! $this->isEligiblePlayer($primary) || ! $this->isEligiblePlayer($secondary)
+            || (string) $primary->roster->competition_entry_id !== $entryId
+            || (string) $secondary->roster->competition_entry_id !== $entryId) {
+            $this->invalidTimeline('Substitutions require two different lineup players from the same event team.');
+        }
+
+        if (! $this->isOnField($states, $primaryId) || $this->isDismissed($states, $primaryId)
+            || $this->isOnField($states, $secondaryId) || $this->isDismissed($states, $secondaryId)) {
+            $this->invalidTimeline('The player going out must be on field and the player entering must be available off field.');
+        }
+
+        $states[$primaryId] = [
+            'on_field' => false,
+            'off_field' => true,
+            'dismissed' => false,
+        ];
+        $states[$secondaryId] = [
+            'on_field' => true,
+            'off_field' => false,
+            'dismissed' => false,
+        ];
+
+        return $states;
+    }
+
+    private function isEligiblePlayer(MatchLineup $lineup): bool
+    {
+        return $lineup->roster->status === CompetitionRosterStatus::Verified;
+    }
+
+    /** @param array<string, array{on_field: bool, off_field: bool, dismissed: bool}> $states */
+    private function isOnField(array $states, ?string $rosterId): bool
+    {
+        return $rosterId !== null && ($states[$rosterId]['on_field'] ?? false);
+    }
+
+    /** @param array<string, array{on_field: bool, off_field: bool, dismissed: bool}> $states */
+    private function isDismissed(array $states, ?string $rosterId): bool
+    {
+        return $rosterId !== null && ($states[$rosterId]['dismissed'] ?? false);
+    }
+
+    private function oppositeParticipantId(CompetitionMatch $match, string $actorEntryId): string
+    {
+        if ($actorEntryId === (string) $match->home_entry_id) {
+            return (string) $match->away_entry_id;
+        }
+
+        if ($actorEntryId === (string) $match->away_entry_id) {
+            return (string) $match->home_entry_id;
+        }
+
+        $this->invalidTimeline('An own-goal actor must belong to a match participant.');
+    }
+
+    private function invalidTimeline(string $message): never
+    {
+        throw ValidationException::withMessages(['timeline' => $message]);
+    }
+}

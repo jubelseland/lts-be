@@ -31,6 +31,8 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
             'name' => 'Dewi Atmaja',
             'email' => 'dewi.admin@example.com',
         ]),
+        'displayName' => 'Dewi Atmaja',
+        'identifier' => 'dewi.admin@example.com',
         'roleName' => 'Administrator',
         'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => null,
@@ -50,7 +52,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->not->toContain('ssb-sidebar-user-card__avatar-image');
 
     expect(file_get_contents(base_path('resources/views/filament/ssb/sidebar-account-footer.blade.php')))
-        ->toContain('Heroicon::OutlinedUserCircle');
+        ->toContain('Heroicon::OutlinedArrowRightStartOnRectangle');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
         ->toContain('ssb-sidebar-user-card__surface')
@@ -68,7 +70,7 @@ test('sidebar account footer renders the dark card, profile, logout, and mascot 
         ->not->toContain('rgb(14 165 233')
         ->toContain('ssb-dash-blob-drift-a')
         ->toContain('ssb-root-wash')
-        ->toContain('.fi-panel-ssb .fi-layout::before')
+        ->toContain(':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-layout::before')
         ->toContain('background-color: #fcb400')
         ->toContain('background-color: #d80018')
         ->not->toContain('repeating-linear-gradient');
@@ -86,6 +88,8 @@ test('sidebar account footer shows the stored avatar photo when a url is present
             'name' => 'Dewi Atmaja',
             'email' => 'dewi.admin@example.com',
         ]),
+        'displayName' => 'Dewi Atmaja',
+        'identifier' => 'dewi.admin@example.com',
         'roleName' => 'Administrator',
         'mascotUrl' => asset('images/maskot/2.webp'),
         'avatarUrl' => 'https://cdn.example/avatars/dewi.webp',
@@ -102,7 +106,7 @@ test('collapsed sidebar reserves its configured width on desktop', function (): 
     $css = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 
     expect($css)
-        ->toContain('.fi-panel-ssb.fi-body-has-sidebar-collapsible-on-desktop')
+        ->toContain(':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform).fi-body-has-sidebar-collapsible-on-desktop')
         ->toContain('width: var(--collapsed-sidebar-width)')
         ->toContain('min-width: var(--collapsed-sidebar-width)')
         ->toContain('flex: 0 0 var(--collapsed-sidebar-width)')
@@ -114,10 +118,12 @@ test('collapsed sidebar reserves its configured width on desktop', function (): 
         ->toContain('z-index: 50');
 });
 
-test('desktop sidebar opens after a full page reload', function (): void {
+test('desktop sidebar collapse toggle keeps its current brand and accessibility state', function (): void {
     $toggle = file_get_contents(base_path('resources/views/filament/ssb/sidebar-collapse-toggle.blade.php'));
 
     expect($toggle)
-        ->toContain("x-init=\"if (window.matchMedia('(min-width: 1024px)').matches) { \$store.sidebar.open() }\"")
+        ->toContain("src=\"{{ asset('images/landing/logo-lts.png') }}\"")
+        ->toContain('aria-controls="fi-main-sidebar"')
+        ->toContain('x-bind:aria-expanded="$store.sidebar.isOpen"')
         ->toContain('x-on:click="$store.sidebar.isOpen ? $store.sidebar.close() : $store.sidebar.open()"');
 });

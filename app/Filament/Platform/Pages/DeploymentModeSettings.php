@@ -34,7 +34,7 @@ class DeploymentModeSettings extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedArrowsRightLeft;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Platform';
+    protected static string | UnitEnum | null $navigationGroup = 'Operasional Platform';
 
     protected static ?string $navigationLabel = 'Mode Operasional';
 

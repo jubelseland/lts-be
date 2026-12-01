@@ -18,7 +18,6 @@ use App\Services\TrainingSessionService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Guava\Calendar\Enums\Context;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -243,12 +242,14 @@ test('calendar event clicks cannot resolve a session from another selected team'
         'training_period_id' => null,
     ]);
 
-    expect(fn (): mixed => Livewire::actingAs($this->admin)
+    Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
         ->set('selectedAgeClassId', (string) $ageClass->id)
         ->set('selectedSquadId', (string) $selectedSquad->id)
-        ->call('onEventClickJs', ($this->sessionClickData)($session)))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('onEventClickJs', ($this->sessionClickData)($session))
+        ->assertStatus(404);
+
+    expect(TrainingSessionResource::canView($session))->toBeTrue();
 });
 
 test('session side action opens confirmation and cancels without saving the edit form', function (): void {
@@ -295,10 +296,12 @@ test('completed training session opens read only details without session mutatio
 test('training session click cannot open another tenants session', function (): void {
     $session = TrainingSession::factory()->create();
 
-    expect(fn (): mixed => Livewire::actingAs($this->admin)
+    Livewire::actingAs($this->admin)
         ->test(TrainingSessionCalendarWidget::class)
-        ->call('onEventClickJs', ($this->sessionClickData)($session)))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('onEventClickJs', ($this->sessionClickData)($session))
+        ->assertStatus(404);
+
+    expect(TrainingSessionResource::canView($session))->toBeFalse();
 });
 
 test('training session edit validates the end time before saving', function (): void {
@@ -535,12 +538,14 @@ test('calendar dropdowns only show teams with sessions in the active period', fu
     ]);
     $activeAgeClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
+        'code' => 'ACTIVE-AGE-12',
         'name' => 'Usia Aktif',
         'age' => 12,
         'is_active' => true,
     ]);
     $oldAgeClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
+        'code' => 'OLD-AGE-13',
         'name' => 'Usia Lama',
         'age' => 13,
         'is_active' => true,

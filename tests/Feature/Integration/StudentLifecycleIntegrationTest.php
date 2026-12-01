@@ -49,7 +49,7 @@ test('admin student registration reaches an authenticatable accepted student exa
         'login' => $student->nisn,
         'password' => 'student-password',
     ])->assertOk();
-    expect($login->json('data.user.username'))->toMatch('/^phase\.student\d{5}$/');
+    expect($login->json('data.user.username'))->toMatch('/^phase_student\d{5}$/');
     $studentToken = $login->json('data.token');
 
     $this->postJson('/api/v1/auth/login', [

@@ -1,17 +1,28 @@
 @php
-    $loginUrl = url('/app/login');
+    $isTenantPortal = request()->routeIs('tenant-portal.*');
+    $platformOrigin = $isTenantPortal ? request()->getScheme() . '://' . config('tenancy.base_domain') : null;
+    $platformRoute = function (string $routeName) use ($isTenantPortal, $platformOrigin): string {
+        return $isTenantPortal ? $platformOrigin . route($routeName, [], false) : route($routeName);
+    };
+    $platformPath = function (string $path) use ($isTenantPortal, $platformOrigin): string {
+        return $isTenantPortal ? $platformOrigin . '/' . ltrim($path, '/') : url($path);
+    };
+    $loginUrl = $platformPath('/app/login');
     $isHome = request()->routeIs('home');
-    $prefix = $isHome ? '' : route('home');
-    $links = [
-        ['id' => 'fitur', 'href' => $prefix . '#fitur', 'label' => 'Fitur', 'active' => true],
-        ['id' => 'temukan-ssb', 'href' => $prefix . '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
-        ['id' => 'turnamen', 'href' => $prefix . '#turnamen', 'label' => 'Turnamen', 'active' => false],
-        ['id' => 'news', 'href' => $prefix . '#news', 'label' => 'News', 'active' => false],
-    ];
+    $links = $isHome ? [
+        ['id' => 'fitur', 'href' => '#fitur', 'label' => 'Fitur', 'active' => false],
+        ['id' => 'temukan-ssb', 'href' => '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
+    ] : [];
+    $links = array_merge($links, [
+        ['id' => 'join-ssb', 'href' => $platformRoute('tenant-applications.create'), 'label' => 'Daftar SSB', 'active' => request()->routeIs('tenant-applications.*')],
+        ['id' => 'competitions', 'href' => $platformRoute('public.competitions.index'), 'label' => 'Kompetisi', 'active' => request()->routeIs('public.competitions.*')],
+        ['id' => 'matches', 'href' => $platformRoute('public.matches.index'), 'label' => 'Pertandingan', 'active' => request()->routeIs('public.matches.*')],
+        ['id' => 'news', 'href' => $platformRoute('news.index'), 'label' => 'Berita', 'active' => request()->routeIs('news.*')],
+    ]);
 @endphp
 
 <header
-    x-data="{ 
+    x-data="{
         open: false,
         activeTab: 'fitur'
     }"
@@ -21,7 +32,7 @@
         {{-- Logo Brand --}}
         <div class="pointer-events-auto flex items-center">
             <a
-                href="{{ route('home') }}"
+                href="{{ $platformRoute('home') }}"
                 class="inline-flex items-center transition-transform duration-200 hover:scale-[1.02]"
                 aria-label="Liga Top Skor Beranda"
             >
@@ -42,8 +53,8 @@
                             <a
                                 href="{{ $link['href'] }}"
                                 @click="activeTab = '{{ $link['id'] }}'"
-                                :class="activeTab === '{{ $link['id'] }}' 
-                                    ? 'bg-[#293B91] text-white shadow-xs font-semibold' 
+                                :class="activeTab === '{{ $link['id'] }}' || {{ $link['active'] ? 'true' : 'false' }}
+                                    ? 'bg-[#293B91] text-white shadow-xs font-semibold'
                                     : 'text-[#172033] hover:text-[#293B91] hover:bg-slate-100/80 font-medium'"
                                 class="inline-flex h-9 items-center justify-center rounded-full px-5 text-sm transition-all duration-200"
                             >
@@ -104,13 +115,13 @@
                     </svg>
                 </button>
             </div>
-            
+
             <nav class="flex flex-col gap-1.5 p-4" aria-label="Menu seluler">
                 @foreach ($links as $link)
                     <a
                         href="{{ $link['href'] }}"
                         @click="activeTab = '{{ $link['id'] }}'; open = false"
-                        :class="activeTab === '{{ $link['id'] }}'
+                        :class="activeTab === '{{ $link['id'] }}' || {{ $link['active'] ? 'true' : 'false' }}
                             ? 'bg-[#E8EEFF] text-[#293B91] font-semibold'
                             : 'text-[#172033] hover:bg-slate-100 font-medium'"
                         class="flex items-center rounded-xl px-4 py-2.5 text-sm transition-colors"

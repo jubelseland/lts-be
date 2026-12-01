@@ -38,4 +38,4 @@ Perhatikan perbedaan penting: form membolehkan toggle `affects_training` pada ho
 
 Migrasi awal tabel berada di `database/migrations/2026_08_31_000400_create_tournament_schedule_tables.php`: UUID `id`, `tenant_id`, title/type, start/end, affects_training, notes, timestamps, indeks tenant/rentang. Pengujian yang tersedia: `tests/Feature/CalendarEventCalendarTest.php` dan `tests/Feature/CalendarEventServiceTest.php`. CSS panel mengimpor theme Guava dari `resources/css/filament/ssb/theme.css`; cadangan terjemahan ada di `lang/vendor/guava-calendar/id/translations.php`.
 
-Tidak ada `schedule_exceptions` atau kalender per kelas/slot. Baca [PRD](../00-product/PRD_SIMS-SSB.md), [ERD](../01-architecture/ERD_SIMS-SSB.md), dan [Web Permission Matrix](../02-contract/WEB_MODULE_PERMISSION_MATRIX.md).
+Tidak ada `schedule_exceptions` atau kalender per kelas/slot. Baca [PRD](../00-product/PRD_LIGA-TOP-SKOR.md), [ERD](../01-architecture/ERD_LIGA-TOP-SKOR.md), dan [Web Permission Matrix](../02-contract/WEB_MODULE_PERMISSION_MATRIX.md).

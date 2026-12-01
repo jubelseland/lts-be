@@ -616,8 +616,11 @@ test('personnel exports bind formula-looking values as plain text', function ():
 });
 
 test('employee import creates a custom role, account, and employee', function (): void {
-    $export = new class implements FromArray, WithHeadings
+    $phone = '08' . fake()->unique()->numerify('##########');
+    $export = new class($phone) implements FromArray, WithHeadings
     {
+        public function __construct(private readonly string $phone) {}
+
         public function array(): array
         {
             return [[
@@ -629,7 +632,7 @@ test('employee import creates a custom role, account, and employee', function ()
                 'Lisensi Import',
                 null,
                 'Admin Operasional',
-                '081234567890',
+                $this->phone,
                 'Jl. SSB',
                 '1990-04-15',
                 'Jakarta',

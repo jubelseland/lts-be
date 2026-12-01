@@ -25,9 +25,9 @@ class Student extends Model
     use HasUuids;
     use SyncsPhoneRegistry;
 
-    protected $fillable = ['tenant_id', 'user_id', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
+    protected $fillable = ['tenant_id', 'user_id', 'requested_squad_id', 'registration_consent_at', 'registration_consent_version', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
-    protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime'];
+    protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime', 'registration_consent_at' => 'immutable_datetime'];
 
     /** @return array<string, string> */
     public static function nationalityOptions(): array
@@ -71,6 +71,10 @@ class Student extends Model
         });
 
         static::saved(function (Student $student): void {
+            if ($student->wasRecentlyCreated || $student->wasChanged(['user_id', 'registration_status', 'player_status'])) {
+                $student->syncPwaAccountState();
+            }
+
             if ($student->registration_status !== 'accepted' || $student->player_status !== 'active') {
                 return;
             }
@@ -101,6 +105,34 @@ class Student extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function requestedSquad(): BelongsTo
+    {
+        return $this->belongsTo(Squad::class, 'requested_squad_id');
+    }
+
+    private function syncPwaAccountState(): void
+    {
+        if ($this->user_id === null) {
+            return;
+        }
+
+        $user = User::query()->whereKey($this->user_id)->first();
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $canLogin = $this->registration_status === 'accepted' && $this->player_status === 'active';
+
+        if ($user->is_active !== $canLogin) {
+            $user->forceFill(['is_active' => $canLogin])->saveQuietly();
+        }
+
+        if (! $canLogin) {
+            $user->tokens()->delete();
+        }
     }
 
     public function delete(): ?bool

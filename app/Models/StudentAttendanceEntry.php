@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ImageStorage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,26 @@ class StudentAttendanceEntry extends Model
 {
     use HasFactory;
     use HasUuids;
+
+    protected ?string $oldAttendancePhotoPendingDeletion = null;
+
+    protected static function booted(): void
+    {
+        static::updating(function (StudentAttendanceEntry $entry): void {
+            if ($entry->isDirty('attendance_photo_path')) {
+                $entry->oldAttendancePhotoPendingDeletion = $entry->getRawOriginal('attendance_photo_path');
+            }
+        });
+
+        static::updated(function (StudentAttendanceEntry $entry): void {
+            ImageStorage::delete($entry->oldAttendancePhotoPendingDeletion, static::attendancePhotoDirectory((string) $entry->tenant_id));
+            $entry->oldAttendancePhotoPendingDeletion = null;
+        });
+
+        static::deleted(function (StudentAttendanceEntry $entry): void {
+            ImageStorage::delete($entry->getRawOriginal('attendance_photo_path'), static::attendancePhotoDirectory((string) $entry->tenant_id));
+        });
+    }
 
     public const SOURCE_QR = 'qr';
 
@@ -38,6 +59,7 @@ class StudentAttendanceEntry extends Model
         'check_in_distance_meters',
         'check_in_radius_snapshot',
         'check_in_selfie_path',
+        'attendance_photo_path',
     ];
 
     protected $casts = [
@@ -66,5 +88,10 @@ class StudentAttendanceEntry extends Model
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public static function attendancePhotoDirectory(string $tenantId): string
+    {
+        return 'attendance/student-attachments/' . $tenantId;
     }
 }

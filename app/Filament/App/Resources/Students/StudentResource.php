@@ -277,6 +277,7 @@ class StudentResource extends TenantResource
         return $query
             ->with([
                 'user:id,tenant_id,username',
+                'requestedSquad:id,name',
                 'squadMemberships' => fn (HasMany $membershipQuery): HasMany => $membershipQuery
                     ->active()
                     ->with('squad:id,name,age_class_id'),

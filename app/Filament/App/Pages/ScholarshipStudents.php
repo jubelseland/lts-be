@@ -7,12 +7,18 @@ use App\Filament\App\Widgets\ScholarshipStudentSummaryStats;
 use App\Models\AgeClass;
 use App\Models\Scholarship;
 use App\Models\Squad;
+use App\Models\Student;
 use App\Models\StudentScholarship;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -24,6 +30,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use UnitEnum;
 
 class ScholarshipStudents extends SsbListPage implements HasTable
@@ -62,6 +69,60 @@ class ScholarshipStudents extends SsbListPage implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('assignScholarshipToStudent')
+                ->label('Tambah penerima beasiswa')
+                ->icon(Heroicon::OutlinedPlus)
+                ->schema([
+                    Select::make('student_id')
+                        ->label('Siswa')
+                        ->options(fn (): array => static::studentSearchResults(null))
+                        ->searchable()
+                        ->preload()
+                        ->getSearchResultsUsing(fn (?string $search): array => static::studentSearchResults($search))
+                        ->getOptionLabelUsing(fn (mixed $value): ?string => static::studentOptionLabel($value))
+                        ->required(),
+                    Select::make('scholarship_id')
+                        ->label('Beasiswa')
+                        ->options(fn (): array => Scholarship::query()
+                            ->where('tenant_id', auth()->user()?->tenant_id)
+                            ->where('is_active', true)
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all())
+                        ->searchable()
+                        ->required(),
+                    DatePicker::make('starts_on')
+                        ->label('Mulai')
+                        ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                        ->required(),
+                    DatePicker::make('ends_on')
+                        ->label('Selesai')
+                        ->afterOrEqual('starts_on'),
+                    Toggle::make('is_active')
+                        ->label('Aktif')
+                        ->default(true),
+                    Textarea::make('notes')
+                        ->label('Catatan')
+                        ->rows(3),
+                ])
+                ->visible(fn (): bool => ScholarshipResource::canCreate())
+                ->action(function (array $data): void {
+                    $user = auth()->user();
+                    abort_unless($user instanceof User && ScholarshipResource::canCreate(), 403);
+                    abort_unless(Student::query()->where('tenant_id', $user->tenant_id)->whereKey($data['student_id'])->exists(), 404);
+                    abort_unless(Scholarship::query()
+                        ->where('tenant_id', $user->tenant_id)
+                        ->where('is_active', true)
+                        ->whereKey($data['scholarship_id'])
+                        ->exists(), 404);
+
+                    StudentScholarship::query()->create([
+                        ...$data,
+                        'tenant_id' => $user->tenant_id,
+                    ]);
+
+                    Notification::make()->success()->title('Penerima beasiswa ditambahkan')->send();
+                }),
             Action::make('exportScholarshipStudents')
                 ->label('Export Excel')
                 ->icon(Heroicon::OutlinedArrowDownTray)
@@ -225,6 +286,65 @@ class ScholarshipStudents extends SsbListPage implements HasTable
             ->orderByDesc('student_scholarships.is_active')
             ->orderByDesc('student_scholarships.starts_on')
             ->orderByDesc('student_scholarships.id');
+    }
+
+    /** @return array<string, string> */
+    private static function studentSearchResults(?string $search): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->when(filled($search), function (Builder $query) use ($search): void {
+                $query
+                    ->where('name', 'like', '%' . $search . '%')
+                    ->orWhere('student_code', 'like', '%' . $search . '%');
+            })
+            ->with(['squadMemberships' => fn (HasMany $query): HasMany => $query
+                ->where('tenant_id', $user->tenant_id)
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                ->with('squad.ageClass')])
+            ->orderBy('name')
+            ->limit(50)
+            ->get()
+            ->mapWithKeys(fn (Student $student): array => [$student->getKey() => static::studentLabel($student)])
+            ->all();
+    }
+
+    private static function studentOptionLabel(mixed $studentId): ?string
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || blank($studentId)) {
+            return null;
+        }
+
+        $student = Student::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->with(['squadMemberships' => fn (HasMany $query): HasMany => $query
+                ->where('tenant_id', $user->tenant_id)
+                ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                ->with('squad.ageClass')])
+            ->find($studentId);
+
+        return $student instanceof Student ? static::studentLabel($student) : null;
+    }
+
+    private static function studentLabel(Student $student): string
+    {
+        $placements = $student->squadMemberships
+            ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad === null
+                ? null
+                : $membership->squad->name . ' — ' . ($membership->squad->ageClass?->name ?? 'Kelompok usia belum ditentukan'))
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
+        return $student->name . ' — ' . ($placements !== '' ? $placements : 'Tim belum ditentukan — Kelompok usia belum ditentukan');
     }
 
     /** @return array<string, array<string, mixed>> */

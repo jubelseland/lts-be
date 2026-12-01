@@ -9,6 +9,16 @@ final class ApiAccess
 {
     public static function assert(User $user, bool $allowAdmin = false): void
     {
+        $student = $user->relationLoaded('student') ? $user->student : $user->student()->first();
+
+        if ($student !== null && ($student->registration_status !== 'accepted' || $student->player_status !== 'active')) {
+            throw new ApiException(
+                errorCode: 'FORBIDDEN_ROLE',
+                message: 'Akun siswa baru dapat digunakan setelah pendaftaran diterima dan status pemain aktif',
+                status: 403,
+            );
+        }
+
         $roleNames = $user->roleNames();
 
         if (in_array('admin', $roleNames, true) && ! $allowAdmin) {

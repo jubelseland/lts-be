@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\CmsMediaPolicy;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+
+/**
+ * @property bool $is_active
+ * @property CarbonInterface|null $starts_at
+ * @property CarbonInterface|null $ends_at
+ */
+class Banner extends Model implements HasMedia
+{
+    /** @use HasFactory<\Database\Factories\BannerFactory> */
+    use HasFactory;
+
+    use HasUuids;
+    use InteractsWithMedia;
+
+    protected $fillable = ['title', 'subtitle', 'alt_text', 'cta_label', 'cta_url', 'is_active', 'starts_at', 'ends_at', 'sort_order'];
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean', 'starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime'];
+    }
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('image')->useDisk(CmsMediaPolicy::STORAGE_DISK)->singleFile();
+    }
+
+    public function registerMediaConversions(?Media $media = null): void {}
+
+    /** @param Builder<static> $query
+     * @return Builder<static>
+     */
+    public function scopeVisible(Builder $query): Builder
+    {
+        return $query->where('is_active', true)->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()));
+    }
+}

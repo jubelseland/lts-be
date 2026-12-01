@@ -14,9 +14,11 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentAttendanceEntry;
 use App\Models\StudentLeaveRequest;
+use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\PublicStudentRegistrationQuota;
 use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -39,6 +41,10 @@ final class TenantDashboardQuery
 
         $today = TenantTimezone::todayForUser($user);
         [$startDate, $endDate, $rangeLabel, $periodLabel] = $this->dateWindow($tenantId, $range, $today);
+        $tenant = Tenant::query()->with('cmsProfile')->find($tenantId);
+        $registrationQuota = $tenant instanceof Tenant
+            ? app(PublicStudentRegistrationQuota::class)->summarize($tenant, $tenant->cmsProfile)
+            : ['total' => null, 'applicants' => 0, 'remaining' => null, 'is_full' => false];
         $upcomingSessions = TrainingSession::query()
             ->where('tenant_id', $tenantId)
             ->whereDate('session_date', '>=', $today->toDateString())
@@ -118,6 +124,7 @@ final class TenantDashboardQuery
             'range' => $range,
             'rangeLabel' => $rangeLabel,
             'periodLabel' => $periodLabel,
+            'registrationQuota' => $registrationQuota,
             'metrics' => [
                 ['label' => 'Siswa aktif', 'value' => number_format($activeStudents, 0, ',', '.'), 'description' => 'Peserta yang aktif mengikuti program', 'color' => 'primary'],
                 ['label' => 'Tim aktif', 'value' => number_format($activeSquads, 0, ',', '.'), 'description' => 'Tim yang sedang berjalan', 'color' => 'info'],
@@ -539,6 +546,7 @@ final class TenantDashboardQuery
             'range' => $range,
             'rangeLabel' => $range === '7d' ? '7 hari terakhir' : ($range === 'period' ? 'periode akademik' : 'bulan ini'),
             'periodLabel' => 'Belum tersedia',
+            'registrationQuota' => ['total' => null, 'applicants' => 0, 'remaining' => null, 'is_full' => false],
             'metrics' => [
                 ['label' => 'Siswa aktif', 'value' => '0', 'description' => 'Belum ada data siswa', 'color' => 'info'],
                 ['label' => 'Tim aktif', 'value' => '0', 'description' => 'Belum ada data tim', 'color' => 'info'],

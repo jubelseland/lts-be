@@ -3,9 +3,14 @@
     use Guava\Calendar\Enums\Context;
     use Filament\Support\Facades\FilamentColor;
     use Filament\Support\View\Components\ButtonComponent;
+
+    $pollingAllowed = ! session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY);
+    $widgetAttributes = new \Illuminate\View\ComponentAttributeBag(
+        $pollingAllowed ? ['wire:poll.10s' => 'refreshRecords'] : [],
+    );
 @endphp
 
-<x-filament-widgets::widget wire:poll.10s="refreshRecords">
+<x-filament-widgets::widget {{ $widgetAttributes }}>
     <x-filament::section
         :after-header="$this->getCachedHeaderActionsComponent()"
         :footer="$this->getCachedFooterActionsComponent()"

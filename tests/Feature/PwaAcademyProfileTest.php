@@ -63,7 +63,7 @@ test('admin contacts endpoint returns labeled phone numbers and converts the leg
         ->assertJsonPath('data.0.name', 'Finance')
         ->assertJsonPath('data.0.number', '081234567801')
         ->assertJsonPath('data.1.name', 'Telepon Akademi')
-        ->assertJsonPath('data.1.number', '08123456789')
+        ->assertJsonPath('data.1.number', '+628123456789')
         ->assertJsonMissingPath('data.0.label')
         ->assertJsonMissingPath('data.0.type')
         ->assertJsonMissingPath('data.0.value');

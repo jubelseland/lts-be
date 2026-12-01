@@ -415,6 +415,38 @@ html.js-landing .landing-reveal.is-visible .reveal-content {
     pointer-events: none;
 }
 
+#main-content.student-registration-page > section + section::before {
+    content: none;
+}
+
+.student-registration-page input:not([type='checkbox']),
+.student-registration-page select,
+.student-registration-page textarea {
+    border-color: #cbd5e1;
+    background-color: #f8fafc;
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.student-registration-page input:not([type='checkbox']):hover,
+.student-registration-page select:hover,
+.student-registration-page textarea:hover {
+    border-color: #94a3b8;
+}
+
+.student-registration-page input:not([type='checkbox']):focus-visible,
+.student-registration-page select:focus-visible,
+.student-registration-page textarea:focus-visible {
+    border-color: #293b91;
+    background-color: #fff;
+    box-shadow: 0 0 0 4px rgb(41 59 145 / 10%);
+    outline: none;
+}
+
+.student-registration-page [aria-invalid='true'] {
+    border-color: #dc2626;
+    background-color: #fff;
+}
+
 .landing-hero-preview {
     -webkit-mask-image: linear-gradient(
         to bottom,

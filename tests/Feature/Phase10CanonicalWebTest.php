@@ -242,8 +242,8 @@ test('new custom roles receive complete permissions for coach dashboard modules'
 test('age and team codes are generated in lowercase with underscores', function (): void {
     expect(AgeClassResource::codeFromName('Under 12'))->toBe('under_12')
         ->and(SquadResource::codeFromName('Kecil Yaa'))->toBe('kecil_yaa')
-        ->and(SquadResource::getNavigationLabel())->toBe('Tim')
-        ->and(SquadResource::getModelLabel())->toBe('Tim');
+        ->and(SquadResource::getNavigationLabel())->toBe('Data Tim')
+        ->and(SquadResource::getModelLabel())->toBe('Data Tim');
 });
 
 test('user management uses clear labels and a single role action', function (): void {
@@ -372,7 +372,11 @@ test('coach Web query is restricted to assigned squad context', function (): voi
 
 test('training session Web service exposes canonical snapshot mutations and rejects invalid owner', function (): void {
     $service = app(TrainingSessionService::class);
-    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $period = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => now()->subMonth()->toDateString(),
+        'end_date' => now()->addMonths(4)->toDateString(),
+    ]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
 

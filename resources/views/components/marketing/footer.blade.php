@@ -1,9 +1,17 @@
 @php
+    $isTenantPortal = request()->routeIs('tenant-portal.*');
+    $platformOrigin = $isTenantPortal ? request()->getScheme() . '://' . config('tenancy.base_domain') : null;
+    $platformRoute = function (string $routeName) use ($isTenantPortal, $platformOrigin): string {
+        return $isTenantPortal ? $platformOrigin . route($routeName, [], false) : route($routeName);
+    };
+    $homePrefix = request()->routeIs('home') ? '' : $platformRoute('home');
     $links = [
-        ['href' => '#fitur', 'label' => 'Fitur'],
-        ['href' => '#temukan-ssb', 'label' => 'Temukan SSB'],
-        ['href' => '#turnamen', 'label' => 'Turnamen'],
-        ['href' => '#news', 'label' => 'News'],
+        ['href' => $homePrefix . '#fitur', 'label' => 'Fitur'],
+        ['href' => $homePrefix . '#temukan-ssb', 'label' => 'Temukan SSB'],
+        ['href' => $platformRoute('tenant-applications.create'), 'label' => 'Gabung sebagai SSB'],
+        ['href' => $platformRoute('public.competitions.index'), 'label' => 'Kompetisi'],
+        ['href' => $platformRoute('public.matches.index'), 'label' => 'Pertandingan'],
+        ['href' => $platformRoute('news.index'), 'label' => 'Berita'],
     ];
 @endphp
 

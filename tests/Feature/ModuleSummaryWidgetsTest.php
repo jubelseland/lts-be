@@ -45,8 +45,8 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/employee-leaves' => [
             'insight' => 'Total pengajuan',
             'removed' => 'Status pengajuan izin personel dalam data SSB.',
-            'breadcrumb' => 'Data Izin Official & Pelatih',
-            'title' => 'Daftar Izin Official & Pelatih',
+            'breadcrumb' => 'Daftar Izin Official & Pelatih',
+            'title' => 'Daftar Izin Dan Cuti Official & Pelatih',
         ],
         '/app/squads' => [
             'insight' => 'Tim aktif',
@@ -63,7 +63,7 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/student-leaves' => [
             'insight' => 'Total pengajuan',
             'removed' => 'Pantau pengajuan izin dan status persetujuannya.',
-            'breadcrumb' => 'Data Izin Siswa',
+            'breadcrumb' => 'Izin Siswa',
             'title' => 'Daftar Izin Siswa',
         ],
         '/app/students' => [
@@ -75,8 +75,8 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/injuries' => [
             'insight' => 'Siswa cedera aktif',
             'removed' => 'Kondisi penanganan cedera siswa yang tercatat.',
-            'breadcrumb' => 'Data Siswa Cedera',
-            'title' => 'Daftar Siswa Cedera',
+            'breadcrumb' => 'Riwayat Cidera',
+            'title' => 'Daftar Cidera Siswa',
         ],
     ];
 
@@ -199,9 +199,11 @@ test('student attendance shows latest sessions first without correction action',
     $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
         ->assertTableActionDoesNotExist('editAttendance')
-        ->assertSee('Persentase kehadiran siswa pada sesi latihan di periode ini')
         ->assertSee('U12')
         ->assertSee('Tim U12');
+
+    expect($component->instance()->getTable()->getToolbarActions()[0]->getTooltip())
+        ->toContain('Presentase Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%');
 
     expect(collect($component->instance()->getTable()->getColumns())->keys()->all())
         ->toContain('student_age_class', 'student_squad');

@@ -1,0 +1,85 @@
+name: Test Only
+
+on:
+  workflow_call:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-only-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: PHP 8.3.36 and PostgreSQL 16 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16.13
+        env:
+          POSTGRES_DB: liga_top_skor_release_test
+          POSTGRES_USER: lts_test
+          POSTGRES_PASSWORD: lts_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lts_test -d liga_top_skor_release_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: liga_top_skor_release_test
+      DB_USERNAME: lts_test
+      DB_PASSWORD: lts_test_password
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3.36
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3.36
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo_pgsql, redis, soap, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate target PHP runtime
+        run: php -v | tee /tmp/php-version.txt && grep -F 'PHP 8.3.36' /tmp/php-version.txt
+
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Run release test suite
+        run: php artisan test --compact
+
+      - name: Analyze scoped LTS release paths
+        run: >-
+          vendor/bin/phpstan analyse
+          app/Filament/Lts
+          app/Services/LtsZoneResolver.php
+          app/Services/LtsWorkflowNotificationService.php
+          app/Services/LtsUserManagementService.php
+          app/Services/LtsNotificationRecipientResolver.php
+          app/Services/LtsAuthorizationSynchronizer.php
+          app/Services/LtsAdministrativeAddressValidator.php
+          app/Services/LtsZoneService.php
+          app/Services/WilayahAdministrativeRegionProvider.php
+          app/Services/CompetitionFinanceService.php
+          app/Services/PlayerTransferService.php
+          app/Services/PlayerClubMembershipService.php
+          --no-progress --memory-limit=1G

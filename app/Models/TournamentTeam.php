@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class TournamentTeam extends Model
 {
@@ -14,6 +15,22 @@ class TournamentTeam extends Model
     use HasUuids;
 
     protected $fillable = ['tenant_id', 'tournament_id', 'name', 'squad_id'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (TournamentTeam $team): void {
+            if ($team->squad_id !== null && ! Squad::query()
+                ->whereKey($team->squad_id)
+                ->where('tenant_id', $team->tenant_id)
+                ->exists()) {
+                throw ValidationException::withMessages(['squad_id' => 'Tim asal harus berasal dari tenant yang sama.']);
+            }
+
+            if ($team->exists && $team->isDirty(['name', 'squad_id']) && $team->competitionEntries()->exists()) {
+                throw ValidationException::withMessages(['name' => 'Nama dan kelompok usia tim tidak dapat diubah setelah didaftarkan ke kompetisi.']);
+            }
+        });
+    }
 
     public function tenant(): BelongsTo
     {
@@ -48,5 +65,10 @@ class TournamentTeam extends Model
     public function trainingSessions(): HasMany
     {
         return $this->hasMany(TrainingSession::class);
+    }
+
+    public function competitionEntries(): HasMany
+    {
+        return $this->hasMany(CompetitionEntry::class, 'tournament_team_id');
     }
 }

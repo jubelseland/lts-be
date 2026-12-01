@@ -54,6 +54,12 @@ return [
             'path' => storage_path('framework/cache/data'),
         ],
 
+        'lts_wilayah' => [
+            'driver' => 'file',
+            'path' => storage_path('framework/cache/lts-wilayah'),
+            'lock_path' => storage_path('framework/cache/lts-wilayah'),
+        ],
+
         'memcached' => [
             'driver' => 'memcached',
             'persistent_id' => env('MEMCACHED_PERSISTENT_ID'),

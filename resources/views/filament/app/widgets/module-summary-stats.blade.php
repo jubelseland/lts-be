@@ -1,5 +1,12 @@
-<x-filament-widgets::widget class="fi-wi-module-summary" wire:poll.5s>
-    <section class="ssb-student-summary">
+@php
+    $pollingAllowed = ! session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY);
+    $widgetAttributes = new \Illuminate\View\ComponentAttributeBag(
+        $pollingAllowed ? ['wire:poll.5s' => ''] : [],
+    );
+@endphp
+
+<x-filament-widgets::widget class="fi-wi-module-summary">
+    <section class="ssb-student-summary" {{ $widgetAttributes }}>
         <div class="ssb-student-summary__grid">
             @foreach ($cards as $card)
                 <article class="ssb-student-summary__card ssb-student-summary__card--{{ $card['tone'] }}">

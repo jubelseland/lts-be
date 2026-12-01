@@ -25,7 +25,7 @@ abstract class PlatformResource extends Resource
 {
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Platform';
+    protected static string | UnitEnum | null $navigationGroup = 'Operasional Platform';
 
     /** @var array<string, string> */
     protected static array $formFields = [];

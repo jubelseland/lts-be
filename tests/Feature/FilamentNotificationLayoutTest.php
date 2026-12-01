@@ -1,7 +1,7 @@
 <?php
 
 test('database notification header styles keep filters and actions compact', function (): void {
-    $view = file_get_contents(base_path('resources/views/vendor/filament-notifications/database-notifications.blade.php'));
+    $view = file_get_contents(base_path('resources/views/filament/ssb/database-notifications.blade.php'));
     $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 
     expect($view)

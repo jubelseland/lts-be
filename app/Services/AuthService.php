@@ -32,10 +32,17 @@ class AuthService
             ]);
         }
 
+        $this->assertMayLogin($user);
+
+        return $this->issueApiToken($user);
+    }
+
+    public function assertMayLogin(User $user): void
+    {
         if (! $user->is_active) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun tidak aktif',
+                message: 'Akun belum aktif. Hubungi akademi untuk informasi status pendaftaran.',
                 status: 403,
             );
         }
@@ -48,19 +55,14 @@ class AuthService
             );
         }
 
-        return $this->issueApiToken($user);
+        $user->loadMissing('student');
+        ApiAccess::assert($user, true);
     }
 
     /** @return array{token: string, user: User} */
     public function loginWithPasskey(User $user): array
     {
-        if (! $user->is_active || $user->tenant_id === null) {
-            throw new ApiException(
-                errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun tidak aktif atau belum terhubung ke SSB',
-                status: 403,
-            );
-        }
+        $this->assertMayLogin($user);
 
         return $this->issueApiToken($user);
     }

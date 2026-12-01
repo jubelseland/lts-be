@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Auth;
 use App\Support\EmailNormalizer;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\Login as FilamentLogin;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
@@ -23,6 +24,13 @@ class SsbLogin extends FilamentLogin
         'class' => 'sky-login-page',
     ];
 
+    public function mount(): void
+    {
+        $this->clearIntendedUrlForAnotherPanel();
+
+        parent::mount();
+    }
+
     public function getMaxWidth(): Width | string | null
     {
         return Width::Full;
@@ -40,7 +48,7 @@ class SsbLogin extends FilamentLogin
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Masukkan email dan kata sandi untuk akses dashboard Akademi.';
+        return 'Masukkan email dan kata sandi untuk melanjutkan ke dashboard Liga TopSkor.';
     }
 
     /** @return array<string, mixed> */
@@ -88,5 +96,25 @@ class SsbLogin extends FilamentLogin
     {
         return parent::getAuthenticateFormAction()
             ->label('Masuk');
+    }
+
+    private function clearIntendedUrlForAnotherPanel(): void
+    {
+        $panelPath = Filament::getCurrentPanel()?->getPath();
+        $intendedUrl = session()->get('url.intended');
+
+        if (! is_string($intendedUrl) || blank($panelPath)) {
+            return;
+        }
+
+        $intendedPath = parse_url($intendedUrl, PHP_URL_PATH);
+        $currentPanelPath = '/' . trim($panelPath, '/');
+
+        if (
+            ! is_string($intendedPath)
+            || ($intendedPath !== $currentPanelPath && ! str_starts_with($intendedPath, $currentPanelPath . '/'))
+        ) {
+            session()->forget('url.intended');
+        }
     }
 }

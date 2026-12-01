@@ -82,6 +82,43 @@
             @endforeach
         </div>
 
+        <section class="ssb-operations-snapshot__finance-summary ssb-operations-snapshot__registration-summary">
+            <div class="ssb-operations-snapshot__section-heading ssb-operations-snapshot__section-heading--finance">
+                <span class="ssb-operations-snapshot__section-icon">
+                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedUserPlus" class="h-5 w-5" />
+                </span>
+                <div class="ssb-operations-snapshot__section-copy">
+                    <span class="ssb-operations-snapshot__section-eyebrow">Pendaftaran siswa</span>
+                    <h3>Ringkasan kuota akademi</h3>
+                    <p>Slot dihitung dari pendaftaran melalui landing page akademi.</p>
+                </div>
+            </div>
+            <div class="ssb-operations-snapshot__finance-card-grid">
+                <article class="ssb-operations-snapshot__finance-card">
+                    <div class="ssb-operations-snapshot__finance-card-header">
+                        <span>Sisa slot pendaftaran</span>
+                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedUsers" class="h-5 w-5 text-info-500" />
+                    </div>
+                    <strong>{{ $registrationQuota['remaining'] === null ? '—' : number_format($registrationQuota['remaining'], 0, ',', '.') }}</strong>
+                    <small>
+                        @if ($registrationQuota['total'] === null)
+                            Kuota belum ditentukan
+                        @else
+                            Dari total {{ number_format($registrationQuota['total'], 0, ',', '.') }} slot
+                        @endif
+                    </small>
+                </article>
+                <article class="ssb-operations-snapshot__finance-card">
+                    <div class="ssb-operations-snapshot__finance-card-header">
+                        <span>Pendaftar melalui landing page</span>
+                        <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedClipboardDocumentCheck" class="h-5 w-5 text-primary-500" />
+                    </div>
+                    <strong>{{ number_format($registrationQuota['applicants'], 0, ',', '.') }}</strong>
+                    <small>Mengurangi slot kuota pendaftaran</small>
+                </article>
+            </div>
+        </section>
+
         <section class="ssb-operations-snapshot__finance-summary">
             <div class="ssb-operations-snapshot__section-heading ssb-operations-snapshot__section-heading--finance">
                 <span class="ssb-operations-snapshot__section-icon">

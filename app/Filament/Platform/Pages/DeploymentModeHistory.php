@@ -19,7 +19,7 @@ class DeploymentModeHistory extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedClock;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Platform';
+    protected static string | UnitEnum | null $navigationGroup = 'Operasional Platform';
 
     protected static ?string $navigationLabel = 'Riwayat perubahan mode';
 

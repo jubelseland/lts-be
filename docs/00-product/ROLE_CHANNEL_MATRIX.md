@@ -1,6 +1,6 @@
-# Role & Channel Matrix — SIMS-SSB
+# Role & Channel Matrix — Liga Top Skor
 
-**Snapshot implementasi:** 8 Oktober 2026. Acuan utama: `ActorContextResolver`, `ApiAccess`, `AuthService`, `PermissionCatalog`, dan route API.
+**Snapshot implementasi:** 24 Oktober 2026. Acuan utama: `ActorContextResolver`, `ApiAccess`, `AuthService`, `PermissionCatalog`, dan route API pada source repo.
 
 | Aktor | Sumber identitas | Panel Platform | Panel tenant | PWA/API |
 |---|---|---:|---:|---|

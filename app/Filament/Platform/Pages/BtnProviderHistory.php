@@ -19,7 +19,7 @@ class BtnProviderHistory extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBolt;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Platform';
+    protected static string | UnitEnum | null $navigationGroup = 'Operasional Platform';
 
     protected static ?string $navigationLabel = 'Riwayat Provider BTN';
 

@@ -1,6 +1,48 @@
 import { driver } from 'driver.js'
 import 'driver.js/dist/driver.css'
 
+const pageEnhancements = [
+    ['[data-google-map-picker]', () => import('./ssb-google-map-picker.js')],
+    ['[data-training-session-calendar]', () => import('./training-session-calendar.js')],
+]
+
+const loadedPageEnhancements = new Set()
+const fontAwesomeStylesheetId = 'ssb-marketplace-font-awesome'
+
+const loadPageEnhancements = () => {
+    for (const [selector, load] of pageEnhancements) {
+        if (! loadedPageEnhancements.has(selector) && document.querySelector(selector)) {
+            loadedPageEnhancements.add(selector)
+            load()
+        }
+    }
+}
+
+const loadMarketplaceIcons = () => {
+    if (! window.location.pathname.includes('/app/marketplace-categories') || document.getElementById(fontAwesomeStylesheetId)) {
+        return
+    }
+
+    const stylesheet = document.createElement('link')
+    stylesheet.id = fontAwesomeStylesheetId
+    stylesheet.rel = 'stylesheet'
+    stylesheet.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css'
+    stylesheet.media = 'print'
+    stylesheet.referrerPolicy = 'no-referrer'
+    stylesheet.onload = () => {
+        stylesheet.media = 'all'
+    }
+
+    document.head.append(stylesheet)
+}
+
+loadPageEnhancements()
+loadMarketplaceIcons()
+document.addEventListener('livewire:navigated', () => {
+    loadPageEnhancements()
+    loadMarketplaceIcons()
+})
+
 const ensureSidebarIsVisible = () => {
     const sidebar = document.querySelector('.fi-sidebar')
 

@@ -19,6 +19,7 @@ use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Component;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 class StudentAttendanceResource extends TenantResource
@@ -67,6 +69,7 @@ class StudentAttendanceResource extends TenantResource
         return $schema->components([
             Select::make('status')->label('Status')->options(static::statusOptions())->required(),
             Textarea::make('notes')->label('Catatan')->rows(3),
+            static::attendancePhotoField(),
         ]);
     }
 
@@ -119,6 +122,7 @@ class StudentAttendanceResource extends TenantResource
                 ->required(),
             Select::make('status')->label('Status')->options(static::statusOptions())->required(),
             Textarea::make('notes')->label('Catatan')->rows(3),
+            static::attendancePhotoField(),
         ];
     }
 
@@ -205,6 +209,14 @@ class StudentAttendanceResource extends TenantResource
             ->filtersFormColumns(1)
             ->filtersFormWidth(Width::Medium)
             ->recordActions([
+                Action::make('viewAttendancePhoto')
+                    ->label('Lihat lampiran foto')
+                    ->icon(Heroicon::OutlinedPhoto)
+                    ->iconButton()
+                    ->tooltip('Lihat lampiran foto')
+                    ->url(fn (StudentAttendanceEntry $record): ?string => ImageStorage::temporaryUrl($record->attendance_photo_path))
+                    ->openUrlInNewTab()
+                    ->visible(fn (StudentAttendanceEntry $record): bool => static::canView($record) && filled($record->attendance_photo_path)),
                 Action::make('viewSelfie')
                     ->label('Lihat selfie masuk')
                     ->icon(Heroicon::OutlinedEye)
@@ -254,6 +266,7 @@ class StudentAttendanceResource extends TenantResource
                 'student_attendance_entries.checked_at',
                 'student_attendance_entries.check_in_distance_meters',
                 'student_attendance_entries.check_in_selfie_path',
+                'student_attendance_entries.attendance_photo_path',
                 'student_attendance_entries.notes',
                 'student_attendance_entries.created_at',
             ])
@@ -686,6 +699,28 @@ class StudentAttendanceResource extends TenantResource
     private static function sessionLabel(TrainingSession $session): string
     {
         return sprintf('%s %s-%s', $session->session_date?->format('d/m/Y'), $session->start_time, $session->end_time);
+    }
+
+    private static function attendancePhotoField(): FileUpload
+    {
+        $directory = static::attendancePhotoDirectory();
+
+        return FileUpload::make('attendance_photo_path')
+            ->label('Lampiran foto')
+            ->image()
+            ->disk('s3')
+            ->visibility('private')
+            ->previewable(false)
+            ->maxSize(ImageStorage::MAX_SIZE_KB)
+            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+            ->helperText('Foto lampiran absensi. ' . ImageStorage::uploadHelperText())
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, 'private'))
+            ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, $directory));
+    }
+
+    public static function attendancePhotoDirectory(): string
+    {
+        return StudentAttendanceEntry::attendancePhotoDirectory((string) auth()->user()?->tenant_id);
     }
 
     public static function sessionStatusLabel(?TrainingSession $session): string

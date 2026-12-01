@@ -56,6 +56,11 @@ class StudentsTable
                             ->active()
                             ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('name', 'like', "%{$search}%")),
                     )),
+                TextColumn::make('requestedSquad.name')
+                    ->label('Kelompok usia diminati')
+                    ->placeholder('Belum dipilih')
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('user.username')
                     ->label('Username')
                     ->searchable()
@@ -348,11 +353,12 @@ class StudentsTable
 
             return $isEligible && static::can($permission, $record);
         });
-        $ids = $eligibleStudents->pluck('id')->filter()->values()->all();
-        $processed = Student::query()
-            ->where('tenant_id', auth()->user()?->tenant_id)
-            ->whereKey($ids)
-            ->update(['player_status' => $status]);
+        $processed = 0;
+
+        foreach ($eligibleStudents as $student) {
+            $student->update(['player_status' => $status]);
+            $processed++;
+        }
         $verb = [
             'active' => 'Mengaktifkan',
             'inactive' => 'Menonaktifkan',

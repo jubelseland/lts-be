@@ -37,14 +37,10 @@ test('coach profile returns the active teams instead of specialization', functio
     $this->withToken($token)
         ->getJson('/api/v1/pwa/coach/me')
         ->assertOk()
-        ->assertJsonPath('data.teams.0.id', $squad->id)
         ->assertJsonPath('data.teams.0.name', 'Tim U-12')
-        ->assertJsonPath('data.teams.0.code', 'U12')
-        ->assertJsonPath('data.teams.0.age_class_id', $ageClass->id)
-        ->assertJsonPath('data.teams.0.age_class.id', $ageClass->id)
-        ->assertJsonPath('data.teams.0.age_class.code', 'U12')
         ->assertJsonPath('data.teams.0.age_class.name', 'Under 12')
-        ->assertJsonPath('data.teams.0.age_class.age', 12)
+        ->assertJsonMissingPath('data.teams.0.id')
+        ->assertJsonMissingPath('data.teams.0.age_class.id')
         ->assertJsonMissingPath('data.specialization');
 
     $this->app['auth']->forgetGuards();
@@ -54,6 +50,7 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertOk()
         ->assertJsonPath('data.profiles.coach.teams.0.name', 'Tim U-12')
         ->assertJsonPath('data.profiles.coach.teams.0.age_class.name', 'Under 12')
+        ->assertJsonMissingPath('data.profiles.coach.teams.0.id')
         ->assertJsonMissingPath('data.profiles.coach.specialization');
 });
 

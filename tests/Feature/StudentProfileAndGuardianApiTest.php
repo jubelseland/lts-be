@@ -40,7 +40,7 @@ test('student profile and auth me expose the complete student profile', function
         ->assertJsonPath('data.gender', 'Laki-laki')
         ->assertJsonPath('data.gender_code', 'male')
         ->assertJsonPath('data.religion', 'Islam')
-        ->assertJsonPath('data.phone', '08123456789')
+        ->assertJsonPath('data.phone', '+628123456789')
         ->assertJsonPath('data.email', 'student-profile@example.com')
         ->assertJsonPath('data.age', $expectedAge);
 
@@ -184,7 +184,7 @@ test('student profile update ignores gender changes', function (): void {
         ->assertJsonPath('data.gender_code', 'male')
         ->assertJsonPath('data.religion', 'Kristen')
         ->assertJsonPath('data.birth_place', 'Bandung')
-        ->assertJsonPath('data.phone', '08987654321');
+        ->assertJsonPath('data.phone', '+628987654321');
 
     expect($this->studentUser->student->refresh()->only([
         'name', 'gender', 'address', 'religion', 'birth_date', 'birth_place', 'phone',
@@ -195,7 +195,7 @@ test('student profile update ignores gender changes', function (): void {
         'religion' => 'kristen',
         'birth_date' => Carbon::parse('2013-02-10')->toDate(),
         'birth_place' => 'Bandung',
-        'phone' => '08987654321',
+        'phone' => '+628987654321',
     ])
         ->and($this->studentUser->fresh()->email)->toBe('siswa.baru@example.com');
 

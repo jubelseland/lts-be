@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\SanitizeLogRecords;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -51,7 +52,8 @@ return [
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
-            'ignore_exceptions' => false,
+            'ignore_exceptions' => true,
+            'tap' => [SanitizeLogRecords::class],
         ],
 
         'single' => [
@@ -64,7 +66,9 @@ return [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
-            'days' => 14,
+            'days' => max(1, (int) env('LOG_DAILY_DAYS', 30)),
+            'locking' => true,
+            'tap' => [SanitizeLogRecords::class],
         ],
 
         'slack' => [

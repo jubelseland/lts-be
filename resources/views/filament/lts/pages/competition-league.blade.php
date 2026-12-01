@@ -1,0 +1,130 @@
+<x-filament-panels::page>
+    <div class="space-y-6">
+        <x-filament::section class="lts-competition-selector">
+            <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                <div class="min-w-0">
+                    {{ $this->form }}
+                </div>
+
+                @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
+                    <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                        Generate jadwal otomatis
+                    </x-filament::button>
+                @endif
+            </div>
+
+            @if ($selectedCategory)
+                <div class="mt-5 flex flex-wrap gap-2 border-t border-gray-100 pt-4 text-sm dark:border-gray-800">
+                    <span class="rounded-lg bg-gray-100 px-3 py-1.5 font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ $selectedCategory->competitionTemplate?->name ?? 'Template belum dipilih' }}</span>
+                    <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $approvedCount }} tim disetujui</span>
+                    <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $groups->count() }} grup</span>
+                    @if ($matchCount > 0)
+                        <span class="rounded-lg bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{{ $matchCount }} pertandingan dibuat</span>
+                    @else
+                        <span class="rounded-lg bg-amber-50 px-3 py-1.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Jadwal belum dibuat</span>
+                    @endif
+                </div>
+            @endif
+        </x-filament::section>
+
+        @if ($categories->isEmpty())
+            <x-filament::section
+                icon="heroicon-o-trophy"
+                heading="Belum ada kompetisi Liga"
+                description="Buat kompetisi dengan jenis Liga, lalu pilih template Liga pada kelompok usianya."
+            />
+        @elseif (! $selectedCategory)
+            <x-filament::section
+                icon="heroicon-o-table-cells"
+                heading="Pilih kompetisi untuk melihat jadwal"
+                description="Bagan Liga menampilkan klasemen dan pertandingan berdasarkan grup pada kelompok usia yang dipilih."
+            />
+        @else
+            <header class="space-y-1">
+                <h2 class="text-xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $selectedCategory->competition->name }} · {{ $selectedCategory->ageGroup->name }}</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal dibuat dari tim yang disetujui. Klasemen dihitung otomatis setelah hasil pertandingan dikonfirmasi.</p>
+            </header>
+
+            @unless ($hasLeagueTemplate)
+                <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    Pilih template Liga satu putaran atau Liga kandang dan tandang pada pengaturan kelompok usia kompetisi sebelum membuat jadwal.
+                </div>
+            @endunless
+
+            @if ($approvedCount < 2 && $matchCount === 0)
+                <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                    Minimal dua tim harus disetujui sebelum jadwal Liga dapat dibuat.
+                </div>
+            @endif
+
+            @if ($matchCount > 0)
+                <section class="space-y-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900 sm:p-5">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                        <div class="w-full sm:max-w-sm">
+                            {{ $this->teamFilterForm }}
+                        </div>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Pilih pekan untuk melihat jadwal pertandingan.</p>
+                    </div>
+
+                    <div role="tablist" aria-label="Pekan pertandingan" class="flex gap-2 overflow-x-auto border-b border-gray-200 pb-1 dark:border-gray-700">
+                        @foreach ($weekOptions as $weekKey => $weekLabel)
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected="{{ $activeWeek === (string) $weekKey ? 'true' : 'false' }}"
+                                wire:click="$set('weekFilter', '{{ $weekKey }}')"
+                                @class([
+                                    'shrink-0 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                                    'border-primary-600 text-primary-700 dark:text-primary-300' => $activeWeek === (string) $weekKey,
+                                    'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200' => $activeWeek !== (string) $weekKey,
+                                ])
+                            >{{ $weekLabel }}</button>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
+            @if ($groups->isEmpty() && $matchCount > 0)
+                @php
+                    $leagueMatchGroups = $unassignedMatches->groupBy(fn ($match) => $match->matchday ? 'Pekan ' . $match->matchday : 'Pertandingan');
+                    $leagueStandings = $standingsByGroup->get('all', collect());
+                @endphp
+                @include('filament.lts.pages.partials.competition-league-section', ['sectionTitle' => 'Klasemen Liga', 'leagueStandings' => $leagueStandings, 'leagueMatchGroups' => $leagueMatchGroups])
+            @elseif ($groups->isNotEmpty())
+                <div class="grid gap-6 2xl:grid-cols-2">
+                    @foreach ($groups as $group)
+                        @php
+                            $leagueMatches = $matchesByGroup->get((string) $group->getKey(), collect());
+                            $leagueMatchGroups = $leagueMatches->groupBy(fn ($match) => $match->matchday ? 'Pekan ' . $match->matchday : 'Pekan belum ditentukan');
+                            $leagueStandings = $standingsByGroup->get((string) $group->getKey(), collect());
+                        @endphp
+                        @include('filament.lts.pages.partials.competition-league-section', ['sectionTitle' => $group->name, 'leagueStandings' => $leagueStandings, 'leagueMatchGroups' => $leagueMatchGroups])
+                    @endforeach
+                </div>
+            @elseif ($matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
+                <x-filament::section
+                    icon="heroicon-o-sparkles"
+                    icon-color="primary"
+                    heading="Jadwal siap dibuat"
+                    description="Belum ada grup, jadi semua tim yang disetujui akan masuk ke satu klasemen Liga. Jika ingin beberapa klasemen terpisah, buat grup dan bagi tim terlebih dahulu."
+                >
+                    <x-slot name="footer">
+                        <div class="flex justify-end">
+                            <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk semua tim yang disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                                Generate jadwal otomatis
+                            </x-filament::button>
+                        </div>
+                    </x-slot>
+                </x-filament::section>
+            @else
+                <x-filament::section
+                    icon="heroicon-o-information-circle"
+                    heading="Jadwal belum dapat dibuat"
+                    description="Pastikan template Liga sudah aktif dan minimal dua tim sudah disetujui. Jika kompetisi memakai grup, tempatkan semua tim yang disetujui melalui modul Grup."
+                />
+            @endif
+        @endif
+    </div>
+
+    <x-filament-actions::modals />
+</x-filament-panels::page>

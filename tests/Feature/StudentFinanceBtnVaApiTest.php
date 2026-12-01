@@ -899,6 +899,11 @@ it('resumes an orphan pending Finance attempt with its original idempotency key'
         'external_reference' => 'btn_snap:' . $idempotencyKey,
         'amount' => '1200.50',
         'status' => 'pending',
+        'deployment_mode' => DeploymentMode::DedicatedTenant->value,
+        'deployment_mode_version' => 3,
+        'merchant_owner_type' => 'dedicated_merchant',
+        'merchant_owner_tenant_id' => null,
+        'merchant_owner_key' => 'BINNA_BANUA',
     ]);
 
     $this->withToken($token)

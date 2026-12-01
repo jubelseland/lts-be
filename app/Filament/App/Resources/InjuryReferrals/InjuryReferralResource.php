@@ -18,6 +18,8 @@ use UnitEnum;
 
 class InjuryReferralResource extends TenantResource
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?string $model = InjuryReferral::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;

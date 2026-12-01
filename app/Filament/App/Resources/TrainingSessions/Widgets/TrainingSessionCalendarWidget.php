@@ -237,9 +237,28 @@ class TrainingSessionCalendarWidget extends CalendarWidget
 
     protected function onEventClick(EventClickInfo $info, Model $event, ?string $action = null): void
     {
-        abort_unless($event instanceof TrainingSession && TrainingSessionResource::canView($event), 403);
+        abort_unless($event instanceof TrainingSession, 404);
 
+        $session = $this->getEloquentQuery(TrainingSession::class)
+            ->whereKey($event->getKey())
+            ->firstOrFail();
+        abort_unless($session instanceof TrainingSession && TrainingSessionResource::canView($session), 403);
+
+        $this->setEventRecord($session);
         $this->mountAction('sessionDetails');
+    }
+
+    public function getEventRecord(): ?Model
+    {
+        $record = parent::getEventRecord();
+
+        if (! $record instanceof TrainingSession) {
+            return $record;
+        }
+
+        return $this->getEloquentQuery(TrainingSession::class)
+            ->whereKey($record->getKey())
+            ->firstOrFail();
     }
 
     public function sessionDetailsAction(): Action

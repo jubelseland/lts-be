@@ -32,6 +32,11 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
 {
     private const NOTIFICATIONS_PER_PAGE = 20;
 
+    public function render(): View
+    {
+        return view('filament.ssb.database-notifications');
+    }
+
     public function getTrigger(): ?View
     {
         return view('filament.ssb.database-notifications-trigger');

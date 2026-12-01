@@ -5,14 +5,16 @@
 
     <main id="main-content">
         {{-- Banner Slide Home (Paling Awal / Paling Atas) --}}
-        <section class="relative w-full overflow-hidden bg-white pt-24 md:pt-28 pb-4 sm:pb-6">
-            <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8">
-                <x-marketing.banner-slider />
-            </div>
-        </section>
+        @if ($banners->isNotEmpty())
+            <section class="relative w-full overflow-hidden bg-white pt-24 md:pt-28 pb-4 sm:pb-6">
+                <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8">
+                    <x-marketing.banner-slider :banners="$banners" />
+                </div>
+            </section>
+        @endif
 
         {{-- Hero Section (Setelah Banner) --}}
-        <section class="landing-reveal is-visible relative overflow-hidden bg-white pt-4 pb-6 sm:pt-6 sm:pb-8 md:pt-8 md:pb-10" data-landing-reveal>
+        <section @class(['landing-reveal is-visible relative overflow-hidden bg-white pb-6 sm:pb-8 md:pb-10', 'pt-4 sm:pt-6 md:pt-8' => $banners->isNotEmpty(), 'pt-24 md:pt-28' => $banners->isEmpty()]) data-landing-reveal>
             <x-marketing.hero-sky />
             <x-marketing.splash-cursor />
 
@@ -100,26 +102,21 @@
 
             <div class="relative z-10 pt-10 sm:pt-16 md:pt-24 pb-2 sm:pb-3 md:pb-4" aria-label="Mitra visual">
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
-                <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
-                    <div class="landing-logo-marquee flex shrink-0 items-center">
-                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
-                            <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                <img src="{{ asset('images/landing/' . $file) }}" alt=""
-                                    class="h-8 w-auto object-contain md:h-9">
-                                <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $name }}</span>
+                @if ($ecosystemSponsors->isNotEmpty())
+                    <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
+                        @foreach ([false, true] as $isDecorativeCopy)
+                            <div class="landing-logo-marquee flex shrink-0 items-center" @if ($isDecorativeCopy) aria-hidden="true" @endif>
+                                @foreach ($ecosystemSponsors->concat($ecosystemSponsors) as $sponsor)
+                                    <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
+                                        <img src="{{ $sponsor->getFirstMediaUrl('logo') }}" alt=""
+                                            class="h-8 w-auto object-contain md:h-9">
+                                        <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $sponsor->name }}</span>
+                                    </div>
+                                @endforeach
                             </div>
                         @endforeach
                     </div>
-                    <div class="landing-logo-marquee flex shrink-0 items-center" aria-hidden="true">
-                        @foreach ([['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua'], ['pssi.png', 'PSSI'], ['bri-liga.svg', 'BRI Liga 1'], ['kemenpora.png', 'Kemenpora'], ['bb-logo.png', 'Bina Banua']] as [$file, $name])
-                            <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                <img src="{{ asset('images/landing/' . $file) }}" alt=""
-                                    class="h-8 w-auto object-contain md:h-9">
-                                <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $name }}</span>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
+                @endif
             </div>
         </section>
 
@@ -156,6 +153,11 @@
                         const matchCity = !city || item.city === city;
                         return matchQuery && matchCity;
                     });
+                },
+                get visibleList() {
+                    const hasActiveFilter = this.search.trim().length > 0 || this.selectedCity !== '';
+
+                    return hasActiveFilter ? this.filteredList : this.filteredList.slice(0, 9);
                 },
                 selectCity(city) {
                     this.selectedCity = city;
@@ -208,7 +210,8 @@
                         {{-- Live Count Indicator Badge --}}
                         <div class="reveal-subtitle mt-5 inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
                             <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span>Menampilkan <strong class="text-[#293B91]" x-text="filteredList.length"></strong> dari <span x-text="ssbList.length"></span> SSB Terdaftar</span>
+                            <span x-show="!search.trim() && !selectedCity">Menampilkan <strong class="text-[#293B91]" x-text="visibleList.length"></strong> dari <span x-text="ssbList.length"></span> SSB Terdaftar</span>
+                            <span x-show="search.trim() || selectedCity">Menampilkan <strong class="text-[#293B91]" x-text="filteredList.length"></strong> SSB sesuai pencarian</span>
                         </div>
                     </div>
                 </div>
@@ -374,16 +377,18 @@
                 </div>
 
                 {{-- Cards Grid (1/4 Image Banner + Metadata Layout) --}}
-                <div class="grid gap-6 md:gap-8 lg:grid-cols-2" x-show="filteredList.length > 0">
-                    <template x-for="ssb in filteredList" :key="ssb.id">
+                <div class="grid gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-3" x-show="visibleList.length > 0">
+                    <template x-for="ssb in visibleList" :key="ssb.id">
                         <article class="relative flex flex-col overflow-hidden rounded-[2rem] bg-white border border-slate-200/90 shadow-sm transition-all duration-300 hover:shadow-xl hover:border-slate-300 group">
                             
                             {{-- 1/4 Top Banner Image --}}
-                            <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900 shrink-0 block">
+                            <a :href="ssb.external_url || ssb.portal_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="relative h-44 sm:h-48 w-full overflow-hidden bg-slate-900 shrink-0 block">
                                 <img
                                     :src="ssb.image"
                                     :alt="ssb.name"
                                     class="size-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                    loading="lazy"
+                                    decoding="async"
                                 >
                                 {{-- Subtle Gradient Overlay --}}
                                 <div class="absolute inset-0 bg-gradient-to-t from-black/65 via-black/25 to-black/35"></div>
@@ -411,8 +416,8 @@
                                 {{-- Overlapping Logo & Rating Row --}}
                                 <div class="flex items-end justify-between -mt-12 sm:-mt-14 mb-4 relative z-10">
                                     {{-- Logo Avatar --}}
-                                    <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="size-18 sm:size-20 rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-slate-900/5 shrink-0 flex items-center justify-center overflow-hidden border border-slate-100 transition-transform group-hover:scale-105">
-                                        <img :src="ssb.logo" :alt="ssb.name" class="size-full object-contain rounded-xl">
+                                    <a :href="ssb.external_url || ssb.portal_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))" class="size-18 sm:size-20 rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-slate-900/5 shrink-0 flex items-center justify-center overflow-hidden border border-slate-100 transition-transform group-hover:scale-105">
+                                        <img :src="ssb.logo" :alt="ssb.name" class="size-full object-contain rounded-xl" loading="lazy" decoding="async">
                                     </a>
 
                                     {{-- Right Header Badges: Resmi & Rating --}}
@@ -438,7 +443,7 @@
 
                                 {{-- Title & Location --}}
                                 <div>
-                                    <a :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))">
+                                    <a :href="ssb.external_url || ssb.portal_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))">
                                         <h3 class="text-xl sm:text-2xl font-bold tracking-tight text-[#172033] group-hover:text-[#293B91] transition-colors line-clamp-1" x-text="ssb.name"></h3>
                                     </a>
                                     <div class="mt-1 flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500">
@@ -511,15 +516,23 @@
                                 {{-- Card Footer: Status & Button Daftar Trial --}}
                                 <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
                                     <div class="flex items-center gap-2 min-w-0">
-                                        <span class="size-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                                        <span class="text-xs font-bold text-emerald-700 truncate">Trial Terbuka Minggu Ini</span>
+                                        <span
+                                            class="size-2 rounded-full shrink-0"
+                                            :class="!ssb.registration_available ? 'bg-slate-400' : (ssb.trial_enabled ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-500')"
+                                        ></span>
+                                        <span
+                                            class="text-xs font-bold truncate"
+                                            :class="!ssb.registration_available ? 'text-slate-600' : 'text-emerald-700'"
+                                            x-text="!ssb.registration_available ? 'Pendaftaran Ditutup' : (ssb.trial_enabled ? `Trial tersedia · ${ssb.trial_duration_days} hari` : 'Pendaftaran Dibuka')"
+                                        ></span>
                                     </div>
 
                                     <a
-                                        :href="ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))"
-                                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#293B91] to-[#1E2B6B] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:from-[#C91D2E] hover:to-[#A31624] hover:shadow-md hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
+                                        :href="ssb.registration_url || ssb.external_url || ('{{ url('/ssb') }}/' + (ssb.slug || ssb.id))"
+                                        :class="ssb.registration_available ? 'bg-gradient-to-r from-[#293B91] to-[#1E2B6B] hover:from-[#C91D2E] hover:to-[#A31624]' : 'bg-slate-600 hover:bg-slate-700'"
+                                        class="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:shadow-md hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
                                     >
-                                        <span>Daftar Trial</span>
+                                        <span x-text="!ssb.registration_available ? 'Lihat Akademi' : (ssb.trial_enabled ? 'Daftar Trial' : 'Daftar Akademi')"></span>
                                         <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                                         </svg>
@@ -559,11 +572,30 @@
         {{-- FITUR EKOSISTEM UNGGULAN (10 FITUR LENGKAP) --}}
         <x-marketing.features-ecosystem />
 
-        {{-- SECTION KOMPETISI & TURNAMEN USIA DINI --}}
-        <x-marketing.tournaments-section />
-
         {{-- SECTION NEWS & BERITA ARTIKEL TERBARU --}}
-        <x-marketing.news-section />
+        <x-marketing.news-section :articles="$newsArticles" />
+
+        <x-marketing.sponsors-section :sponsors="$sponsors" />
+
+        <section class="px-4 pb-20 pt-10 sm:px-8" aria-labelledby="join-ssb-heading">
+            <div class="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#111d38] px-6 py-10 text-white shadow-[0_24px_80px_rgba(17,29,56,0.2)] sm:px-10 sm:py-12 lg:flex lg:items-center lg:justify-between lg:gap-12">
+                <div class="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full border border-white/10" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute -right-4 -top-12 size-52 rounded-full border border-[#C91D2E]/40" aria-hidden="true"></div>
+                <div class="relative max-w-2xl">
+                    <p class="text-sm font-semibold text-blue-200">Untuk akademi sepak bola</p>
+                    <h2 id="join-ssb-heading" class="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Mari bergabung sebagai SSB</h2>
+                    <p class="mt-4 max-w-xl text-sm leading-6 text-slate-300 sm:text-base">
+                        Perkenalkan akademi Anda kepada Liga TopSkor. Tim kami akan meninjau pengajuan dan menghubungi narahubung yang didaftarkan.
+                    </p>
+                </div>
+                <a href="{{ route('tenant-applications.create') }}" class="relative mt-7 inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl bg-[#C91D2E] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#a81524] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:mt-0">
+                    Daftarkan SSB Anda
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </a>
+            </div>
+        </section>
     </main>
 
     <x-marketing.footer />

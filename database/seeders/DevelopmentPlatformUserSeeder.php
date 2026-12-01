@@ -11,7 +11,7 @@ class DevelopmentPlatformUserSeeder extends Seeder
     public function run(): void
     {
         PlatformUser::query()->updateOrCreate(
-            ['email' => env('SSB_DEV_PLATFORM_EMAIL', 'dev-platform@ssb.test')],
+            ['email' => env('SSB_DEV_PLATFORM_EMAIL', 'platform@gmail.com')],
             [
                 'name' => 'Development Platform User',
                 'password' => Hash::make(env('SSB_DEV_PLATFORM_PASSWORD', 'password')),

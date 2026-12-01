@@ -82,6 +82,12 @@ class PasskeyController extends Controller
         $this->ensureEnabled();
         $user = $this->userForLoginIdentifier($request->input('login'));
 
+        if (! $user instanceof User) {
+            throw new ApiException('PASSKEY_INVALID', 'Akun atau passkey tidak ditemukan', 401);
+        }
+
+        $this->authService->assertMayLogin($user);
+
         return $this->success(
             $this->decodeOptions($this->authenticationOptionsAction->execute($user)),
             'Opsi login passkey dibuat',

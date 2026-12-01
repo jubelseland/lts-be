@@ -1,6 +1,6 @@
 # Student Billing REST API — BTN Virtual Account
 
-Backend Laravel ini memakai route siswa yang sudah ada. Tidak ada perubahan pada frontend/PWA.
+Backend Laravel ini memakai route siswa yang sudah ada. Route dan path diverifikasi terhadap `routes/api/pwa/student.php` pada 24 Oktober 2026; dokumen ini menjelaskan kontrak backend untuk client PWA.
 
 ## Autentikasi dan scope
 
@@ -24,15 +24,15 @@ X-Active-Actor: student
 |---|---|---|
 | GET | `/bills` | Daftar tagihan milik Student; mendukung `page` dan `per_page`, maksimum 100 per halaman. |
 | GET | `/bills/{bill}` | Detail tagihan milik Student. Tidak memanggil BTN. |
-| POST | `/bills/{bill}/pay` | Meminta BTN Create VA lewat lifecycle existing. |
-| GET | `/bills/{bill}/payment-status` | Status Finance dan Create VA lokal yang tersimpan. Tidak memanggil Inquiry dan tidak mengubah status. |
+| POST | `/bills/{bill}/payment` | Memulai atau melanjutkan pembayaran BTN VA melalui lifecycle; operasi provider bergantung pada status VA/invoice. |
+| GET | `/bills/{bill}/payment-status` | Status Finance dan lifecycle VA/payment lokal. Tidak memanggil BTN dan tidak mengubah status. |
 
-GET daftar/detail menyertakan `billing_cycle`, `payment_status`, `latest_operation_status`, `provider_response_code` bila ditolak, dan `virtual_account` hanya jika VA telah dikonfirmasi oleh hasil Create/rekonsiliasi lifecycle. Detail tagihan, periode, jatuh tempo, nominal, total dibayar, outstanding, status, dan payment history tetap memakai data Finance existing. Pagination memakai `meta` dan `links` sesuai response API existing.
+GET daftar/detail menyertakan `billing_cycle`, `payment_status`, `latest_operation_status`, `provider_response_code` bila ditolak, dan `virtual_account` hanya jika VA telah dikonfirmasi oleh hasil Create/Update/rekonsiliasi lifecycle. Detail tagihan, periode, jatuh tempo, nominal, total dibayar, outstanding, status, dan payment history tetap memakai data Finance existing. Pagination memakai `meta` dan `links` sesuai response API existing.
 
 ## Inisiasi pembayaran
 
 ```http
-POST /api/v1/pwa/student/bills/{bill}/pay
+POST /api/v1/pwa/student/bills/{bill}/payment
 Authorization: Bearer <sanctum-token>
 Idempotency-Key: student-pay:<client-generated-unique-key>
 Content-Type: application/json
@@ -139,4 +139,4 @@ Jika sudah ada VA aktif/prepared dari implementasi lama tanpa relasi attempt, en
 
 ## Catatan kontrak `additionalInfo`
 
-`description`, `payment`, dan `paymentCode` tetap optional menurut BTN v2.04. BTN kembali mengonfirmasi kepada operator bahwa `paymentCode` optional; implementasi menghilangkan field bila tidak ada dan tidak membuat kode default. Respons DEV `4002702` pada Create pertama tetap tercatat sebagai ketidaksesuaian validasi DEV/merchant yang perlu ditangani dengan BTN, bukan alasan untuk mengarang atau mewajibkan kode. Respons API menampilkan kode dan pesan penolakan yang disanitasi.
+BTN v2.04 menandai `description`, `payment`, dan `paymentCode` optional. Untuk Create VA pada merchant yang dibahas, instruksi PIC BTN yang dicatat di kontrak terkurasi meminta `additionalInfo.paymentCode` dikirim sebagai string kosong (`""`). Implementasi mengirim nilai tersebut dan tidak membuat kode kategori. Respons DEV `4002702` pada request terdahulu tanpa field tetap tercatat sebagai perbedaan profil/validasi DEV, bukan aturan universal BTN. Respons API menampilkan kode dan pesan penolakan yang disanitasi.

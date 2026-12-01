@@ -7,6 +7,64 @@ window.SsbHooks = {
 }
 window.dispatchEvent(new CustomEvent('SsbHooksReady'))
 
+Alpine.data('matchLiveSnapshot', (url, initialSnapshot) => ({
+    url,
+    snapshot: initialSnapshot,
+    initialized: false,
+    pollingError: false,
+    isRefreshing: false,
+    timer: null,
+    start() {
+        this.initialized = true
+        this.schedule()
+    },
+    schedule() {
+        window.clearTimeout(this.timer)
+
+        if (!this.snapshot.polling_required) {
+            return
+        }
+
+        this.timer = window.setTimeout(() => this.poll(), 10000)
+    },
+    async poll() {
+        this.isRefreshing = true
+
+        try {
+            const response = await fetch(this.url, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            })
+
+            if (!response.ok) {
+                throw new Error('Snapshot request failed')
+            }
+
+            this.snapshot = await response.json()
+            this.pollingError = false
+        } catch {
+            this.pollingError = true
+        } finally {
+            this.isRefreshing = false
+        }
+
+        this.schedule()
+    },
+    formatKickoff(value) {
+        if (!value) {
+            return 'Jadwal belum ditentukan'
+        }
+
+        return new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }).format(new Date(value))
+    },
+    destroy() {
+        window.clearTimeout(this.timer)
+    },
+}))
+
 Alpine.data('howItWorks', (total = 3) => ({
     active: 0,
     paused: false,

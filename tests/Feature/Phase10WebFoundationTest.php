@@ -38,11 +38,8 @@ test('admin can open canonical tenant web resource routes', function (): void {
         'student-leaves',
         'player-reports',
         'player-achievements',
-        'tournaments',
-        'tournament-matches',
         'injuries',
         'health-partners',
-        'injury-referrals',
         'bill-types',
         'billing-rules',
         'student-fee-overrides',
@@ -58,10 +55,20 @@ test('admin can open canonical tenant web resource routes', function (): void {
     ];
 
     foreach ($routes as $route) {
-        $this->actingAs($this->admin)
-            ->get('/app/' . $route)
-            ->assertOk();
+        $response = $this->actingAs($this->admin)->get('/app/' . $route);
+
+        $this->assertSame(200, $response->getStatusCode(), "Route /app/{$route} should be available to the tenant admin.");
     }
+
+    $this->actingAs($this->admin)
+        ->get('/app/tournaments')
+        ->assertNotFound();
+    $this->actingAs($this->admin)
+        ->get('/app/tournament-matches')
+        ->assertNotFound();
+    $this->actingAs($this->admin)
+        ->get('/app/injury-referrals')
+        ->assertNotFound();
 });
 
 test('admin can open marketplace order details', function (): void {
@@ -85,7 +92,7 @@ test('platform panel uses a separate PlatformUser guard', function (): void {
     $this->actingAs($platformUser, 'platform')
         ->get('/platform')
         ->assertOk()
-        ->assertSee('Akademi Platform');
+        ->assertSee('Jubelse Platform');
 
     $this->actingAs($this->admin)
         ->get('/platform')

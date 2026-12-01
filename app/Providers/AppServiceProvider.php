@@ -2,25 +2,33 @@
 
 namespace App\Providers;
 
+use App\Contracts\AdministrativeRegionProvider;
 use App\Contracts\BtnInboundInquiryAuthenticator;
 use App\Contracts\BtnInboundPaymentAuthenticator;
+use App\Models\LtsTenantActionAudit;
 use App\Models\Notification;
 use App\Models\User;
 use App\Observers\NotificationObserver;
 use App\Services\BtnHmacInboundPaymentAuthenticator;
+use App\Services\LtsTenantActionAuditor;
 use App\Services\UnavailableBtnInboundInquiryAuthenticator;
+use App\Services\WilayahAdministrativeRegionProvider;
+use App\Support\WindowsSafeBladeFilesystem;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,13 +36,37 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->extend('files', static function (Filesystem $filesystem): Filesystem {
+            return PHP_OS_FAMILY === 'Windows'
+                ? new WindowsSafeBladeFilesystem
+                : $filesystem;
+        });
+
         $this->app->bind(BtnInboundPaymentAuthenticator::class, BtnHmacInboundPaymentAuthenticator::class);
         $this->app->bind(BtnInboundInquiryAuthenticator::class, UnavailableBtnInboundInquiryAuthenticator::class);
+        $this->app->bind(AdministrativeRegionProvider::class, WilayahAdministrativeRegionProvider::class);
     }
 
     public function boot(): void
     {
         Notification::observe(NotificationObserver::class);
+        Event::listen('eloquent.*', function (string $eventName, array $payload): void {
+            if (preg_match('/^eloquent\.(created|updated|deleted|forceDeleted|restored): /', $eventName, $matches) !== 1) {
+                return;
+            }
+
+            $model = $payload[0] ?? null;
+
+            if ($model instanceof Model && ! $model instanceof LtsTenantActionAudit) {
+                app(LtsTenantActionAuditor::class)->recordModelMutation($matches[1], $model);
+            }
+        });
+        Livewire::listen('request', function (array $components): void {
+            app(LtsTenantActionAuditor::class)->captureLivewireActionMethods($components);
+        });
+        Livewire::listen('response', function (array $payload): void {
+            app(LtsTenantActionAuditor::class)->recordLivewireAction(request());
+        });
         Model::unguard();
         JsonResource::withoutWrapping();
 

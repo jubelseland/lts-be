@@ -2,18 +2,29 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\SsbLogin;
+use App\Filament\Platform\Pages\ApplicationLogs;
 use App\Filament\Platform\Pages\BtnMerchantConfirmations;
 use App\Filament\Platform\Pages\BtnProviderHistory;
 use App\Filament\Platform\Pages\DeploymentModeHistory;
 use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
+use App\Support\FilamentPanelChrome;
+use App\Support\PanelNavigationSearch;
+use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
+use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
+use Filament\Enums\GlobalSearchPosition;
+use Filament\Enums\UserMenuPosition;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -30,10 +41,35 @@ class PlatformPanelProvider extends PanelProvider
             ->id('platform')
             ->path('platform')
             ->authGuard('platform')
-            ->login()
-            ->brandName('Akademi Platform')
-            ->favicon(secure_asset('images/landing/bb-logo.png'))
+            ->login(SsbLogin::class)
+            ->brandName('Jubelse Platform')
+            ->brandLogo(fn (): View => view('filament.ssb.logo'))
+            ->brandLogoHeight('2.5rem')
+            ->favicon(asset('favicon.ico'))
             ->darkMode(false)
+            ->viteTheme('resources/css/filament/admin/theme.css')
+            ->topbar(false)
+            ->userMenu(position: UserMenuPosition::Sidebar)
+            ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('18rem')
+            ->collapsedSidebarWidth('4rem')
+            ->globalSearch(position: GlobalSearchPosition::Sidebar)
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn (): string => view('filament.ssb.page-toolbar')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
+                fn (): string => view('filament.ssb.sidebar-collapse-toggle')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_AFTER,
+                fn (): string => app(FilamentPanelChrome::class)->sidebarAccountFooter(),
+            )
+            ->plugins([
+                GlobalSearchModalPlugin::make()
+                    ->searchUsing(fn (string $query, GlobalSearchResults $results): GlobalSearchResults => app(PanelNavigationSearch::class)->search($query, $results)),
+            ])
             ->pages([
                 Dashboard::class,
                 DeploymentModeSettings::class,
@@ -41,8 +77,12 @@ class PlatformPanelProvider extends PanelProvider
                 BtnProviderHistory::class,
                 DeploymentModeHistory::class,
                 DeploymentModePreflight::class,
+                ApplicationLogs::class,
             ])
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
+            ->navigationGroups([
+                NavigationGroup::make('Operasional Platform')->icon(Heroicon::OutlinedCog6Tooth),
+            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -58,7 +98,19 @@ class PlatformPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->colors([
-                'primary' => Color::Sky,
+                'primary' => [
+                    50 => '#eef2f8',
+                    100 => '#d4deec',
+                    200 => '#a9bdd9',
+                    300 => '#6e8fb8',
+                    400 => '#3d6491',
+                    500 => '#002454',
+                    600 => '#001d45',
+                    700 => '#001636',
+                    800 => '#000f26',
+                    900 => '#000a1a',
+                    950 => '#000510',
+                ],
             ]);
     }
 }

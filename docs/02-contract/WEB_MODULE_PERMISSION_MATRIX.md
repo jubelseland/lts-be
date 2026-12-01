@@ -1,6 +1,6 @@
-# Web Module & Permission Matrix — SIMS-SSB
+# Web Module & Permission Matrix — Liga Top Skor
 
-**Snapshot:** 8 Oktober 2026. Katalog di bawah disalin dari `database/seeders/PermissionCatalog.php`, bukan daftar aspirasi. Filament panel tenant memeriksa permission dan scope record.
+**Snapshot:** 24 Oktober 2026. Katalog di bawah bersumber dari `database/seeders/PermissionCatalog.php`, bukan daftar aspirasi. Filament panel tenant memeriksa permission dan scope record.
 
 ## 1. Kanal dan aturan
 

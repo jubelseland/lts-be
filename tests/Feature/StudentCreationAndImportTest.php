@@ -45,7 +45,7 @@ test('creating a student can create a siswa account and assign its role', functi
     $account = $student->user;
 
     expect($account)->toBeInstanceOf(User::class)
-        ->and($account->username)->toMatch('/^admin\.junior\d{5}$/')
+        ->and($account->username)->toMatch('/^admin_junior\d{5}$/')
         ->and($account->email)->toBe('junior@example.com')
         ->and($account->hasRole('siswa'))->toBeTrue()
         ->and(Hash::check('password123', $account->password))->toBeTrue();
@@ -59,7 +59,7 @@ test('creating a student can generate an account without email or password', fun
     ]);
 
     expect($student->user)->not->toBeNull()
-        ->and($student->user->username)->toMatch('/^siswa\.otomatis\d{5}$/')
+        ->and($student->user->username)->toMatch('/^siswa_otomatis\d{5}$/')
         ->and($student->user->email)->toBeNull()
         ->and(Hash::check('200512', $student->user->password))->toBeTrue();
 });
@@ -360,7 +360,7 @@ test('student import template is downloadable for an administrator', function ()
             'tanggal_lahir *',
             'tempat_lahir',
             'agama',
-            'no_telp',
+            'no_telp *',
             'email_akun',
         )
         ->and($sheets[0]->columnFormats())->toMatchArray([
@@ -416,9 +416,9 @@ test('student import creates students and accounts from the template columns', f
     expect($import->importedRows())->toBe(1)
         ->and($student->birth_place)->toBe('Jakarta')
         ->and($student->religion)->toBe('islam')
-        ->and($student->phone)->toBe('08123456789')
+        ->and($student->phone)->toBe('+628123456789')
         ->and($student->user)->not->toBeNull()
-        ->and($student->user->username)->toMatch('/^raka\.import\d{5}$/')
+        ->and($student->user->username)->toMatch('/^raka_import\d{5}$/')
         ->and($student->user->email)->toBeNull()
         ->and(Hash::check('150713', $student->user->password))->toBeTrue()
         ->and($student->registration_status)->toBe('accepted')

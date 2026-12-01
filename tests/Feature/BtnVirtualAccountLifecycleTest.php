@@ -1,5 +1,6 @@
 <?php
 
+use App\DTOs\BtnCredentialMetadata;
 use App\Enums\BtnVaOperationStatus;
 use App\Enums\BtnVirtualAccountStatus;
 use App\Enums\CanonicalIdentityKind;
@@ -505,7 +506,7 @@ it('runs scheduled Inquiry for active pending BTN attempts', function (): void {
     [$tenant, $bill] = btnLifecycleBill();
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value, 'version' => 1]);
     $method = PaymentMethod::factory()->create(['tenant_id' => $tenant->id]);
-    $attempt = FinancePaymentAttempt::factory()->create([
+    $attempt = createBtnLifecycleAttempt([
         'tenant_id' => $tenant->id,
         'finance_bill_id' => $bill->id,
         'payment_method_id' => $method->id,
@@ -527,7 +528,7 @@ it('skips scheduled Inquiry for inactive BTN VAs', function (): void {
     [$tenant, $bill] = btnLifecycleBill();
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value, 'version' => 1]);
     $method = PaymentMethod::factory()->create(['tenant_id' => $tenant->id]);
-    $attempt = FinancePaymentAttempt::factory()->create([
+    $attempt = createBtnLifecycleAttempt([
         'tenant_id' => $tenant->id,
         'finance_bill_id' => $bill->id,
         'payment_method_id' => $method->id,
@@ -550,7 +551,7 @@ it('prioritizes VAs without a recent Inquiry to avoid repeatedly selecting the o
     $createPendingAccount = function (string $key): BtnVirtualAccount {
         [$tenant, $bill] = btnLifecycleBill(phone: '+6281234' . random_int(100000, 999999));
         $method = PaymentMethod::factory()->create(['tenant_id' => $tenant->id]);
-        $attempt = FinancePaymentAttempt::factory()->create([
+        $attempt = createBtnLifecycleAttempt([
             'tenant_id' => $tenant->id,
             'finance_bill_id' => $bill->id,
             'payment_method_id' => $method->id,
@@ -860,7 +861,7 @@ it('links only a matching pre-existing BTN attempt and never creates or settles 
     [$tenant, $bill] = btnLifecycleBill();
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value, 'version' => 1]);
     $paymentMethod = PaymentMethod::query()->where('tenant_id', $tenant->id)->firstOrFail();
-    $attempt = FinancePaymentAttempt::factory()->create([
+    $attempt = createBtnLifecycleAttempt([
         'tenant_id' => $tenant->id,
         'finance_bill_id' => $bill->id,
         'payment_method_id' => $paymentMethod->id,
@@ -882,7 +883,7 @@ it('refuses a partial Finance attempt while BTN partial-payment behavior is unco
     [$tenant, $bill] = btnLifecycleBill();
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value, 'version' => 1]);
     $paymentMethod = PaymentMethod::query()->where('tenant_id', $tenant->id)->firstOrFail();
-    $attempt = FinancePaymentAttempt::factory()->create([
+    $attempt = createBtnLifecycleAttempt([
         'tenant_id' => $tenant->id,
         'finance_bill_id' => $bill->id,
         'payment_method_id' => $paymentMethod->id,
@@ -956,7 +957,7 @@ it('does not accept a successful Create response for a different merchant prefix
 it('refuses an existing offline Finance attempt without modifying it or sending BTN traffic', function (): void {
     [$tenant, $bill] = btnLifecycleBill();
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value, 'version' => 1]);
-    $offlineAttempt = FinancePaymentAttempt::factory()->create([
+    $offlineAttempt = createBtnLifecycleAttempt([
         'tenant_id' => $tenant->id,
         'finance_bill_id' => $bill->id,
         'status' => 'pending',
@@ -1071,6 +1072,25 @@ function btnLifecycleBill(?Tenant $tenant = null, string $phone = '+628123456789
     ]);
 
     return [$tenant, $bill];
+}
+
+/** @param array<string, mixed> $attributes */
+function createBtnLifecycleAttempt(array $attributes): FinancePaymentAttempt
+{
+    $setting = PlatformSetting::query()->findOrFail(1);
+    $mode = $setting->deployment_mode instanceof DeploymentMode
+        ? $setting->deployment_mode
+        : DeploymentMode::from((string) $setting->deployment_mode);
+    $merchant = BtnCredentialMetadata::forMode($mode);
+
+    return FinancePaymentAttempt::factory()->create([
+        'deployment_mode' => $mode->value,
+        'deployment_mode_version' => (int) $setting->version,
+        'merchant_owner_type' => $merchant->ownerType->value,
+        'merchant_owner_tenant_id' => $merchant->tenantId,
+        'merchant_owner_key' => $merchant->ownerKey,
+        ...$attributes,
+    ]);
 }
 
 function recordTrustedBtnLifecycleInquiry(BtnVirtualAccount $account, string $inquiryRequestId): BtnVaInquiry

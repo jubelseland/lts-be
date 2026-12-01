@@ -104,9 +104,9 @@ test('injury dashboard exposes an image action only when an image exists', funct
     $rejectAction = clone $component->instance()->getTable()->getAction('reject');
 
     expect($approveAction->isIconButton())->toBeTrue()
-        ->and($approveAction->getTooltip())->toBe('Setujui laporan cedera')
+        ->and($approveAction->getTooltip())->toBe('Setujui laporan cidera')
         ->and($rejectAction->isIconButton())->toBeTrue()
-        ->and($rejectAction->getTooltip())->toBe('Tolak laporan cedera');
+        ->and($rejectAction->getTooltip())->toBe('Tolak laporan cidera');
 
     expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
         ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()

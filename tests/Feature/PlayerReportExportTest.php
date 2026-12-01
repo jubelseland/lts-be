@@ -176,7 +176,7 @@ test('data rapor export applies the selected academic period', function (): void
         'nisn' => '0012345678',
         'gender' => 'male',
         'address' => 'Jalan Lapangan 1',
-        'phone' => '081234567890',
+        'phone' => '081298765433',
         'join_date' => '2025-01-10',
     ]);
     $selectedPeriod = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -245,7 +245,7 @@ test('data rapor export applies the selected academic period', function (): void
             && $rows->first()[12] === '0012345678'
             && $rows->first()[13] === 'Laki-laki'
             && $rows->first()[14] === 'Jalan Lapangan 1'
-            && $rows->first()[15] === '081234567890'
+            && $rows->first()[15] === '+6281298765433'
             && $rows->first()[16] === '2025-01-10';
     });
 });

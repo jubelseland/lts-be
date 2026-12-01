@@ -1055,8 +1055,8 @@ test('student attendance export follows the selected period, date range, and sta
         $rows = $export->collection();
 
         expect($rows)->toHaveCount(2)
-            ->and($rows->pluck(3)->every(fn (string $status): bool => $status === 'hadir'))->toBeTrue()
-            ->and($rows->pluck(2))->toContain('Dibatalkan');
+            ->and($rows->pluck(6)->every(fn (string $status): bool => $status === 'hadir'))->toBeTrue()
+            ->and($rows->pluck(5))->toContain('Dibatalkan');
 
         return true;
     });

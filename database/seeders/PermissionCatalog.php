@@ -5,7 +5,7 @@ namespace Database\Seeders;
 final class PermissionCatalog
 {
     /** @var list<string> */
-    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'notification'];
+    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'gallery', 'notification'];
 
     /** @var array<string, list<string>> */
     private const GROUPS = [
@@ -70,6 +70,7 @@ final class PermissionCatalog
         'marketplace.qris' => ['marketplace.qris.view', 'marketplace.qris.manage'],
         'announcement' => ['announcement.view', 'announcement.create', 'announcement.update', 'announcement.delete', 'announcement.publish'],
         'home_banner' => ['home_banner.view', 'home_banner.create', 'home_banner.update', 'home_banner.delete'],
+        'gallery' => ['gallery.view', 'gallery.create', 'gallery.update', 'gallery.delete'],
         'notification' => ['notification.view'],
     ];
 

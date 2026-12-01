@@ -300,6 +300,16 @@ class TrainingSessionResource extends TenantResource
             ->orderByDesc('training_sessions.id');
     }
 
+    public static function canView(Model $record): bool
+    {
+        $user = auth()->user();
+
+        return $record instanceof TrainingSession
+            && $user instanceof User
+            && (string) $record->tenant_id === (string) $user->tenant_id
+            && parent::canView($record);
+    }
+
     protected static function allowsPermission(string $permission): bool
     {
         $user = auth()->user();

@@ -281,11 +281,11 @@ test('modal state suppresses the active sidebar emphasis', function (): void {
     $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 
     expect($theme)
-        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-sidebar')
-        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-ctn')
-        ->toContain('.fi-panel-ssb:has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before');
+        ->toContain(':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-sidebar')
+        ->toContain(':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-main-ctn')
+        ->toContain(':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before');
 
-    expect(file_get_contents(base_path('resources/views/vendor/filament-notifications/database-notifications.blade.php')))
+    expect(file_get_contents(base_path('resources/views/filament/ssb/database-notifications.blade.php')))
         ->not->toContain('ssb-notification-detail');
 
     expect($theme)
@@ -295,23 +295,23 @@ test('modal state suppresses the active sidebar emphasis', function (): void {
 });
 
 test('bulk notification read action stays in the notification header', function (): void {
-    $view = file_get_contents(base_path('resources/views/vendor/filament-notifications/database-notifications.blade.php'));
+    $view = file_get_contents(base_path('resources/views/filament/ssb/database-notifications.blade.php'));
     $headerEnd = strpos($view, '</x-slot>', strpos($view, '<x-slot name="header">'));
     $notificationList = strpos($view, 'class="fi-no-notifications"');
 
     expect($view)
         ->toContain('<div class="ssb-notification-header__actions">')
-        ->toContain('x-on:click="markAll()"')
+        ->toContain('x-on:click="askConfirmation(\'read-all\')"')
         ->and($headerEnd)->toBeInt()
         ->and($notificationList)->toBeInt()
-        ->and(strpos($view, 'x-on:click="markAll()"'))->toBeLessThan($headerEnd)
-        ->and(substr($view, $notificationList))->not->toContain('markAllNotificationsAsRead');
+        ->and(strpos($view, 'x-on:click="askConfirmation(\'read-all\')"'))->toBeLessThan($headerEnd)
+        ->and(substr($view, $notificationList))->toContain('markAllNotificationsAsRead');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
-        ->toContain('grid-template-columns: minmax(0, 1fr) auto;')
-        ->toContain('grid-column: 2;')
-        ->toContain('justify-self: end;')
-        ->toContain('box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);');
+        ->toContain('.ssb-notification-header__actions {')
+        ->toContain('justify-content: flex-end;')
+        ->toContain('.ssb-notification-reference-read-all {')
+        ->toContain('white-space: nowrap;');
 
     expect($view)
         ->toContain('getNotificationFeed')
@@ -467,8 +467,8 @@ test('dashboard charts hide x overflow and expose interactive data tooltips', fu
         ->test(SsbOperationsSnapshot::class)
         ->html();
     $theme = file_get_contents(resource_path('css/filament/ssb/theme.css'));
-    $chartCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__chart {'), '}');
-    $overviewMetricsCss = Str::before(Str::after($theme, '.fi-panel-ssb .ssb-operations-snapshot__metrics--overview {'), '}');
+    $chartCss = Str::before(Str::after($theme, ':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-operations-snapshot__chart {'), '}');
+    $overviewMetricsCss = Str::before(Str::after($theme, ':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-operations-snapshot__metrics--overview {'), '}');
 
     expect($chartCss)
         ->toContain('overflow: hidden;')

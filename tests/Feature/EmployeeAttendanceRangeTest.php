@@ -599,7 +599,7 @@ test('employee attendance export applies the active table filters', function ():
 
         expect($rows)->toHaveCount(1)
             ->and($rows->first()[0])->toBe('Pelatih')
-            ->and($rows->first()[3])->toBe('Terlambat');
+            ->and($rows->first()[6])->toBe('Terlambat');
 
         return true;
     });

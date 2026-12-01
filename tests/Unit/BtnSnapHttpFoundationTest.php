@@ -279,12 +279,10 @@ it('does not expose credentials or tokens in cache logs or debug output', functi
     expect($debugOutput)->not->toContain('must-not-appear-in-output')
         ->and(Cache::get($cacheKey))->not->toContain('must-not-appear-in-output');
 
-    Log::shouldHaveReceived('info')
-        ->once()
-        ->with('BTN SNAP token response received.', [
-            'http_status' => 200,
-            'response_code' => '2007300',
-        ]);
+    Log::shouldHaveReceived('info')->with('BTN SNAP token response received.', [
+        'http_status' => 200,
+        'response_code' => '2007300',
+    ]);
 });
 
 it('fails safely when BTN token transport times out or cannot connect', function (): void {

@@ -140,11 +140,13 @@ RUN php artisan package:discover --ansi \
         storage/framework/views \
         storage/logs \
         bootstrap/cache \
-    && php artisan storage:link || true \
+    && php artisan storage:link --force \
     && chown -R www-data:www-data \
         storage \
         bootstrap/cache
 
 EXPOSE 80
+
+VOLUME ["/var/www/html/storage/logs"]
 
 CMD ["apache2-foreground"]

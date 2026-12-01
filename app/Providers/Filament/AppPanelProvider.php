@@ -6,16 +6,17 @@ use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
+use App\Http\Middleware\EnsureLtsTenantImpersonation;
+use App\Http\Middleware\RecordLtsTenantActions;
 use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
-use App\Models\User;
-use App\Support\SidebarMascot;
+use App\Services\LtsTenantImpersonationService;
+use App\Support\FilamentPanelChrome;
+use App\Support\PanelNavigationSearch;
 use App\Support\SsbAvatarProvider;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
-use CharrafiMed\GlobalSearchModal\GlobalSearchResult;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
 use Filament\Enums\DatabaseNotificationsPosition;
-use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\UserMenuPosition;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -26,7 +27,6 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
-use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -56,10 +56,6 @@ class AppPanelProvider extends PanelProvider
             ->favicon(asset('favicon.ico'))
             ->font(null, null, null, [])
             ->viteTheme('resources/css/filament/ssb/theme.css')
-            ->renderHook(
-                PanelsRenderHook::HEAD_START,
-                fn (): string => '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" referrerpolicy="no-referrer">',
-            )
             ->darkMode(false)
             ->defaultAvatarProvider(SsbAvatarProvider::class)
             ->topbar(false)
@@ -69,7 +65,7 @@ class AppPanelProvider extends PanelProvider
             ->collapsedSidebarWidth('4rem')
             ->brandLogo(fn (): View => view('filament.ssb.logo'))
             ->brandLogoHeight('2.5rem')
-            ->globalSearch(position: GlobalSearchPosition::Sidebar)
+            ->globalSearch(false)
             ->databaseNotifications(
                 livewireComponent: SsbDatabaseNotifications::class,
                 isLazy: false,
@@ -78,19 +74,18 @@ class AppPanelProvider extends PanelProvider
             ->databaseNotificationsPolling('15s')
             ->plugins([
                 GlobalSearchModalPlugin::make()
-                    ->searchUsing(function (string $query, GlobalSearchResults $results): GlobalSearchResults {
-                        $navigationResults = $this->navigationSearchResults($query);
-
-                        if ($navigationResults !== []) {
-                            $results->category('Menu Sidebar', $navigationResults);
-                        }
-
-                        return $results;
-                    }),
+                    ->searchUsing(fn (string $query, GlobalSearchResults $results): GlobalSearchResults => app(PanelNavigationSearch::class)->search($query, $results)),
             ])
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn (): string => view('filament.ssb.page-toolbar')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn (): string => view('filament.ssb.tenant-impersonation-banner', [
+                    'impersonation' => session(LtsTenantImpersonationService::SESSION_KEY),
+                    'operator' => auth('lts')->user(),
+                ])->render(),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
@@ -104,8 +99,6 @@ class AppPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => Vite::withEntryPoints([
                     'resources/js/ssb-tour.js',
-                    'resources/js/ssb-google-map-picker.js',
-                    'resources/js/training-session-calendar.js',
                     'resources/js/filament-firebase-messaging.js',
                 ])->toHtml(),
             )
@@ -129,9 +122,9 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Latihan')
                     ->icon(Heroicon::OutlinedCalendarDays)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-latihan']),
-                NavigationGroup::make('Turnamen')
+                NavigationGroup::make('Kompetisi')
                     ->icon(Heroicon::OutlinedTrophy)
-                    ->extraSidebarAttributes(['id' => 'ssb-tour-turnamen']),
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-kompetisi']),
                 NavigationGroup::make('Rapor & Prestasi')
                     ->icon(Heroicon::OutlinedAcademicCap)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-rapor-prestasi']),
@@ -162,6 +155,8 @@ class AppPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                EnsureLtsTenantImpersonation::class,
+                RecordLtsTenantActions::class,
                 SetSingleTenant::class,
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
@@ -169,6 +164,10 @@ class AppPanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+            ])
+            ->persistentMiddleware([
+                EnsureLtsTenantImpersonation::class,
+                SetSingleTenant::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
@@ -191,74 +190,8 @@ class AppPanelProvider extends PanelProvider
             ]);
     }
 
-    /** @return array<GlobalSearchResult> */
-    private function navigationSearchResults(string $query): array
-    {
-        $results = [];
-        $searchTerms = preg_split('/\s+/u', mb_strtolower(trim($query)), flags: PREG_SPLIT_NO_EMPTY) ?: [];
-
-        foreach (filament()->getNavigation() as $group) {
-            $this->appendNavigationSearchResults($group->getItems(), $group->getLabel() ?? 'Menu', $searchTerms, $results);
-        }
-
-        return $results;
-    }
-
-    /**
-     * @param  array<NavigationItem> | Arrayable<int|string, NavigationItem>  $items
-     * @param  list<string>  $searchTerms
-     * @param  array<GlobalSearchResult>  $results
-     */
-    private function appendNavigationSearchResults(array | Arrayable $items, string $groupName, array $searchTerms, array &$results): void
-    {
-        foreach (is_array($items) ? $items : $items->toArray() as $item) {
-            if (! $item instanceof NavigationItem) {
-                continue;
-            }
-
-            $label = $item->getLabel();
-            $url = $item->getUrl();
-            $searchableText = mb_strtolower($label . ' ' . $groupName);
-
-            $matchesSearch = collect($searchTerms)->every(fn (string $term): bool => str_contains($searchableText, $term));
-
-            if ($url !== null && $url !== '' && $matchesSearch) {
-                $results[] = new GlobalSearchResult(
-                    title: $label,
-                    url: $url,
-                    details: ['Modul' => $groupName],
-                );
-            }
-
-            $childItems = $item->getChildItems();
-            if (filled($childItems)) {
-                $this->appendNavigationSearchResults($childItems, $groupName, $searchTerms, $results);
-            }
-        }
-    }
-
     private function sidebarAccountFooterView(): string
     {
-        $authenticated = auth()->user();
-        $user = $authenticated instanceof User ? $authenticated : null;
-
-        $displayName = $user?->student?->name ?? $user?->employee?->full_name ?? $user?->email ?? '';
-        $nameParts = preg_split('/\s+/', trim($displayName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $initials = collect($nameParts)
-            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
-            ->take(2)
-            ->implode('');
-
-        $roleName = $user instanceof User && $user->relationLoaded('roles')
-            ? $user->roles->first()?->name
-            : ($user instanceof User ? $user->roles()->value('roles.name') : null);
-
-        return view('filament.ssb.sidebar-account-footer', [
-            'user' => $user,
-            'roleName' => $roleName,
-            'mascotUrl' => SidebarMascot::randomUrl(),
-            'avatarUrl' => null,
-            'initials' => $initials,
-        ])->render();
+        return app(FilamentPanelChrome::class)->sidebarAccountFooter();
     }
 }

@@ -359,7 +359,7 @@
 
             <div class="relative z-10 shrink-0">
                 <a
-                    href="{{ url('/app/login') }}"
+                    href="{{ url('/gabung-ssb') }}"
                     class="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#293B91] to-[#1E2B6B] hover:from-[#C91D2E] hover:to-[#A31624] px-8 py-3.5 text-xs sm:text-sm font-bold text-white shadow-xl shadow-blue-900/50 hover:shadow-red-900/50 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer border border-white/25 backdrop-blur-xs"
                 >
                     <span>Daftarkan Akademi Sekarang</span>

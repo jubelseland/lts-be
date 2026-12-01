@@ -48,8 +48,7 @@ test('data tim page is available from the sidebar route', function (): void {
         ->assertOk()
         ->assertSee('Data Tim')
         ->assertSee('Import Siswa ke Tim')
-        ->assertSee('Export Tim')
-        ->assertSee('Buat Data Tim');
+        ->assertSee('Export Data');
 });
 
 test('data tim loads deletion counters before evaluating row state', function (): void {

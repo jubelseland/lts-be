@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CompetitionPaymentProofDownloadController;
 use App\Http\Controllers\EmployeeAttendanceExportController;
 use App\Http\Controllers\EmployeeExportController;
 use App\Http\Controllers\EmployeeImportTemplateController;
@@ -13,11 +14,19 @@ use App\Http\Controllers\FirebaseMessagingServiceWorkerController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InjuryExportController;
+use App\Http\Controllers\LtsPlayerDocumentDownloadController;
+use App\Http\Controllers\LtsTenantImpersonationExitController;
+use App\Http\Controllers\LtsTenantImpersonationStartController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
+use App\Http\Controllers\PublicCmsController;
+use App\Http\Controllers\PublicCompetitionController;
+use App\Http\Controllers\PublicMatchController;
+use App\Http\Controllers\PublicStudentRegistrationController;
+use App\Http\Controllers\PublicTenantApplicationController;
 use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
 use App\Http\Controllers\SquadsStudentExportController;
@@ -27,21 +36,94 @@ use App\Http\Controllers\StudentAttendanceExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use App\Http\Controllers\StudentLeaveExportController;
+use App\Http\Controllers\TenantReviewController;
+use App\Http\Middleware\EnsureLtsTenantImpersonation;
+use App\Http\Middleware\RecordLtsTenantActions;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/gabung-ssb', [PublicTenantApplicationController::class, 'create'])
+    ->middleware('throttle:30,1')
+    ->name('tenant-applications.create');
+Route::get('/gabung-ssb/wilayah/{level}', [PublicTenantApplicationController::class, 'regions'])
+    ->middleware('throttle:60,1')
+    ->name('tenant-applications.regions');
+Route::post('/gabung-ssb', [PublicTenantApplicationController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('tenant-applications.store');
+Route::get('/gabung-ssb/cek-subdomain', [PublicTenantApplicationController::class, 'checkSubdomainAvailability'])
+    ->middleware('throttle:30,1')
+    ->name('tenant-applications.subdomains.available');
+Route::get('/gabung-ssb/terkirim', [PublicTenantApplicationController::class, 'submitted'])->name('tenant-applications.submitted');
+
+Route::domain('{subdomain}.' . config('tenancy.base_domain'))
+    ->name('tenant-portal.')
+    ->group(function (): void {
+        Route::get('/', [HomeController::class, 'showSsb'])->where('subdomain', '[a-z0-9-]+')->name('show');
+        Route::post('/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('reviews.store');
+        Route::get('/pendaftaran', [PublicStudentRegistrationController::class, 'create'])->name('registration.create');
+        Route::post('/pendaftaran', [PublicStudentRegistrationController::class, 'store'])->middleware('throttle:6,1')->name('registration.store');
+        Route::get('/pendaftaran/selesai', [PublicStudentRegistrationController::class, 'success'])->name('registration.success');
+    });
+
 Route::get('/ssb/{slug}', [HomeController::class, 'showSsb'])->name('ssb.detail');
-Route::get('/berita/{slug}', [HomeController::class, 'showNews'])->name('news.detail');
-Route::get('/news/{slug}', [HomeController::class, 'showNews']);
+Route::post('/ssb/{slug}/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('ssb.reviews.store');
+Route::get('/ssb/{slug}/pendaftaran', [PublicStudentRegistrationController::class, 'create'])->name('ssb.registration.create');
+Route::post('/ssb/{slug}/pendaftaran', [PublicStudentRegistrationController::class, 'store'])->middleware('throttle:6,1')->name('ssb.registration.store');
+Route::get('/ssb/{slug}/pendaftaran/selesai', [PublicStudentRegistrationController::class, 'success'])->name('ssb.registration.success');
+Route::get('/ssb-preview/{slug}', [HomeController::class, 'previewSsb'])->middleware('auth')->name('ssb.preview');
+Route::get('/competitions', [PublicCompetitionController::class, 'index'])->name('public.competitions.index');
+Route::get('/competitions/{competition:slug}/matches', [PublicCompetitionController::class, 'matches'])->name('public.competitions.matches');
+Route::get('/competitions/{competition:slug}/results', [PublicCompetitionController::class, 'results'])->name('public.competitions.results');
+Route::get('/competitions/{competition:slug}/standings', [PublicCompetitionController::class, 'standings'])->name('public.competitions.standings');
+Route::get('/competitions/{competition:slug}/top-scorers', [PublicCompetitionController::class, 'topScorers'])->name('public.competitions.top-scorers');
+Route::get('/competitions/{competition:slug}/teams', [PublicCompetitionController::class, 'teams'])->name('public.competitions.teams');
+Route::get('/competitions/{competition:slug}', [PublicCompetitionController::class, 'show'])->name('public.competitions.show');
+Route::get('/matches', [PublicMatchController::class, 'index'])->name('public.matches.index');
+Route::get('/matches/{match}/live', [PublicMatchController::class, 'live'])
+    ->middleware('throttle:60,1')
+    ->name('public.matches.live');
+Route::get('/matches/{match}', [PublicMatchController::class, 'show'])->name('public.matches.show');
+Route::get('/news', [PublicCmsController::class, 'newsIndex'])->name('news.index');
+Route::get('/news/category/{slug}', [PublicCmsController::class, 'newsCategory'])->name('news.category');
+Route::get('/news-preview/{slug}', [PublicCmsController::class, 'newsPreview'])->middleware('auth:lts')->name('news.preview');
+Route::get('/page-preview/{slug}', [PublicCmsController::class, 'pagePreview'])->middleware('auth:lts')->name('cms.page.preview');
+Route::get('/news/{slug}', [PublicCmsController::class, 'newsDetail'])->name('news.detail');
+Route::get('/berita/{slug}', [PublicCmsController::class, 'legacyNews'])->name('news.legacy');
 Route::get('firebase-messaging-sw.js', FirebaseMessagingServiceWorkerController::class)->name('firebase.messaging.service-worker');
 
-Route::redirect('login-redirect', 'login')->name('login');
+Route::redirect('/login', '/app/login')->name('login');
+Route::redirect('/login-redirect', '/app/login')->name('login-redirect');
+
+Route::get('/lts/player-documents/{document}/download', LtsPlayerDocumentDownloadController::class)
+    ->middleware('auth:lts')
+    ->name('lts.player-documents.download');
+
+Route::get('/lts/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
+    ->middleware('auth:lts')
+    ->name('lts.competition-payment-proofs.download');
+
+Route::post('/app/impersonation/exit', LtsTenantImpersonationExitController::class)
+    ->middleware(['auth:lts', 'auth:web'])
+    ->name('lts.impersonation.exit');
+
+Route::post('/lts/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
+    ->middleware('auth:lts')
+    ->name('lts.tenant.switch');
+Route::get('/lts/tenant-switch/csrf', [LtsTenantImpersonationStartController::class, 'csrfToken'])
+    ->middleware('auth:lts')
+    ->name('lts.tenant.switch-token');
+Route::get('/lts/tenant-switch/search', [LtsTenantImpersonationStartController::class, 'searchTenants'])
+    ->middleware('auth:lts')
+    ->name('lts.tenant.switch-search');
 
 Route::middleware('auth')
     ->get('app/students/import-template', StudentImportTemplateController::class)
+    ->middleware(EnsureLtsTenantImpersonation::class)
+    ->middleware(RecordLtsTenantActions::class)
     ->name('students.import-template');
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class])->group(function (): void {
     Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
     Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
     Route::get('app/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
@@ -71,3 +153,5 @@ Route::middleware('auth')->group(function (): void {
     Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->name('teams.students.import-template');
     Route::get('app/teams/{squad}/students/export', SquadStudentExportController::class)->name('teams.students.export');
 });
+
+Route::get('/{slug}', [PublicCmsController::class, 'page'])->name('cms.page');

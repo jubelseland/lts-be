@@ -249,7 +249,7 @@ class NewsArticles
             }
         }
 
-        // Support slug matching
+        // Resolve only exact historical slugs; unknown public paths must 404.
         $slug = strtolower(trim((string) $identifier));
         foreach ($articles as $article) {
             if ($article['slug'] === $slug) {
@@ -257,20 +257,7 @@ class NewsArticles
             }
         }
 
-        // Support slug prefix / partial alias
-        if (str_contains($slug, 'championship') || str_contains($slug, 'pendaftaran') || str_contains($slug, 'turnamen')) {
-            return $articles[0];
-        }
-
-        if (str_contains($slug, 'nutrisi') || str_contains($slug, 'pola-latihan') || str_contains($slug, 'grassroots')) {
-            return $articles[1];
-        }
-
-        if (str_contains($slug, 'rapor') || str_contains($slug, 'modernisasi') || str_contains($slug, 'digital')) {
-            return $articles[2];
-        }
-
-        return $articles[0] ?? null;
+        return null;
     }
 
     /**
