@@ -318,7 +318,7 @@ test('training session edit validates the end time before saving', function (): 
         ->callMountedAction()
         ->assertHasFormErrors(['end_time' => 'after']);
 
-    expect($session->refresh()->getRawOriginal('end_time'))->toBe('18:00');
+    expect(substr((string) $session->refresh()->getRawOriginal('end_time'), 0, 5))->toBe('18:00');
 });
 
 test('kalender page is calendar-first without header tambah button', function (): void {
@@ -500,7 +500,7 @@ test('manajemen jadwal renders an age class and squad calendar', function (): vo
         ->toContain('wire:key="training-session-calendar-')
         ->toContain('x-data="calendar({')
         ->toContain('dateClickEnabled: @js(')
-        ->toContain('wire:poll.10s="refreshRecords"')
+        ->toContain(':wire:poll.10s="$pollingAllowed ? \'refreshRecords\' : null"')
         ->toContain('hasEventClickContextMenu: false')
         ->not->toContain('x-on:click.capture')
         ->not->toContain('x-init=');

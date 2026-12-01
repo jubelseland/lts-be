@@ -22,6 +22,7 @@ class ReconcilePendingBtnPayments extends Command
         $limit = min(100, max(1, (int) $this->option('limit')));
         $recentInquiryCutoff = now()->subSeconds(45);
         $accounts = BtnVirtualAccount::query()
+            ->withExists(['operations as has_inquiry' => fn (Builder $query): Builder => $query->where('operation', 'inquiry')])
             ->withMax(['operations as last_inquiry_at' => fn (Builder $query): Builder => $query->where('operation', 'inquiry')], 'created_at')
             ->where('status', BtnVirtualAccountStatus::Active->value)
             ->whereNotNull('finance_bill_id')
@@ -37,7 +38,7 @@ class ReconcilePendingBtnPayments extends Command
             ->whereDoesntHave('operations', fn (Builder $query): Builder => $query
                 ->where('operation', 'inquiry')
                 ->where('created_at', '>=', $recentInquiryCutoff))
-            ->orderByRaw('last_inquiry_at IS NOT NULL')
+            ->orderBy('has_inquiry')
             ->orderBy('last_inquiry_at')
             ->orderBy('created_at')
             ->limit($limit)

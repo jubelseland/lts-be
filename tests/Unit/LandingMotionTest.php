@@ -18,7 +18,7 @@ test('landing page wires lenis and fade reveals onto each section', function ():
         ->toContain('id="fitur"')
         ->toContain('id="temukan-ssb"')
         ->toContain('id="news"')
-        ->toContain('href="http://ssb.test/app/login"')
+        ->toContain('href="' . url('/app/login') . '"')
         ->toContain('Daftar Sekarang');
 
     expect(substr_count($html, 'data-landing-reveal'))->toBeGreaterThanOrEqual(5)
@@ -38,6 +38,6 @@ test('landing page keeps the canonical LTS login link in production', function (
         ->getContent();
 
     expect($html)
-        ->toContain('href="http://ssb.test/app/login"')
+        ->toContain('href="' . url('/app/login') . '"')
         ->not->toContain('app.binnabanuafc.com/auth');
 });

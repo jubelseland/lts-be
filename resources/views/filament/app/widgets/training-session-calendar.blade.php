@@ -5,12 +5,9 @@
     use Filament\Support\View\Components\ButtonComponent;
 
     $pollingAllowed = ! session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY);
-    $widgetAttributes = new \Illuminate\View\ComponentAttributeBag(
-        $pollingAllowed ? ['wire:poll.10s' => 'refreshRecords'] : [],
-    );
 @endphp
 
-<x-filament-widgets::widget {{ $widgetAttributes }}>
+<x-filament-widgets::widget class="fi-wi-training-session-calendar" :wire:poll.10s="$pollingAllowed ? 'refreshRecords' : null">
     <x-filament::section
         :after-header="$this->getCachedHeaderActionsComponent()"
         :footer="$this->getCachedFooterActionsComponent()"
