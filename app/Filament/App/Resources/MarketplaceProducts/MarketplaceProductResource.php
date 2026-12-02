@@ -122,6 +122,15 @@ class MarketplaceProductResource extends TenantResource
                                 ->trim()
                                 ->required()
                                 ->maxLength(200)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                                    if (blank($get('sku')) && filled($state)) {
+                                        $set('sku', MarketplaceProduct::generateUniqueSku(
+                                            $state,
+                                            auth()->user()?->tenant_id,
+                                        ));
+                                    }
+                                })
                                 ->validationMessages([
                                     'required' => 'Nama produk wajib diisi.',
                                     'max' => 'Nama produk maksimal 200 karakter.',
@@ -129,19 +138,21 @@ class MarketplaceProductResource extends TenantResource
                                 ->columnSpan(1),
                             TextInput::make('sku')
                                 ->label('SKU produk utama')
-                                ->default(fn (): string => MarketplaceProduct::generateUniqueSku(
-                                    tenantId: auth()->user()?->tenant_id,
-                                ))
+                                ->placeholder('Otomatis dibuat setelah nama produk diisi, atau isi manual')
                                 ->trim()
-                                ->required()
+                                ->nullable()
+                                ->required(fn (string $operation): bool => $operation === 'edit')
                                 ->maxLength(100)
-                                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
-                                ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
-                                ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
+                                ->scopedUnique(
+                                    MarketplaceProduct::class,
+                                    'sku',
+                                    ignoreRecord: true,
+                                    modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                                )
+                                ->helperText('Dibuat otomatis setelah nama produk diisi. Anda juga dapat mengubahnya secara manual dengan format bebas.')
                                 ->validationMessages([
                                     'required' => 'SKU produk utama wajib diisi.',
                                     'max' => 'SKU maksimal 100 karakter.',
-                                    'regex' => 'Format SKU harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
                                     'unique' => 'SKU produk sudah digunakan.',
                                 ])
                                 ->columnSpan(1),
@@ -738,6 +749,13 @@ class MarketplaceProductResource extends TenantResource
                 ->trim()
                 ->required()
                 ->maxLength(100)
+                ->live(onBlur: true)
+                ->afterStateUpdated(function (Set $set, Get $get, ?string $state) use ($productName, $tenantId): void {
+                    if (blank($get('sku')) && filled($state)) {
+                        $skuSource = filled($productName) ? "{$productName} {$state}" : $state;
+                        $set('sku', MarketplaceProductVariant::generateUniqueSku($skuSource, $tenantId));
+                    }
+                })
                 ->validationMessages([
                     'required' => 'Nama varian wajib diisi.',
                     'max' => 'Nama varian maksimal 100 karakter.',
@@ -745,18 +763,19 @@ class MarketplaceProductResource extends TenantResource
                 ->columnSpan(1),
             TextInput::make('sku')
                 ->label('SKU')
-                ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName, $tenantId))
+                ->default(fn (): ?string => filled($productName)
+                    ? MarketplaceProductVariant::generateUniqueSku($productName, $tenantId)
+                    : null)
                 ->trim()
-                ->required()
+                ->nullable()
+                ->required(fn (string $operation): bool => $operation === 'edit')
                 ->maxLength(100)
-                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
                 ->unique(table: MarketplaceProductVariant::class, column: 'sku', ignoreRecord: true)
-                ->placeholder('Contoh: SKU-JERSEY-LATIHAN-66123456')
-                ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
+                ->placeholder('Otomatis dibuat setelah nama diisi, atau isi manual')
+                ->helperText('Dibuat otomatis setelah nama diisi. Anda juga dapat mengubahnya secara manual dengan format bebas.')
                 ->validationMessages([
                     'required' => 'SKU varian wajib diisi.',
                     'max' => 'SKU maksimal 100 karakter.',
-                    'regex' => 'Format SKU harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
                     'unique' => 'SKU varian sudah digunakan.',
                 ])
                 ->columnSpan(1),

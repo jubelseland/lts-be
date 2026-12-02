@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\App\Resources\MarketplaceProducts\Pages\CreateMarketplaceProduct;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\EditMarketplaceProduct;
 use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
 use App\Models\MarketplaceCategory;
@@ -260,4 +261,50 @@ test('edit marketplace product supports base-stock products with alphanumeric sk
     expect((float) $product->refresh()->price)->toBe(185000.0)
         ->and($product->is_active)->toBeFalse()
         ->and($product->stock_quantity)->toBe(15);
+});
+
+test('create marketplace product generates sku after product name is entered and allows custom sku formats', function (): void {
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    $createPage = Livewire::actingAs($this->admin)
+        ->test(CreateMarketplaceProduct::class)
+        ->assertFormSet(['sku' => null])
+        ->set('data.name_id', 'Jersey Latihan');
+
+    $generatedSku = $createPage->get('data.sku');
+
+    expect($generatedSku)->toMatch('/^SKU-JERSEY-LATIHAN-\d{8}$/');
+
+    $createPage
+        ->fillForm([
+            'marketplace_category_id' => $category->id,
+            'sort_order' => 1,
+            'name_id' => 'Jersey Latihan',
+            'sku' => 'CUSTOM-JRS-001',
+            'price' => '185.000',
+            'size_selection' => ['M'],
+            'sizes' => [
+                ['size' => 'M', 'price' => null, 'stock_quantity' => 10, 'is_active' => true],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $created = MarketplaceProduct::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('sku', 'CUSTOM-JRS-001')
+        ->firstOrFail();
+
+    expect($created->name_id)->toBe('Jersey Latihan')
+        ->and((float) $created->price)->toBe(185000.0);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $created->getKey()])
+        ->fillForm([
+            'sku' => 'JRS/EDIT-99',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($created->refresh()->sku)->toBe('JRS/EDIT-99');
 });
