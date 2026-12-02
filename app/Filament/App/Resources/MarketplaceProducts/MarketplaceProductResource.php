@@ -110,23 +110,40 @@ class MarketplaceProductResource extends TenantResource
                                 ->default(0)
                                 ->required()
                                 ->helperText('Angka lebih kecil tampil lebih dahulu.')
+                                ->validationMessages([
+                                    'required' => 'Urutan katalog wajib diisi.',
+                                    'integer' => 'Urutan katalog harus berupa angka bulat.',
+                                    'min' => 'Urutan katalog minimal 0.',
+                                ])
                                 ->columnSpan(1),
                             TextInput::make('name_id')
                                 ->label('Nama produk')
                                 ->placeholder('Contoh: Jersey Latihan Akademi')
+                                ->trim()
                                 ->required()
                                 ->maxLength(200)
+                                ->validationMessages([
+                                    'required' => 'Nama produk wajib diisi.',
+                                    'max' => 'Nama produk maksimal 200 karakter.',
+                                ])
                                 ->columnSpan(1),
                             TextInput::make('sku')
                                 ->label('SKU produk utama')
                                 ->default(fn (): string => MarketplaceProduct::generateUniqueSku(
                                     tenantId: auth()->user()?->tenant_id,
                                 ))
+                                ->trim()
                                 ->required()
                                 ->maxLength(100)
-                                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
+                                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
                                 ->unique(table: MarketplaceProduct::class, column: 'sku', ignoreRecord: true)
                                 ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
+                                ->validationMessages([
+                                    'required' => 'SKU produk utama wajib diisi.',
+                                    'max' => 'SKU maksimal 100 karakter.',
+                                    'regex' => 'Format SKU harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
+                                    'unique' => 'SKU produk sudah digunakan.',
+                                ])
                                 ->columnSpan(1),
                             RichEditorStorage::configure(
                                 RichEditor::make('description_id')
@@ -160,6 +177,11 @@ class MarketplaceProductResource extends TenantResource
                         ->schema([
                             self::moneyInput('price', 'Harga dasar')
                                 ->required()
+                                ->validationMessages([
+                                    'required' => 'Harga dasar wajib diisi.',
+                                    'numeric' => 'Harga dasar harus berupa angka.',
+                                    'min' => 'Harga dasar minimal Rp0.',
+                                ])
                                 ->helperText('Dipakai jika harga ukuran atau varian tidak diisi.')
                                 ->columnSpan(1),
                             Toggle::make('is_active')
@@ -184,13 +206,6 @@ class MarketplaceProductResource extends TenantResource
                             $get->string('../name_id', true),
                             auth()->user()?->tenant_id,
                         ))
-                        ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
-                            if (blank($data['image_paths'] ?? null) && filled($data['image_path'] ?? null)) {
-                                $data['image_paths'] = [$data['image_path']];
-                            }
-
-                            return $data;
-                        })
                         ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
                             if (blank($data['image_paths'] ?? null) && filled($data['image_path'] ?? null)) {
                                 $data['image_paths'] = [$data['image_path']];
@@ -706,8 +721,9 @@ class MarketplaceProductResource extends TenantResource
                 ])
                 ->columns(2)
                 ->columnSpanFull()
-                ->minItems(fn (Get $get): int => filled($get('variants')) ? 0 : 1)
-                ->required(fn (Get $get): bool => blank($get('variants')))
+                ->addable(false)
+                ->minItems(fn (Get $get, ?MarketplaceProduct $record): int => (filled($get('variants')) || ($record instanceof MarketplaceProduct && $record->sizes()->doesntExist())) ? 0 : 1)
+                ->required(fn (Get $get, ?MarketplaceProduct $record): bool => blank($get('variants')) && ! ($record instanceof MarketplaceProduct && $record->sizes()->doesntExist()))
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
         ];
     }
@@ -719,18 +735,30 @@ class MarketplaceProductResource extends TenantResource
             TextInput::make('name')
                 ->label('Nama varian')
                 ->placeholder('Contoh: Home Jersey')
+                ->trim()
                 ->required()
                 ->maxLength(100)
+                ->validationMessages([
+                    'required' => 'Nama varian wajib diisi.',
+                    'max' => 'Nama varian maksimal 100 karakter.',
+                ])
                 ->columnSpan(1),
             TextInput::make('sku')
                 ->label('SKU')
                 ->default(fn (): string => MarketplaceProductVariant::generateUniqueSku($productName, $tenantId))
+                ->trim()
                 ->required()
                 ->maxLength(100)
-                ->regex('/^SKU-[A-Z0-9-]+-\d{8}$/')
+                ->regex('/^SKU-[A-Z0-9]+(?:-[A-Z0-9]+)+$/')
                 ->unique(table: MarketplaceProductVariant::class, column: 'sku', ignoreRecord: true)
                 ->placeholder('Contoh: SKU-JERSEY-LATIHAN-66123456')
                 ->helperText('SKU dibuat dari nama produk, 2 digit kode Akademi, dan 6 digit acak.')
+                ->validationMessages([
+                    'required' => 'SKU varian wajib diisi.',
+                    'max' => 'SKU maksimal 100 karakter.',
+                    'regex' => 'Format SKU harus diawali SKU- dan hanya berisi huruf kapital, angka, serta tanda hubung.',
+                    'unique' => 'SKU varian sudah digunakan.',
+                ])
                 ->columnSpan(1),
             static::galleryUpload(
                 'image_paths',
@@ -813,8 +841,9 @@ class MarketplaceProductResource extends TenantResource
                 ])
                 ->columns(2)
                 ->columnSpanFull()
-                ->minItems(fn (Get $get): int => filled($get('variants')) ? 0 : 1)
-                ->required(fn (Get $get): bool => blank($get('variants')))
+                ->addable(false)
+                ->minItems(1)
+                ->required()
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
             Toggle::make('is_active')
                 ->label('Varian aktif')
@@ -888,6 +917,31 @@ class MarketplaceProductResource extends TenantResource
         return is_string($primaryPath) && filled($primaryPath) ? $primaryPath : null;
     }
 
+    public static function normalizeMoneyInputState(mixed $amount): ?string
+    {
+        if (! filled($amount)) {
+            return null;
+        }
+
+        if (is_string($amount)) {
+            $trimmed = trim($amount);
+
+            if (preg_match('/^\d{1,3}(?:\.\d{3})+$/', $trimmed) === 1) {
+                return str_replace('.', '', $trimmed);
+            }
+
+            if (is_numeric($trimmed)) {
+                return (string) (int) round((float) $trimmed);
+            }
+
+            $stripped = str_replace('.', '', $trimmed);
+
+            return is_numeric($stripped) ? (string) (int) round((float) $stripped) : $trimmed;
+        }
+
+        return is_numeric($amount) ? (string) (int) round((float) $amount) : null;
+    }
+
     private static function moneyInput(string $name, string $label): TextInput
     {
         return TextInput::make($name)
@@ -898,11 +952,15 @@ class MarketplaceProductResource extends TenantResource
             ->formatStateUsing(function (mixed $state, ?Model $record) use ($name): mixed {
                 $rawAmount = $record instanceof Model ? $record->getRawOriginal($name) : $state;
 
-                return filled($rawAmount) ? (string) (int) round((float) $rawAmount) : null;
+                return self::normalizeMoneyInputState($rawAmount);
             })
             ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
             ->numeric()
-            ->minValue(0);
+            ->minValue(0)
+            ->validationMessages([
+                'numeric' => "{$label} harus berupa angka.",
+                'min' => "{$label} minimal Rp0.",
+            ]);
     }
 
     private static function formatSkuForTable(string $sku): string

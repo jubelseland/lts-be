@@ -4,13 +4,28 @@ namespace App\Filament\App\Resources\MarketplaceProducts\Pages;
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Models\MarketplaceProduct;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Validation\ValidationException;
 
 class EditMarketplaceProduct extends EditRecord
 {
     protected static string $resource = MarketplaceProductResource::class;
 
     protected static ?string $title = 'Edit Produk';
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $firstError = collect($exception->errors())->flatten()->first();
+
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali data produk')
+            ->body(is_string($firstError) ? $firstError : 'Ada data yang belum sesuai. Periksa kembali kolom yang ditandai.')
+            ->send();
+    }
 
     /** @param array<string, mixed> $data */
     protected function mutateFormDataBeforeFill(array $data): array
@@ -25,7 +40,7 @@ class EditMarketplaceProduct extends EditRecord
             ...$data,
             'name_id' => $record->name_id,
             'description_id' => $record->description_id,
-            'price' => filled($record->price) ? (string) (int) round((float) $record->price) : null,
+            'price' => MarketplaceProductResource::normalizeMoneyInputState($record->getRawOriginal('price') ?? $record->price),
             'image_paths' => $record->image_paths ?: array_filter([$record->getRawOriginal('image_path')]),
         ];
     }
