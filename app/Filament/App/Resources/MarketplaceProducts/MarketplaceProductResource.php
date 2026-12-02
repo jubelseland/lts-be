@@ -42,6 +42,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -93,7 +94,10 @@ class MarketplaceProductResource extends TenantResource
                         ->schema([
                             Select::make('marketplace_category_id')
                                 ->label('Kategori')
-                                ->options(fn (): array => self::categoryOptions())
+                                ->options(fn (?MarketplaceProduct $record): array => self::categoryOptions(
+                                    activeOnly: true,
+                                    includeCategoryId: $record?->marketplace_category_id,
+                                ))
                                 ->searchable()
                                 ->preload()
                                 ->required()
@@ -180,6 +184,20 @@ class MarketplaceProductResource extends TenantResource
                             $get->string('../name_id', true),
                             auth()->user()?->tenant_id,
                         ))
+                        ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
+                            if (blank($data['image_paths'] ?? null) && filled($data['image_path'] ?? null)) {
+                                $data['image_paths'] = [$data['image_path']];
+                            }
+
+                            return $data;
+                        })
+                        ->mutateRelationshipDataBeforeFillUsing(function (array $data): array {
+                            if (blank($data['image_paths'] ?? null) && filled($data['image_path'] ?? null)) {
+                                $data['image_paths'] = [$data['image_path']];
+                            }
+
+                            return $data;
+                        })
                         ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                             $user = auth()->user();
                             $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
@@ -200,14 +218,20 @@ class MarketplaceProductResource extends TenantResource
     }
 
     /** @return array<string, string> */
-    private static function categoryOptions(bool $activeOnly = true): array
+    private static function categoryOptions(bool $activeOnly = true, ?string $includeCategoryId = null): array
     {
         $user = auth()->user();
         $tenantId = $user instanceof User ? $user->getAttribute('tenant_id') : null;
 
         return MarketplaceCategory::query()
             ->where('tenant_id', $tenantId)
-            ->when($activeOnly, fn (Builder $query): Builder => $query->where('is_active', true))
+            ->when($activeOnly, fn (Builder $query): Builder => $query->where(function (Builder $categoryQuery) use ($includeCategoryId): void {
+                $categoryQuery->where('is_active', true);
+
+                if (filled($includeCategoryId)) {
+                    $categoryQuery->orWhereKey($includeCategoryId);
+                }
+            }))
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->orderBy('id')
@@ -668,11 +692,6 @@ class MarketplaceProductResource extends TenantResource
                         ->dehydrated()
                         ->required(),
                     self::moneyInput('price', 'Harga ukuran')
-                        ->formatStateUsing(function (mixed $state, ?MarketplaceProductSize $record): mixed {
-                            $rawPrice = $record?->getRawOriginal('price');
-
-                            return filled($rawPrice) ? number_format((float) $rawPrice, 0, ',', '.') : null;
-                        })
                         ->helperText('Kosongkan untuk memakai harga dasar.'),
                     TextInput::make('stock_quantity')
                         ->label('Stok ukuran')
@@ -687,8 +706,8 @@ class MarketplaceProductResource extends TenantResource
                 ])
                 ->columns(2)
                 ->columnSpanFull()
-                ->minItems(1)
-                ->required()
+                ->minItems(fn (Get $get): int => filled($get('variants')) ? 0 : 1)
+                ->required(fn (Get $get): bool => blank($get('variants')))
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
         ];
     }
@@ -780,11 +799,6 @@ class MarketplaceProductResource extends TenantResource
                         ->dehydrated()
                         ->required(),
                     self::moneyInput('price', 'Harga ukuran')
-                        ->formatStateUsing(function (mixed $state, ?MarketplaceProductVariantSize $record): mixed {
-                            $rawPrice = $record?->getRawOriginal('price');
-
-                            return filled($rawPrice) ? number_format((float) $rawPrice, 0, ',', '.') : null;
-                        })
                         ->helperText('Kosongkan untuk memakai harga dasar.'),
                     TextInput::make('stock_quantity')
                         ->label('Stok ukuran')
@@ -799,8 +813,8 @@ class MarketplaceProductResource extends TenantResource
                 ])
                 ->columns(2)
                 ->columnSpanFull()
-                ->minItems(1)
-                ->required()
+                ->minItems(fn (Get $get): int => filled($get('variants')) ? 0 : 1)
+                ->required(fn (Get $get): bool => blank($get('variants')))
                 ->itemLabel(fn (array $state): string => $state['size'] ?? 'Ukuran baru'),
             Toggle::make('is_active')
                 ->label('Varian aktif')
@@ -814,8 +828,8 @@ class MarketplaceProductResource extends TenantResource
         return parent::getEloquentQuery()
             ->with([
                 'category:id,name',
-                'sizes:id,marketplace_product_id,size,stock_quantity,is_active',
-                'variants:id,marketplace_product_id,name,sku,is_active',
+                'sizes:id,marketplace_product_id,size,price,stock_quantity,is_active',
+                'variants:id,marketplace_product_id,name,sku,image_path,image_paths,is_active',
             ])
             ->withCount('orderItems')
             ->withSum([
@@ -881,7 +895,11 @@ class MarketplaceProductResource extends TenantResource
             ->prefix('Rp')
             ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
             ->stripCharacters('.')
-            ->formatStateUsing(fn (mixed $state): mixed => filled($state) ? number_format((float) $state, 0, ',', '.') : $state)
+            ->formatStateUsing(function (mixed $state, ?Model $record) use ($name): mixed {
+                $rawAmount = $record instanceof Model ? $record->getRawOriginal($name) : $state;
+
+                return filled($rawAmount) ? (string) (int) round((float) $rawAmount) : null;
+            })
             ->dehydrateStateUsing(fn (mixed $state): mixed => is_string($state) ? str_replace('.', '', $state) : $state)
             ->numeric()
             ->minValue(0);

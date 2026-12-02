@@ -13,6 +13,7 @@ use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Validation\ValidationException;
 
 class EditEmployee extends EditRecord
 {
@@ -21,6 +22,19 @@ class EditEmployee extends EditRecord
     public function form(Schema $schema): Schema
     {
         return $schema->components(EmployeeResource::employeeFormComponents());
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $firstError = collect($exception->errors())->flatten()->first();
+
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali data Official')
+            ->body(is_string($firstError) ? $firstError : 'Ada data yang belum sesuai. Periksa kembali kolom yang ditandai.')
+            ->send();
     }
 
     /** @param array<string, mixed> $data */

@@ -6,9 +6,11 @@ use App\Actions\Employee\CreateEmployeeWithAccount;
 use App\Filament\App\Resources\Employees\EmployeeResource;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class CreateEmployee extends CreateRecord
 {
@@ -30,6 +32,19 @@ class CreateEmployee extends CreateRecord
         abort_unless($user instanceof User, 403);
 
         return app(CreateEmployeeWithAccount::class)($user, $data);
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $firstError = collect($exception->errors())->flatten()->first();
+
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali data Official')
+            ->body(is_string($firstError) ? $firstError : 'Ada data yang belum sesuai. Periksa kembali kolom yang ditandai.')
+            ->send();
     }
 
     /** @return array<int, Action> */

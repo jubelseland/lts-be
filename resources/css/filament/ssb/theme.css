@@ -769,6 +769,36 @@
         border-color: #1E2A68 !important;
     }
 
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        color: #334155 !important;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
+        background-color: #f8fafc !important;
+        border-color: #94a3b8 !important;
+        color: #172033 !important;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:focus-visible + label.fi-btn {
+        outline: 2px solid #293B91;
+        outline-offset: 2px;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
+        background-color: #1f2937 !important;
+        border-color: #4b5563 !important;
+        color: #e5e7eb !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
+        background-color: #374151 !important;
+        border-color: #6b7280 !important;
+        color: #ffffff !important;
+    }
+
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-ta-ctn,
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-section,
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-wi-widget {
@@ -5525,4 +5555,25 @@
 .fi-panel-ssb .fi-sidebar-header-ctn + .fi-sidebar-nav {
     margin-block-start: -1rem !important;
     padding-block-start: calc(0.9rem + 1rem) !important;
+}
+
+.fi-panel-ssb .ssb-recurring-bill-sync-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.fi-panel-ssb .ssb-recurring-bill-sync-grid > section {
+    min-width: 0;
+}
+
+.fi-panel-ssb .ssb-recurring-bill-sync-table-scroll {
+    max-block-size: 19rem;
+    overflow: auto;
+}
+
+@media (max-width: 767px) {
+    .fi-panel-ssb .ssb-recurring-bill-sync-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

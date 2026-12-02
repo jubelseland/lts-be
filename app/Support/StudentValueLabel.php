@@ -83,6 +83,12 @@ final class StudentValueLabel
         return self::lookup($value, self::RELIGIONS);
     }
 
+    /** @return array<string, string> */
+    public static function religionOptions(): array
+    {
+        return self::RELIGIONS;
+    }
+
     public static function registrationStatus(?string $value): ?string
     {
         return self::lookup($value, self::REGISTRATION_STATUSES);
