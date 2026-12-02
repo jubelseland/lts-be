@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Validation\ValidationException;
 
 class EditStudent extends EditRecord
 {
@@ -22,6 +23,19 @@ class EditStudent extends EditRecord
     public function form(Schema $schema): Schema
     {
         return StudentForm::configureForEdit($schema);
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $firstError = collect($exception->errors())->flatten()->first();
+
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali data siswa')
+            ->body(is_string($firstError) ? $firstError : 'Ada data yang belum sesuai. Periksa kembali kolom yang ditandai.')
+            ->send();
     }
 
     /** @param array<string, mixed> $data */

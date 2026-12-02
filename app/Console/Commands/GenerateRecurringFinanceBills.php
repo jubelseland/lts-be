@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('finance:bills:generate-recurring')]
-#[Description('Terbitkan tagihan siswa untuk siklus tagihan yang sedang berjalan')]
+#[Description('Terbitkan tagihan siklus bagi siswa yang sudah disinkronkan')]
 class GenerateRecurringFinanceBills extends Command
 {
     public function handle(RecurringFinanceBillIssuer $issuer): int

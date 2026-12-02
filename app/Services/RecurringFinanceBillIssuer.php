@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\Finance\CreateFinanceBill;
 use App\Models\BillType;
+use App\Models\FinanceBill;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
 use App\Models\StudentSquadMembership;
@@ -22,17 +23,92 @@ class RecurringFinanceBillIssuer
         return $this->issueForTenantAndBillType($tenantId);
     }
 
-    public function syncBillType(BillType $billType): int
+    /** @param array<int, int|string> $excludedStudentIds */
+    public function syncBillType(BillType $billType, array $excludedStudentIds = []): int
     {
-        return $this->issueForTenantAndBillType((string) $billType->tenant_id, $billType);
+        return $this->issueForTenantAndBillType((string) $billType->tenant_id, $billType, $excludedStudentIds);
     }
 
-    private function issueForTenantAndBillType(string $tenantId, ?BillType $onlyBillType = null): int
+    /**
+     * @return array<int, array{student_id: string, student_name: string, class_name: string, status: string}>
+     */
+    public function previewBillTypeSync(BillType $billType): array
+    {
+        return array_map(function (array $candidate): array {
+            /** @var Student $student */
+            $student = $candidate['student'];
+            $classNames = $student->squadMemberships
+                ->map(function (StudentSquadMembership $membership): ?string {
+                    $squad = $membership->squad;
+
+                    if ($squad === null) {
+                        return null;
+                    }
+
+                    $ageClassName = $squad->ageClass?->name;
+
+                    return filled($ageClassName)
+                        ? "{$squad->name} ({$ageClassName})"
+                        : $squad->name;
+                })
+                ->filter(fn (mixed $name): bool => filled($name))
+                ->unique()
+                ->values()
+                ->implode(', ');
+
+            return [
+                'student_id' => (string) $student->getKey(),
+                'student_name' => (string) $student->name,
+                'class_name' => $classNames !== '' ? $classNames : '-',
+                'status' => 'Belum di-assign',
+            ];
+        }, $this->syncCandidates((string) $billType->tenant_id, $billType));
+    }
+
+    /** @param array<int, int|string> $excludedStudentIds */
+    private function issueForTenantAndBillType(string $tenantId, ?BillType $onlyBillType = null, array $excludedStudentIds = []): int
+    {
+        $excludedStudentIds = array_values(array_unique(array_map(
+            static fn (int | string $studentId): string => (string) $studentId,
+            array_filter($excludedStudentIds, static fn (mixed $studentId): bool => is_int($studentId) || is_string($studentId)),
+        )));
+        $created = 0;
+
+        foreach ($this->syncCandidates($tenantId, $onlyBillType) as $candidate) {
+            /** @var Student $student */
+            $student = $candidate['student'];
+            $billType = $candidate['bill_type'];
+
+            if (in_array((string) $student->getKey(), $excludedStudentIds, true)) {
+                continue;
+            }
+
+            $bill = $this->createFinanceBill->createRecurringForStudent(
+                $billType,
+                $student,
+                $candidate['period_key'],
+                $candidate['due_date'],
+                $candidate['training_period'],
+                $candidate['title'],
+            );
+
+            if ($bill->wasRecentlyCreated) {
+                $created++;
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * @return array<int, array{bill_type: BillType, student: Student, period_key: string, due_date: string, training_period: ?TrainingPeriod, title: string}>
+     */
+    private function syncCandidates(string $tenantId, ?BillType $onlyBillType = null): array
     {
         $tenant = Tenant::query()->whereKey($tenantId)->where('status', 'active')->first();
 
         if ($tenant === null) {
-            return 0;
+            return [];
         }
 
         $billTypes = BillType::query()
@@ -43,19 +119,19 @@ class RecurringFinanceBillIssuer
             ->get();
 
         if ($billTypes->isEmpty()) {
-            return 0;
+            return [];
         }
 
         $students = Student::query()
             ->where('tenant_id', $tenantId)
             ->where('registration_status', 'accepted')
             ->where('player_status', 'active')
+            ->orderBy('name')
             ->with(['squadMemberships' => fn ($query) => $query
                 ->where('status', StudentSquadMembership::STATUS_ACTIVE)
-                ->with('squad:id,age_class_id')])
+                ->with('squad:id,age_class_id,name', 'squad.ageClass:id,name')])
             ->get();
-
-        $created = 0;
+        $candidates = [];
 
         foreach ($students as $student) {
             $matches = $billTypes
@@ -85,6 +161,14 @@ class RecurringFinanceBillIssuer
                 continue;
             }
 
+            if ($onlyBillType === null && FinanceBill::query()
+                ->where('tenant_id', $tenantId)
+                ->where('student_id', $student->getKey())
+                ->where('bill_type_id', $billType->getKey())
+                ->doesntExist()) {
+                continue;
+            }
+
             $cycle = $this->cycleDetailsForStudent($billType, $student);
 
             if ($cycle === null) {
@@ -99,27 +183,38 @@ class RecurringFinanceBillIssuer
                 $cycle = $this->cycleDetails($billType->billing_cycle, CarbonImmutable::today(), $dueDay);
             }
 
+            $dueDate = $cycle['due_date']->toDateString();
+            $hasCurrentBill = FinanceBill::query()
+                ->where('tenant_id', $tenantId)
+                ->where('student_id', $student->getKey())
+                ->where('bill_type_id', $billType->getKey())
+                ->where(function ($query) use ($cycle, $dueDate): void {
+                    $query->where('period_key', $cycle['period_key'])
+                        ->orWhere(fn ($query) => $query->whereNull('period_key')->whereDate('due_date', $dueDate));
+                })
+                ->exists();
+
+            if ($hasCurrentBill) {
+                continue;
+            }
+
             $trainingPeriod = TrainingPeriod::query()
                 ->where('tenant_id', $tenantId)
-                ->whereDate('start_date', '<=', $cycle['due_date']->toDateString())
-                ->whereDate('end_date', '>=', $cycle['due_date']->toDateString())
+                ->whereDate('start_date', '<=', $dueDate)
+                ->whereDate('end_date', '>=', $dueDate)
                 ->first();
 
-            $bill = $this->createFinanceBill->createRecurringForStudent(
-                $billType,
-                $student,
-                $cycle['period_key'],
-                $cycle['due_date']->toDateString(),
-                $trainingPeriod,
-                $billType->name . ' - ' . $cycle['label'],
-            );
-
-            if ($bill->wasRecentlyCreated) {
-                $created++;
-            }
+            $candidates[] = [
+                'bill_type' => $billType,
+                'student' => $student,
+                'period_key' => $cycle['period_key'],
+                'due_date' => $dueDate,
+                'training_period' => $trainingPeriod,
+                'title' => $billType->name . ' - ' . $cycle['label'],
+            ];
         }
 
-        return $created;
+        return $candidates;
     }
 
     /** @return array{period_key: string, due_date: CarbonImmutable, label: string}|null */

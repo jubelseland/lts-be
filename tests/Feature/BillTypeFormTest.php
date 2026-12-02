@@ -150,7 +150,7 @@ test('tenant may configure at most two recurring bill types while non-cycle type
         ->and(collect(BillTypeResource::formComponents())->contains(fn (object $component): bool => $component->getName() === 'recipient_type'))->toBeTrue();
 });
 
-test('saving a recurring bill type notifies new recipients and later students are billed automatically', function (): void {
+test('recurring bill types assign students only through explicit synchronization', function (): void {
     $ageClass = AgeClass::factory()->create([
         'tenant_id' => $this->tenant->id,
         'code' => 'U15-NOTIFICATION',
@@ -178,10 +178,19 @@ test('saving a recurring bill type notifies new recipients and later students ar
             'billing_cycle' => 'four_monthly',
             'is_active' => true,
         ])
-        ->assertHasNoActionErrors()
-        ->assertNotified('3 siswa baru ditambahkan ke tagihan siklus');
+        ->assertHasNoActionErrors();
 
     $billType = BillType::query()->where('name', 'Iuran Kelompok Usia')->firstOrFail();
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(0);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Sinkronisasi selesai');
+
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(3);
+
     $newUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     StudentSquadMembership::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -189,17 +198,13 @@ test('saving a recurring bill type notifies new recipients and later students ar
         'squad_id' => $squad->id,
     ]);
 
+    expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(3);
+
     Livewire::actingAs($this->admin)
         ->test(ManageBillTypes::class)
-        ->callTableAction('edit', $billType, data: [
-            'name' => $billType->name,
-            'code' => $billType->code,
-            'default_amount' => '500000',
-            'billing_cycle' => 'four_monthly',
-            'is_active' => true,
-        ])
+        ->callTableAction('syncRecurringBills', $billType)
         ->assertHasNoTableActionErrors()
-        ->assertNotified('0 siswa baru ditambahkan ke tagihan siklus');
+        ->assertNotified('Sinkronisasi selesai');
 
     expect(FinanceBill::query()->where('bill_type_id', $billType->id)->count())->toBe(4);
 });
@@ -293,4 +298,74 @@ test('bill types support bulk deletion and skip types with related finance data'
 
     expect(BillType::query()->whereKey($usedType->id)->exists())->toBeTrue()
         ->and(BillType::query()->whereKey($freeType->id)->exists())->toBeFalse();
+});
+
+test('editing a bill type loads the exact default amount and schedule fields into the modal', function (): void {
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'code' => 'U14-EDIT',
+        'age' => 14,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+    ]);
+
+    $oneTimeBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'test',
+        'code' => 'test_831615',
+        'default_amount' => 500000,
+        'billing_cycle' => 'one_time',
+        'description' => 'Tagihan pendaftaran turnamen',
+        'is_active' => true,
+    ]);
+
+    $recurringBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Iuran Bulanan Tim',
+        'code' => 'iuran_bulanan_tim_112233',
+        'default_amount' => 1250000,
+        'billing_cycle' => 'monthly',
+        'cycle_mode' => BillType::CYCLE_MODE_CALENDAR,
+        'recipient_type' => 'squad',
+        'recipient_ids' => [$squad->id],
+        'due_date_mode' => BillType::DUE_DATE_MODE_FIXED,
+        'due_day' => 15,
+        'description' => 'Iuran rutin bulanan',
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->mountTableAction('edit', $oneTimeBillType)
+        ->assertTableActionDataSet([
+            'name' => 'test',
+            'code' => 'test_831615',
+            'default_amount' => 500000,
+            'billing_cycle' => 'one_time',
+            'description' => 'Tagihan pendaftaran turnamen',
+            'is_active' => true,
+        ])
+        ->setTableActionData([
+            'default_amount' => '750.000',
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors()
+        ->mountTableAction('edit', $recurringBillType)
+        ->assertTableActionDataSet([
+            'name' => 'Iuran Bulanan Tim',
+            'code' => 'iuran_bulanan_tim_112233',
+            'default_amount' => 1250000,
+            'billing_cycle' => 'monthly',
+            'cycle_mode' => BillType::CYCLE_MODE_CALENDAR,
+            'recipient_type' => 'squad',
+            'recipient_ids' => [$squad->id],
+            'due_date_mode' => BillType::DUE_DATE_MODE_FIXED,
+            'due_day' => 15,
+            'description' => 'Iuran rutin bulanan',
+            'is_active' => false,
+        ]);
+
+    expect((float) $oneTimeBillType->refresh()->default_amount)->toBe(750000.0);
 });

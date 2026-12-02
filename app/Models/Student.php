@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Models\Concerns\SyncsPhoneRegistry;
-use App\Services\RecurringFinanceBillIssuer;
 use App\Services\StudentCodeGenerator;
 use App\Support\StudentPhotoStorage;
 use Closure;
@@ -75,15 +74,6 @@ class Student extends Model
                 $student->syncPwaAccountState();
             }
 
-            if ($student->registration_status !== 'accepted' || $student->player_status !== 'active') {
-                return;
-            }
-
-            if (! $student->wasRecentlyCreated && ! $student->wasChanged(['registration_status', 'player_status'])) {
-                return;
-            }
-
-            DB::afterCommit(fn () => app(RecurringFinanceBillIssuer::class)->issueForTenant((string) $student->tenant_id));
         });
 
         static::deleted(function (Student $student): void {

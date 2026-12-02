@@ -25,6 +25,7 @@ class EditMarketplaceProduct extends EditRecord
             ...$data,
             'name_id' => $record->name_id,
             'description_id' => $record->description_id,
+            'price' => filled($record->price) ? (string) (int) round((float) $record->price) : null,
             'image_paths' => $record->image_paths ?: array_filter([$record->getRawOriginal('image_path')]),
         ];
     }

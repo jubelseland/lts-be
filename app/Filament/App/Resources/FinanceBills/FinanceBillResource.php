@@ -237,7 +237,7 @@ class FinanceBillResource extends TenantResource
                 ->visible(fn (Get $get): bool => $get('recipient_type') === CreateFinanceBill::TARGET_SQUAD),
             Select::make('bill_type_id')
                 ->label('Jenis tagihan')
-                ->helperText('Form ini menerbitkan satu tagihan sekarang. Jenis tagihan bersiklus diterbitkan otomatis sesuai jadwal.')
+                ->helperText('Form ini menerbitkan satu tagihan sekarang. Tagihan bersiklus perlu disinkronkan dahulu dari modul Jenis Tagihan, lalu berulang sesuai jadwal.')
                 ->options(fn (): array => BillType::query()
                     ->where('tenant_id', self::currentTenantId())
                     ->where('billing_cycle', 'one_time')
