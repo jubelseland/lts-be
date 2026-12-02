@@ -230,3 +230,34 @@ test('variant relation manager edit action loads and updates variant size prices
 
     expect((float) $variantSize->refresh()->getRawOriginal('price'))->toBe(290000.0);
 });
+
+test('edit marketplace product supports base-stock products with alphanumeric sku and formatted price updates', function (): void {
+    $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'marketplace_category_id' => $category->id,
+        'name' => ['id' => 'Jersey Home SSB TopSkor 2026', 'en' => 'Jersey Home SSB TopSkor 2026'],
+        'sku' => 'SKU-JERSEY-HOME-SSB-TOPSKOR-2026-71IYHOADGAHZ',
+        'price' => 185000,
+        'stock_quantity' => 15,
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $product->getKey()])
+        ->assertFormSet([
+            'sku' => 'SKU-JERSEY-HOME-SSB-TOPSKOR-2026-71IYHOADGAHZ',
+            'price' => 185000,
+        ])
+        ->set('data.price', '185.000')
+        ->set('data.is_active', false);
+
+    expect($component->get('data.price'))->toBe('185.000');
+
+    $component
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect((float) $product->refresh()->price)->toBe(185000.0)
+        ->and($product->is_active)->toBeFalse()
+        ->and($product->stock_quantity)->toBe(15);
+});
