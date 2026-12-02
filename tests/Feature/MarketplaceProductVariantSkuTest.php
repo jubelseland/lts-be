@@ -12,13 +12,13 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Livewire\Livewire;
 
-test('variant form pre-fills a product-based unique sku', function (): void {
+test('variant form pre-fills a product-based unique sku only when a product name is provided', function (): void {
     $product = MarketplaceProduct::factory()->create(['name' => 'Jersey Latihan']);
     $sku = collect(MarketplaceProductResource::variantFormComponents())
         ->first(fn (object $component): bool => $component->getName() === 'sku');
 
     expect($sku)->not->toBeNull()
-        ->and($sku->getDefaultState())->toMatch('/^SKU-PRODUCT-65\d{6}$/')
+        ->and($sku->getDefaultState())->toBeNull()
         ->and(collect(MarketplaceProductResource::variantFormComponents($product->name_id))
             ->first(fn (object $component): bool => $component->getName() === 'sku')
             ?->getDefaultState())
