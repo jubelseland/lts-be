@@ -97,6 +97,7 @@ final class CreateFinanceBill
                     ->where('student_id', $student->getKey())
                     ->where('bill_type_id', $billType->getKey())
                     ->where('period_key', $periodKey)
+                    ->where('status', '!=', 'cancelled')
                     ->first();
 
                 if ($existingBill !== null) {
@@ -109,6 +110,7 @@ final class CreateFinanceBill
                     ->where('bill_type_id', $billType->getKey())
                     ->whereNull('period_key')
                     ->whereDate('due_date', $dueDate)
+                    ->where('status', '!=', 'cancelled')
                     ->first();
 
                 if ($legacyBill !== null) {
@@ -128,6 +130,7 @@ final class CreateFinanceBill
                 ->where('student_id', $student->getKey())
                 ->where('bill_type_id', $billType->getKey())
                 ->where('period_key', $periodKey)
+                ->where('status', '!=', 'cancelled')
                 ->first();
 
             if ($bill === null) {

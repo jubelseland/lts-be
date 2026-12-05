@@ -11,12 +11,22 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Attributes\On;
 
 class ManageFinanceBills extends ManageTenantRecords
 {
     use ExposesTableToWidgets;
 
     protected static string $resource = FinanceBillResource::class;
+
+    /** @param array<string, mixed> $filters */
+    #[On('finance-bill-filters-updated')]
+    public function syncFiltersFromSummary(array $filters): void
+    {
+        $this->tableFilters = $filters;
+        $this->getTableFiltersForm()->fill($filters);
+        $this->resetPage();
+    }
 
     /** @return array<class-string> */
     protected function getHeaderWidgets(): array
@@ -60,7 +70,7 @@ class ManageFinanceBills extends ManageTenantRecords
     {
         $filters = [];
 
-        foreach (['status', 'bill_type_id', 'age_class_id', 'squad_id'] as $filter) {
+        foreach (['period', 'status', 'bill_type_id', 'age_class_id', 'squad_id'] as $filter) {
             $value = data_get($this->tableFilters, "{$filter}.value");
 
             if (filled($value)) {

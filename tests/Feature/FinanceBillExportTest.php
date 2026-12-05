@@ -16,6 +16,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Enums\FiltersLayout;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
@@ -240,4 +241,79 @@ test('finance bill export route is protected and available by name', function ()
     auth()->logout();
 
     $this->get(route('finance-bills.export'))->assertRedirectToRoute('login');
+});
+
+test('student bills table keeps multiple bills for the same student grouped together', function (): void {
+    $studentA = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Reza Maulana',
+    ]);
+    $studentB = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Raka Pratama',
+    ]);
+
+    $studentAOlder = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentA->id,
+        'invoice_number' => 'INV-001',
+        'created_at' => '2026-09-10 08:00:00',
+    ]);
+    $studentBBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentB->id,
+        'invoice_number' => 'INV-003',
+        'created_at' => '2026-09-10 09:00:00',
+    ]);
+    $studentANewer = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $studentA->id,
+        'invoice_number' => 'INV-002',
+        'created_at' => '2026-09-10 10:00:00',
+    ]);
+
+    $component = Livewire::actingAs($this->admin)
+        ->test(ManageFinanceBills::class)
+        ->assertCanSeeTableRecords([$studentANewer, $studentAOlder, $studentBBill]);
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$studentANewer->id, $studentAOlder->id, $studentBBill->id])
+        ->and(substr_count($component->html(), 'fi-ta-group-header-row'))->toBe(2);
+
+    $component->sortTable('invoice_number', 'asc');
+
+    expect($component->instance()->getTableRecords()->pluck('id')->all())
+        ->toBe([$studentAOlder->id, $studentANewer->id, $studentBBill->id])
+        ->and(substr_count($component->html(), 'fi-ta-group-header-row'))->toBe(2);
+});
+
+test('finance bill excel export respects the unified period filter', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-04 10:00:00', 'Asia/Jakarta'));
+
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $todayBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'issued_at' => Carbon::parse('2026-12-04 08:00:00', 'Asia/Jakarta')->utc(),
+    ]);
+    $earlierThisMonthBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'issued_at' => Carbon::parse('2026-12-01 08:00:00', 'Asia/Jakarta')->utc(),
+    ]);
+
+    Excel::fake();
+
+    $this->get(route('finance-bills.export', [
+        'filters' => [
+            'period' => ['value' => 'today'],
+        ],
+    ]))->assertOk();
+
+    Excel::assertDownloaded('data-tagihan-siswa.xlsx', function (FinanceBillExport $export) use ($todayBill, $earlierThisMonthBill): bool {
+        $invoiceNumbers = $export->collection()->pluck(0);
+
+        return $invoiceNumbers->contains($todayBill->invoice_number)
+            && ! $invoiceNumbers->contains($earlierThisMonthBill->invoice_number);
+    });
 });

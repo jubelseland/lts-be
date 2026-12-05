@@ -34,63 +34,125 @@
 }
 
 @layer components {
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons {
         gap: 0.85rem;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn {
         min-width: 0;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn {
+        display: flex;
         width: 100%;
-        min-height: 7rem;
+        min-height: 7.25rem;
         flex-direction: column;
+        align-items: center;
         justify-content: center;
-        gap: 0.7rem;
-        border: 1px solid #dbe3ee;
-        border-radius: 1rem;
-        background: linear-gradient(145deg, #ffffff, #f8fafc);
-        color: #334155;
+        gap: 0.65rem;
+        padding: 0.95rem 0.75rem !important;
+        border: 1px solid #dbe3ee !important;
+        border-radius: 0.95rem !important;
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
+        box-shadow: 0 1px 2px rgb(15 23 42 / 0.04) !important;
+        color: #1e293b !important;
+        font-size: 0.84rem !important;
+        font-weight: 600 !important;
+        line-height: 1.3 !important;
         text-align: center;
-        transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease, background 150ms ease;
+        white-space: normal;
+        word-break: break-word;
+        transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease, background 150ms ease, color 150ms ease;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:hover:not(.fi-disabled),
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label:focus-visible {
-        border-color: #93c5fd;
-        box-shadow: 0 8px 18px rgb(37 99 235 / 0.12);
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn:hover:not(.fi-disabled),
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:focus-visible + label.fi-btn:not(.fi-disabled) {
+        border-color: #293B91 !important;
+        background: linear-gradient(180deg, #ffffff 0%, #f1f5ff 100%) !important;
+        box-shadow: 0 8px 18px rgb(41 59 145 / 0.12) !important;
+        color: #172033 !important;
         transform: translateY(-1px);
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label {
-        border-color: #2563eb;
-        background: linear-gradient(145deg, #eff6ff, #dbeafe);
-        box-shadow: 0 8px 20px rgb(37 99 235 / 0.16);
-        color: #1d4ed8;
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn:hover {
+        border-color: #293B91 !important;
+        background: linear-gradient(145deg, #eff4ff 0%, #e0eaff 100%) !important;
+        box-shadow: 0 0 0 1px #293B91, 0 10px 22px rgb(41 59 145 / 0.16) !important;
+        color: #1e2a68 !important;
+        font-weight: 700 !important;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > .fi-icon,
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label > i {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn > .fi-icon,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn > i {
         display: grid;
-        width: 2.5rem;
-        height: 2.5rem;
+        width: 2.65rem;
+        height: 2.65rem;
         place-items: center;
-        border-radius: 0.8rem;
-        background: #fef3c7;
-        color: #d97706;
-        font-size: 1.25rem;
+        border-radius: 0.75rem;
+        background: #fef3c7 !important;
+        color: #b45309 !important;
+        font-size: 1.15rem;
+        transition: background-color 150ms ease, color 150ms ease;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > .fi-icon,
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > input:checked + label > i {
-        background: #ffffff;
-        color: #2563eb;
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn:hover:not(.fi-disabled) > .fi-icon {
+        background: #fde68a !important;
+        color: #92400e !important;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label.fi-disabled {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn > .fi-icon,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn > i,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn:hover > .fi-icon {
+        background: #293B91 !important;
+        color: #ffffff !important;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn.fi-disabled,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn.fi-disabled:hover {
+        border-color: #e2e8f0 !important;
+        background: #f8fafc !important;
+        box-shadow: none !important;
+        color: #94a3b8 !important;
         cursor: not-allowed;
-        opacity: 0.5;
+        opacity: 0.65;
+        transform: none;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn.fi-disabled > .fi-icon,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn.fi-disabled > i {
+        background: #e2e8f0 !important;
+        color: #94a3b8 !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn {
+        border-color: #334155 !important;
+        background: #1e293b !important;
+        color: #e2e8f0 !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn > .fi-icon {
+        background: rgb(245 158 11 / 0.16) !important;
+        color: #fbbf24 !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn:hover:not(.fi-disabled) {
+        border-color: #60a5fa !important;
+        background: #263449 !important;
+        color: #ffffff !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn,
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn:hover {
+        border-color: #60a5fa !important;
+        background: linear-gradient(145deg, rgb(37 99 235 / 0.28), rgb(30 58 138 / 0.42)) !important;
+        color: #ffffff !important;
+    }
+
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn > .fi-icon,
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn:hover > .fi-icon {
+        background: #2563eb !important;
+        color: #ffffff !important;
     }
 
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-icon {
@@ -120,7 +182,7 @@
     }
 
     @media (max-width: 639px) {
-        :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker .fi-fo-toggle-buttons-btn-ctn > label {
+        :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn {
             min-height: 6rem;
         }
     }
@@ -769,31 +831,31 @@
         border-color: #1E2A68 !important;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
         background-color: #ffffff !important;
         border: 1px solid #cbd5e1 !important;
         box-shadow: none !important;
         color: #334155 !important;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
         background-color: #f8fafc !important;
         border-color: #94a3b8 !important;
         color: #172033 !important;
     }
 
-    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:focus-visible + label.fi-btn {
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:focus-visible + label.fi-btn {
         outline: 2px solid #293B91;
         outline-offset: 2px;
     }
 
-    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn {
         background-color: #1f2937 !important;
         border-color: #4b5563 !important;
         color: #e5e7eb !important;
     }
 
-    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
+    .dark :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:not(:checked) + label.fi-btn:hover:not(.fi-disabled) {
         background-color: #374151 !important;
         border-color: #6b7280 !important;
         color: #ffffff !important;
@@ -949,16 +1011,152 @@
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-student-summary__card-value {
         margin-top: 0.65rem;
         color: #0f172a;
-        font-size: 1.8rem;
+        font-size: clamp(1.3rem, 1.75vw, 1.75rem);
         font-weight: 800;
         letter-spacing: -0.04em;
-        line-height: 1;
+        line-height: 1.08;
+        word-break: break-word;
     }
 
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-student-summary__card-description {
         margin-top: 0.35rem;
         color: #94a3b8;
         font-size: 0.7rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-bar {
+        display: grid;
+        gap: 0.9rem;
+        padding: 1rem 1.15rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.9rem;
+        background: #ffffff;
+        box-shadow: 0 8px 22px rgb(15 23 42 / 0.045);
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding-bottom: 0.7rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-header-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+        align-items: end;
+    }
+
+    @media (max-width: 1100px) {
+        :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 639px) {
+        :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__filter-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__field {
+        display: grid;
+        min-width: 0;
+        gap: 0.35rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__field-label {
+        color: #0f172a;
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__select,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__date-input {
+        width: 100%;
+        min-width: 0;
+        min-height: 2.4rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.65rem;
+        background-color: #ffffff;
+        padding: 0.4rem 0.75rem;
+        color: #0f172a;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        outline: none;
+        transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__select {
+        padding-right: 2rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__select:focus,
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__date-input:focus {
+        border-color: #1e2a68;
+        box-shadow: 0 0 0 2px rgb(41 59 145 / 0.14);
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__active-period {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: #64748b;
+        font-size: 0.8125rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__active-period strong {
+        color: #0f172a;
+        font-weight: 700;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__reset-btn {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.55rem;
+        background: #f8fafc;
+        padding: 0.3rem 0.65rem;
+        color: #475569;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__reset-btn:hover {
+        border-color: #cbd5e1;
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__card-footer {
+        margin-top: auto;
+        padding-top: 0.7rem;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-finance-bill-summary__card-badge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 9999px;
+        background: #f1f5f9;
+        padding: 0.22rem 0.6rem;
+        color: #64748b;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 1.25;
     }
 
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .fi-ta-actions {

@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Squads;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
+use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
@@ -18,9 +19,11 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -75,29 +78,64 @@ class SquadResource extends TenantResource
                         ->relationship(
                             'ageClass',
                             'name',
-                            fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
+                            fn (Builder $query, ?Squad $record): Builder => $query
+                                ->where('tenant_id', auth()->user()?->tenant_id)
+                                ->where(function (Builder $ageQuery) use ($record): void {
+                                    $ageQuery->where('is_active', true);
+
+                                    if ($record?->age_class_id !== null) {
+                                        $ageQuery->orWhereKey($record->age_class_id);
+                                    }
+                                })
+                                ->orderBy('age')
+                                ->orderBy('name'),
                         )
+                        ->getOptionLabelFromRecordUsing(fn (AgeClass $ageClass): string => $ageClass->name
+                            . ($ageClass->age !== null ? " (U-{$ageClass->age})" : '')
+                            . ($ageClass->is_active ? '' : ' [Nonaktif]'))
                         ->searchable()
                         ->preload()
-                        ->required(),
+                        ->required()
+                        ->disabled(fn (?Squad $record): bool => $record instanceof Squad
+                            && ($record->memberships()->where('status', StudentSquadMembership::STATUS_ACTIVE)->exists()
+                                || $record->progressionRulesFrom()->exists()
+                                || $record->progressionRulesTo()->exists()))
+                        ->dehydrated()
+                        ->helperText(fn (?Squad $record): ?string => $record instanceof Squad
+                            && ($record->memberships()->where('status', StudentSquadMembership::STATUS_ACTIVE)->exists()
+                                || $record->progressionRulesFrom()->exists()
+                                || $record->progressionRulesTo()->exists())
+                            ? 'Kelompok usia tidak dapat diubah selama tim masih memiliki siswa aktif atau jalur kenaikan.'
+                            : null)
+                        ->validationMessages([
+                            'required' => 'Kelompok usia wajib dipilih.',
+                        ]),
                     Grid::make(1)->schema([
                         TextInput::make('name')
                             ->label('Nama Tim')
                             ->placeholder('Contoh: Tim Utama')
+                            ->trim()
                             ->required()
                             ->maxLength(100)
                             ->live(onBlur: true)
-                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
-                                if (blank($get('code'))) {
+                            ->afterStateUpdated(function (Set $set, Get $get, ?string $state, ?Squad $record): void {
+                                if ($record === null && blank($get('code')) && filled($state)) {
                                     $set('code', static::generateCode($state));
                                 }
-                            }),
+                            })
+                            ->validationMessages([
+                                'required' => 'Nama tim wajib diisi.',
+                                'max' => 'Nama tim maksimal 100 karakter.',
+                            ]),
                         TextInput::make('code')
                             ->label('Kode Tim')
-                            ->placeholder('Contoh: tim_utama_661234')
+                            ->placeholder('Otomatis dibuat setelah nama tim diisi, atau isi manual')
                             ->helperText('Kode otomatis dari nama, 2 digit kode Akademi, dan 4 digit acak. Kode tersimpan tidak berubah.')
-                            ->readOnly()
-                            ->required()
+                            ->trim()
+                            ->nullable()
+                            ->required(fn (?Squad $record): bool => $record !== null)
+                            ->readOnly(fn (?Squad $record): bool => $record !== null)
+                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? trim($state) : null)
                             ->alphaDash()
                             ->maxLength(50)
                             ->scopedUnique(
@@ -106,11 +144,75 @@ class SquadResource extends TenantResource
                                 ignoreRecord: true,
                                 modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                             )
-                            ->validationMessages(['unique' => 'Kode tim sudah digunakan.']),
+                            ->validationMessages([
+                                'required' => 'Kode tim wajib diisi.',
+                                'alpha_dash' => 'Kode tim hanya boleh berisi huruf, angka, tanda hubung (-), dan garis bawah (_).',
+                                'max' => 'Kode tim maksimal 50 karakter.',
+                                'unique' => 'Kode tim sudah digunakan.',
+                            ]),
                     ]),
                     Toggle::make('is_active')
                         ->label('Status aktif')
                         ->default(true),
+                ]),
+        ]);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Informasi Tim')
+                ->columns(3)
+                ->columnSpanFull()
+                ->schema([
+                    TextEntry::make('code')
+                        ->label('Kode Tim')
+                        ->copyable()
+                        ->placeholder('-'),
+                    TextEntry::make('name')
+                        ->label('Nama Tim'),
+                    TextEntry::make('ageClass.name')
+                        ->label('Kelompok Usia')
+                        ->state(fn (Squad $record): string => $record->ageClass !== null
+                            ? $record->ageClass->name . ' (' . static::ageClassLabel($record->ageClass) . ')'
+                            : 'Usia belum diatur')
+                        ->badge()
+                        ->color('info'),
+                    TextEntry::make('is_active')
+                        ->label('Status')
+                        ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                        ->badge()
+                        ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+                    TextEntry::make('active_students_summary')
+                        ->label('Siswa Aktif')
+                        ->state(fn (Squad $record): int => $record->memberships()
+                            ->where('status', StudentSquadMembership::STATUS_ACTIVE)
+                            ->count())
+                        ->badge(),
+                    TextEntry::make('active_coach_summary')
+                        ->label('Pelatih Aktif')
+                        ->state(function (Squad $record): string {
+                            $assignment = $record->coachAssignments()
+                                ->where('is_active', true)
+                                ->with('coachProfile.employee:id,full_name')
+                                ->first();
+
+                            return $assignment instanceof CoachSquadAssignment
+                                ? ($assignment->coachProfile?->employee?->full_name ?? '-')
+                                : 'Belum ada pelatih';
+                        }),
+                    TextEntry::make('transfer_destination_summary')
+                        ->label('Tim Tujuan Kenaikan')
+                        ->state(function (Squad $record): string {
+                            $record->loadMissing([
+                                'progressionRulesFrom' => fn (HasMany $query): HasMany => $query
+                                    ->where('is_active', true)
+                                    ->with('toSquad.ageClass'),
+                            ]);
+
+                            return static::transferDestinationLabel($record);
+                        })
+                        ->columnSpanFull(),
                 ]),
         ]);
     }
@@ -230,7 +332,26 @@ class SquadResource extends TenantResource
                     ->icon(Heroicon::OutlinedPencil)
                     ->iconButton()
                     ->tooltip('Ubah Tim')
+                    ->modalHeading('Ubah Data Tim')
+                    ->successNotificationTitle('Data Tim berhasil diperbarui')
                     ->visible(fn (Model $record): bool => static::canEdit($record)),
+                Action::make('activate')
+                    ->label('Aktifkan Tim')
+                    ->icon(Heroicon::OutlinedPlayCircle)
+                    ->iconButton()
+                    ->color('success')
+                    ->tooltip('Aktifkan Tim')
+                    ->visible(fn (Squad $record): bool => ! $record->is_active && static::canEdit($record))
+                    ->action(function (Squad $record): void {
+                        abort_unless(static::canEdit($record), 403);
+
+                        $record->update(['is_active' => true]);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Tim berhasil diaktifkan')
+                            ->send();
+                    }),
                 Action::make('deactivate')
                     ->label('Nonaktifkan Tim')
                     ->icon(Heroicon::OutlinedPauseCircle)
@@ -255,6 +376,7 @@ class SquadResource extends TenantResource
                     ->tooltip(fn (Squad $record): string => $record->hasRelatedRecords()
                         ? $record->deletionRestrictionMessage()
                         : 'Hapus Tim')
+                    ->successNotificationTitle('Data Tim berhasil dihapus')
                     ->visible(fn (Model $record): bool => static::canManageDelete($record))
                     ->disabled(fn (Model $record): bool => ! static::canDelete($record))
                     ->before(function (Squad $record, DeleteAction $action): void {

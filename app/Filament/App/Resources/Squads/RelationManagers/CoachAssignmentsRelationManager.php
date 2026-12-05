@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
+use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
@@ -11,6 +12,7 @@ use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -83,11 +85,26 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->assignCoach($user, [
-                            ...$data,
-                            'squad_id' => $squadId,
-                            'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
-                        ]);
+                        try {
+                            app(SquadMembershipService::class)->assignCoach($user, [
+                                ...$data,
+                                'squad_id' => $squadId,
+                                'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+                            ]);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal menambahkan pelatih')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pelatih berhasil ditambahkan')
+                            ->send();
                     }),
             ])
             ->recordActions([
@@ -104,7 +121,22 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->replaceCoach($user, $record, $data);
+                        try {
+                            app(SquadMembershipService::class)->replaceCoach($user, $record, $data);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal mengganti pelatih')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pelatih tim berhasil diubah')
+                            ->send();
                     }),
                 Action::make('endAssignment')
                     ->label('Akhiri')
@@ -118,7 +150,22 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->endCoachAssignment($user, (string) $record->id);
+                        try {
+                            app(SquadMembershipService::class)->endCoachAssignment($user, (string) $record->id);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal mengakhiri penugasan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Penugasan pelatih berhasil diakhiri')
+                            ->send();
                     }),
             ]);
     }
@@ -148,8 +195,17 @@ class CoachAssignmentsRelationManager extends RelationManager
                     : null)
                 ->searchable()
                 ->preload()
-                ->required(),
-            DatePicker::make('starts_at')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Pelatih wajib dipilih.',
+                ]),
+            DatePicker::make('starts_at')
+                ->label('Mulai')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal mulai wajib diisi.',
+                ]),
         ];
     }
 

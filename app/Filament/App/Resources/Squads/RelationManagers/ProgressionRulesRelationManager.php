@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
 use App\Actions\Promotion\ExecuteManualSquadPromotion;
+use App\Exceptions\ApiException;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
@@ -82,7 +83,22 @@ class ProgressionRulesRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User && $fromSquad instanceof Squad, 403);
 
-                        app(SquadProgressionService::class)->save($user, $fromSquad, $data);
+                        try {
+                            app(SquadProgressionService::class)->save($user, $fromSquad, $data);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal menambah jalur kenaikan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Jalur kenaikan berhasil ditambahkan')
+                            ->send();
                     }),
             ])
             ->recordActions([
@@ -98,7 +114,22 @@ class ProgressionRulesRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User && $fromSquad instanceof Squad, 403);
 
-                        app(SquadProgressionService::class)->save($user, $fromSquad, $data, $record);
+                        try {
+                            app(SquadProgressionService::class)->save($user, $fromSquad, $data, $record);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal memperbarui jalur kenaikan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Jalur kenaikan berhasil diperbarui')
+                            ->send();
                     }),
                 Action::make('manualPromotion')
                     ->label('Kenaikan manual')
@@ -115,7 +146,17 @@ class ProgressionRulesRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User && $fromSquad instanceof Squad, 403);
 
-                        $count = app(ExecuteManualSquadPromotion::class)($user, $fromSquad, $record, $data);
+                        try {
+                            $count = app(ExecuteManualSquadPromotion::class)($user, $fromSquad, $record, $data);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Kenaikan manual gagal')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->success()
@@ -134,7 +175,22 @@ class ProgressionRulesRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadProgressionService::class)->delete($user, $record);
+                        try {
+                            app(SquadProgressionService::class)->delete($user, $record);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal menghapus jalur kenaikan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Jalur kenaikan berhasil dihapus')
+                            ->send();
                     }),
             ]);
     }
@@ -194,7 +250,10 @@ class ProgressionRulesRelationManager extends RelationManager
                 })
                 ->searchable()
                 ->preload()
-                ->required(),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tim tujuan wajib dipilih.',
+                ]),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ];
     }
@@ -233,14 +292,24 @@ class ProgressionRulesRelationManager extends RelationManager
                     'students' => $squad instanceof Squad ? static::readyStudentRows($squad, $record) : [],
                 ])
                 ->helperText('Pilih siswa yang belum berhasil dipindahkan oleh proses otomatis.')
-                ->required(),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Pilih minimal satu siswa untuk dinaikkan.',
+                ]),
             DatePicker::make('starts_at')
                 ->label('Tanggal efektif')
                 ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
-                ->required(),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal efektif wajib diisi.',
+                ]),
             Textarea::make('notes')
                 ->label('Catatan')
-                ->rows(3),
+                ->maxLength(500)
+                ->rows(3)
+                ->validationMessages([
+                    'max' => 'Catatan maksimal 500 karakter.',
+                ]),
         ];
     }
 

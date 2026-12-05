@@ -409,6 +409,50 @@ test('marketplace category delete explains why categories with products are prot
         ->toThrow(LogicException::class, 'Kategori tidak dapat dihapus');
 });
 
+test('marketplace category modal renders the category picker with readable card styles in theme css', function (): void {
+    $tenant = Tenant::factory()->create();
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+    $admin->roles()->attach($adminRole);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageMarketplaceCategories::class)
+        ->mountAction('create')
+        ->assertActionMounted('create')
+        ->assertFormFieldExists('code')
+        ->fillForm([
+            'code' => 'aksesori',
+            'is_active' => true,
+        ])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    $category = MarketplaceCategory::query()
+        ->where('tenant_id', $tenant->id)
+        ->where('code', 'aksesori')
+        ->first();
+
+    expect($category)->not->toBeNull()
+        ->and($category?->name_id)->toBe('Aksesori')
+        ->and($category?->icon)->toBe('fa-solid fa-bag-shopping');
+
+    $themeCss = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+
+    expect($themeCss)
+        ->toContain('.ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > label.fi-btn')
+        ->toContain('color: #1e293b !important;')
+        ->toContain('.ssb-marketplace-category-picker.fi-fo-toggle-buttons .fi-fo-toggle-buttons-btn-ctn > input:checked + label.fi-btn > .fi-icon')
+        ->toContain('background: #293B91 !important;')
+        ->and(file_exists(public_path('build/manifest.json')))->toBeTrue();
+});
+
 test('marketplace product form manages variants and stores product images on s3', function (): void {
     $components = MarketplaceProductResource::formComponents();
     $sections = array_values(array_filter(

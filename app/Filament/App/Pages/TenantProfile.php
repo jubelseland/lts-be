@@ -2,14 +2,18 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Exceptions\PhoneNumberValidationException;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\DeploymentModePolicy;
+use App\Services\PhoneNumberNormalizer;
 use App\Services\TenantBtnGiroDestinationWriter;
+use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -39,6 +43,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
@@ -122,8 +127,13 @@ class TenantProfile extends EditTenantProfile
                                             ->label('Nama Akademi')
                                             ->placeholder('Contoh: Akademi Binna Banua')
                                             ->helperText('Nama ini tampil pada identitas panel admin.')
-                                            ->maxLength(255)
-                                            ->required(),
+                                            ->trim()
+                                            ->maxLength(150)
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Nama akademi wajib diisi.',
+                                                'max' => 'Nama akademi maksimal 150 karakter.',
+                                            ]),
                                         FileUpload::make('logo_path')
                                             ->label('Logo Akademi')
                                             ->image()
@@ -135,7 +145,12 @@ class TenantProfile extends EditTenantProfile
                                             ->helperText(ImageStorage::uploadHelperText())
                                             ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => TenantLogoStorage::store($file))
                                             ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, TenantLogoStorage::DIRECTORY))
-                                            ->disabled(fn (): bool => ! $this->canUpdateProfile()),
+                                            ->disabled(fn (): bool => ! $this->canUpdateProfile())
+                                            ->validationMessages([
+                                                'image' => 'Logo akademi harus berupa file gambar.',
+                                                'max' => 'Ukuran logo akademi melebihi batas maksimal.',
+                                                'mimetypes' => 'Format file logo akademi tidak didukung.',
+                                            ]),
                                     ])
                                     ->columns(1),
                                 Section::make('Identitas Akademi')
@@ -143,12 +158,57 @@ class TenantProfile extends EditTenantProfile
                                     ->icon(Heroicon::OutlinedIdentification)
                                     ->iconSize(IconSize::Small)
                                     ->schema([
-                                        TextInput::make('academy_code')->label('ID Akademi')->maxLength(30)->nullable(),
-                                        TextInput::make('owner_name')->label('Pemilik / Ketua / CEO')->maxLength(150)->nullable(),
-                                        DatePicker::make('founded_at')->label('Tanggal Berdiri')->native(false)->nullable(),
-                                        TextInput::make('short_name')->label('Nama Singkatan')->maxLength(80)->nullable(),
-                                        TextInput::make('official_nickname')->label('Julukan Resmi')->maxLength(100)->nullable(),
-                                        Textarea::make('description')->label('Deskripsi Akademi')->rows(3)->nullable()->columnSpanFull(),
+                                        TextInput::make('academy_code')
+                                            ->label('ID Akademi')
+                                            ->trim()
+                                            ->maxLength(30)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'ID Akademi maksimal 30 karakter.',
+                                            ]),
+                                        TextInput::make('owner_name')
+                                            ->label('Pemilik / Ketua / CEO')
+                                            ->trim()
+                                            ->maxLength(150)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Nama pemilik / ketua / CEO maksimal 150 karakter.',
+                                            ]),
+                                        DatePicker::make('founded_at')
+                                            ->label('Tanggal Berdiri')
+                                            ->native(false)
+                                            ->maxDate(fn (): string => TenantTimezone::todayForTenant($this->tenant)->toDateString())
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'date' => 'Tanggal berdiri harus berupa tanggal yang valid.',
+                                                'before_or_equal' => 'Tanggal berdiri tidak boleh melebihi hari ini.',
+                                            ]),
+                                        TextInput::make('short_name')
+                                            ->label('Nama Singkatan')
+                                            ->trim()
+                                            ->maxLength(80)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Nama singkatan maksimal 80 karakter.',
+                                            ]),
+                                        TextInput::make('official_nickname')
+                                            ->label('Julukan Resmi')
+                                            ->trim()
+                                            ->maxLength(100)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Julukan resmi maksimal 100 karakter.',
+                                            ]),
+                                        Textarea::make('description')
+                                            ->label('Deskripsi Akademi')
+                                            ->trim()
+                                            ->maxLength(2000)
+                                            ->rows(3)
+                                            ->nullable()
+                                            ->columnSpanFull()
+                                            ->validationMessages([
+                                                'max' => 'Deskripsi akademi maksimal 2000 karakter.',
+                                            ]),
                                     ])
                                     ->columns(2),
                                 Section::make('Alamat Utama')
@@ -159,27 +219,62 @@ class TenantProfile extends EditTenantProfile
                                         TextInput::make('email')
                                             ->label('Email')
                                             ->placeholder('email@akademi.id')
+                                            ->trim()
                                             ->email()
+                                            ->maxLength(150)
+                                            ->dehydrateStateUsing(fn (mixed $state): ?string => EmailNormalizer::normalize($state))
                                             ->nullable()
-                                            ->columnSpanFull(),
+                                            ->columnSpanFull()
+                                            ->validationMessages([
+                                                'email' => 'Format email tidak valid.',
+                                                'max' => 'Email maksimal 150 karakter.',
+                                            ]),
                                         Textarea::make('main_address')
                                             ->label('Alamat Lengkap')
                                             ->placeholder('Jalan, nomor, dan patokan alamat resmi Akademi')
+                                            ->trim()
+                                            ->maxLength(1000)
                                             ->rows(3)
                                             ->nullable()
-                                            ->columnSpanFull(),
+                                            ->columnSpanFull()
+                                            ->validationMessages([
+                                                'max' => 'Alamat lengkap maksimal 1000 karakter.',
+                                            ]),
                                         TextInput::make('main_province')
                                             ->label('Provinsi')
-                                            ->nullable(),
+                                            ->trim()
+                                            ->maxLength(100)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Provinsi maksimal 100 karakter.',
+                                            ]),
                                         TextInput::make('main_city')
                                             ->label('Kota/Kabupaten')
-                                            ->nullable(),
+                                            ->trim()
+                                            ->maxLength(100)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Kota/Kabupaten maksimal 100 karakter.',
+                                            ]),
                                         TextInput::make('main_district')
                                             ->label('Kecamatan')
-                                            ->nullable(),
+                                            ->trim()
+                                            ->maxLength(100)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'max' => 'Kecamatan maksimal 100 karakter.',
+                                            ]),
                                         TextInput::make('main_postal_code')
                                             ->label('Kode Pos')
-                                            ->nullable(),
+                                            ->trim()
+                                            ->inputMode('numeric')
+                                            ->regex('/^\d{5}$/')
+                                            ->maxLength(5)
+                                            ->nullable()
+                                            ->validationMessages([
+                                                'regex' => 'Kode pos harus terdiri dari 5 digit angka.',
+                                                'max' => 'Kode pos harus terdiri dari 5 digit angka.',
+                                            ]),
                                     ])
                                     ->columns(2),
                                 Section::make('Informasi Kontak')
@@ -191,8 +286,16 @@ class TenantProfile extends EditTenantProfile
                                             ->label('Telepon Resmi Akademi')
                                             ->placeholder('08xxxxxxxxxx')
                                             ->helperText('Nomor resmi organisasi Akademi. Masukkan angka 0–9 saja.')
+                                            ->trim()
                                             ->maxLength(30)
-                                            ->rules(['regex:/^[0-9]+$/'])
+                                            ->rules([
+                                                'regex:/^[0-9]+$/',
+                                                fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                                                    if (! $this->isValidAcademyPhone($value)) {
+                                                        $fail('Format telepon resmi Akademi tidak valid. Gunakan nomor Indonesia yang benar.');
+                                                    }
+                                                },
+                                            ])
                                             ->formatStateUsing(function (mixed $state): string {
                                                 $digits = preg_replace('/[^0-9]/', '', (string) $state);
 
@@ -203,24 +306,50 @@ class TenantProfile extends EditTenantProfile
                                                 'pattern' => '[0-9]*',
                                                 'oninput' => "this.value = this.value.replace(/[^0-9]/g, '')",
                                             ])
+                                            ->validationMessages([
+                                                'regex' => 'Telepon resmi Akademi hanya boleh berisi angka 0–9.',
+                                                'max' => 'Telepon resmi Akademi maksimal 30 digit.',
+                                            ])
                                             ->nullable(),
                                         Repeater::make('admin_contacts')
                                             ->label('Daftar Kontak')
                                             ->schema([
                                                 Hidden::make('contact_id'),
-                                                TextInput::make('name')->label('Nama / Label Kontak')->placeholder('Kontak Utama, Admin 1, Finance')->required()->maxLength(100),
+                                                TextInput::make('name')
+                                                    ->label('Nama / Label Kontak')
+                                                    ->placeholder('Kontak Utama, Admin 1, Finance')
+                                                    ->trim()
+                                                    ->required()
+                                                    ->maxLength(100)
+                                                    ->validationMessages([
+                                                        'required' => 'Nama / label kontak wajib diisi.',
+                                                        'max' => 'Nama / label kontak maksimal 100 karakter.',
+                                                    ]),
                                                 TextInput::make('number')
                                                     ->label('Nomor')
                                                     ->placeholder('08xxxxxxxxxx')
                                                     ->helperText('Hanya angka 0–9.')
+                                                    ->trim()
                                                     ->required()
                                                     ->maxLength(30)
-                                                    ->rules(['regex:/^[0-9]+$/'])
+                                                    ->rules([
+                                                        'regex:/^[0-9]+$/',
+                                                        fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                                                            if (! $this->isValidAcademyPhone($value)) {
+                                                                $fail('Format nomor kontak tidak valid. Gunakan nomor Indonesia yang benar.');
+                                                            }
+                                                        },
+                                                    ])
                                                     ->formatStateUsing(fn (mixed $state): string => preg_replace('/[^0-9]/', '', (string) $state))
                                                     ->extraInputAttributes([
                                                         'inputmode' => 'numeric',
                                                         'pattern' => '[0-9]*',
                                                         'oninput' => "this.value = this.value.replace(/[^0-9]/g, '')",
+                                                    ])
+                                                    ->validationMessages([
+                                                        'required' => 'Nomor kontak wajib diisi.',
+                                                        'regex' => 'Nomor kontak hanya boleh berisi angka 0–9.',
+                                                        'max' => 'Nomor kontak maksimal 30 digit.',
                                                     ]),
                                             ])
                                             ->columns(2)
@@ -274,23 +403,42 @@ class TenantProfile extends EditTenantProfile
                                             ->label('Jam Masuk Kerja')
                                             ->helperText('Menjadi acuan penentuan hadir atau terlambat.')
                                             ->seconds(false)
-                                            ->required(),
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Jam masuk kerja wajib diisi.',
+                                            ]),
                                         TextInput::make('late_tolerance_minutes')
                                             ->label('Toleransi Keterlambatan')
                                             ->helperText('Batas waktu setelah jam masuk sebelum status menjadi terlambat.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(0)
+                                            ->maxValue(1440)
                                             ->suffix('menit')
-                                            ->required(),
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Toleransi keterlambatan wajib diisi.',
+                                                'integer' => 'Toleransi keterlambatan harus berupa bilangan bulat.',
+                                                'numeric' => 'Toleransi keterlambatan harus berupa angka.',
+                                                'min' => 'Toleransi keterlambatan minimal 0 menit.',
+                                                'max' => 'Toleransi keterlambatan maksimal 1440 menit.',
+                                            ]),
                                         TextInput::make('attendance_radius_meters')
                                             ->label('Radius Absensi')
                                             ->helperText('Jarak maksimal Official dari salah satu titik lokasi Akademi.')
                                             ->numeric()
                                             ->integer()
                                             ->minValue(1)
+                                            ->maxValue(50000)
                                             ->suffix('meter')
-                                            ->required(),
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Radius absensi wajib diisi.',
+                                                'integer' => 'Radius absensi harus berupa bilangan bulat.',
+                                                'numeric' => 'Radius absensi harus berupa angka.',
+                                                'min' => 'Radius absensi minimal 1 meter.',
+                                                'max' => 'Radius absensi maksimal 50000 meter.',
+                                            ]),
                                         Toggle::make('attendance_require_selfie')->label('Wajib selfie'),
                                     ])
                                     ->columns(3),
@@ -319,10 +467,15 @@ class TenantProfile extends EditTenantProfile
                                                 'Asia/Makassar' => 'WITA — Asia/Makassar (UTC+08:00)',
                                                 'Asia/Jayapura' => 'WIT — Asia/Jayapura (UTC+09:00)',
                                             ])
+                                            ->in(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'])
                                             ->default(TenantTimezone::DEFAULT)
                                             ->native(false)
                                             ->searchable()
-                                            ->required(),
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Zona waktu wajib dipilih.',
+                                                'in' => 'Zona waktu yang dipilih tidak valid.',
+                                            ]),
                                     ])
                                     ->columns([
                                         'default' => 1,
@@ -350,16 +503,34 @@ class TenantProfile extends EditTenantProfile
                                         Select::make('giro_bank_identifier')
                                             ->label('Bank')
                                             ->options(['BTN' => 'BTN'])
+                                            ->in(['BTN'])
                                             ->default('BTN')
-                                            ->required(),
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Bank penerimaan wajib dipilih.',
+                                                'in' => 'Bank penerimaan harus BTN.',
+                                            ]),
                                         TextInput::make('giro_account_number')
                                             ->label('Nomor Rekening Giro BTN')
+                                            ->trim()
+                                            ->inputMode('numeric')
+                                            ->regex('/^\d+$/')
                                             ->maxLength(16)
-                                            ->helperText(fn (): string => $this->savedGiroAccountNumber()),
+                                            ->nullable()
+                                            ->helperText(fn (): string => $this->savedGiroAccountNumber())
+                                            ->validationMessages([
+                                                'regex' => 'Nomor Rekening Giro BTN hanya boleh berisi angka.',
+                                                'max' => 'Nomor Rekening Giro BTN maksimal 16 digit.',
+                                            ]),
                                         TextInput::make('giro_account_name')
                                             ->label('Nama pemilik rekening')
+                                            ->trim()
                                             ->maxLength(150)
-                                            ->helperText('Kosongkan kedua kolom rekening untuk mempertahankan data tersimpan.'),
+                                            ->nullable()
+                                            ->helperText('Kosongkan kedua kolom rekening untuk mempertahankan data tersimpan.')
+                                            ->validationMessages([
+                                                'max' => 'Nama pemilik rekening maksimal 150 karakter.',
+                                            ]),
                                     ])
                                     ->columns(2),
                                 SchemaActions::make([
@@ -404,20 +575,51 @@ class TenantProfile extends EditTenantProfile
 
         abort_unless($tab instanceof Tab, 404);
 
-        $data = $tab->getChildSchema()?->getState() ?? [];
+        try {
+            $data = $tab->getChildSchema()?->getState() ?? [];
 
-        if ($tabLabel === 'Profil Akademi') {
-            Validator::make($data, [
-                'name' => ['required', 'string', 'max:255'],
-                'admin_contacts' => ['nullable', 'array'],
-                'admin_contacts.*.name' => ['required', 'string', 'max:100'],
-                'admin_contacts.*.number' => ['required', 'string', 'max:30', 'regex:/^[0-9]+$/'],
-            ])->validate();
-            $this->validateAcademyContactNumbers($data);
-            $data = $this->preserveExistingAcademyPhone($data);
+            if ($tabLabel === 'Profil Akademi') {
+                Validator::make(
+                    $data,
+                    [
+                        'name' => ['required', 'string', 'max:150'],
+                        'admin_contacts' => ['nullable', 'array'],
+                        'admin_contacts.*.name' => ['required', 'string', 'max:100'],
+                        'admin_contacts.*.number' => ['required', 'string', 'max:30', 'regex:/^[0-9]+$/'],
+                    ],
+                    [
+                        'name.required' => 'Nama akademi wajib diisi.',
+                        'name.max' => 'Nama akademi maksimal 150 karakter.',
+                        'admin_contacts.*.name.required' => 'Nama / label kontak wajib diisi.',
+                        'admin_contacts.*.name.max' => 'Nama / label kontak maksimal 100 karakter.',
+                        'admin_contacts.*.number.required' => 'Nomor kontak wajib diisi.',
+                        'admin_contacts.*.number.max' => 'Nomor kontak maksimal 30 digit.',
+                        'admin_contacts.*.number.regex' => 'Nomor kontak hanya boleh berisi angka 0–9.',
+                    ],
+                )->validate();
+                $this->validateAcademyContactNumbers($data);
+                $data = $this->preserveExistingAcademyPhone($data);
+            }
+
+            DB::transaction(fn (): Model => $this->handleRecordUpdate($this->tenant, $data));
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            $hasUnprefixedKey = collect(array_keys($errors))
+                ->contains(fn (string $key): bool => ! str_starts_with($key, 'data.'));
+            $firstMessage = collect($errors)->flatten()->first();
+
+            Notification::make()
+                ->danger()
+                ->title("Gagal menyimpan {$tabLabel}")
+                ->body(is_string($firstMessage) && $firstMessage !== '' ? $firstMessage : 'Periksa kembali kolom yang tidak sesuai.')
+                ->send();
+
+            if (! $hasUnprefixedKey) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages($this->prefixFormValidationErrors($errors));
         }
-
-        DB::transaction(fn (): Model => $this->handleRecordUpdate($this->tenant, $data));
 
         Notification::make()
             ->success()
@@ -448,21 +650,64 @@ class TenantProfile extends EditTenantProfile
             TextInput::make($fields['name'])
                 ->label("Nama Titik Lokasi {$slot}")
                 ->placeholder($isPrimary ? 'Contoh: Lapangan Utama' : 'Contoh: Lapangan Cabang')
-                ->required($isConfigured),
+                ->trim()
+                ->maxLength(100)
+                ->required($isConfigured)
+                ->validationMessages([
+                    'required' => "Nama Titik Lokasi {$slot} wajib diisi.",
+                    'max' => "Nama Titik Lokasi {$slot} maksimal 100 karakter.",
+                ]),
             TextInput::make($fields['address'])
                 ->label($isPrimary ? 'Alamat Lengkap' : 'Alamat atau Patokan')
                 ->placeholder($isPrimary ? 'Jalan, nomor, dan patokan lokasi' : 'Alamat atau keterangan titik lokasi')
-                ->required($isPrimary),
+                ->trim()
+                ->maxLength(1000)
+                ->required($isPrimary)
+                ->validationMessages([
+                    'required' => 'Alamat lengkap lokasi wajib diisi.',
+                    'max' => 'Alamat lokasi maksimal 1000 karakter.',
+                ]),
         ];
 
         if ($isPrimary) {
             $schema = [
                 $schema[1]->columnSpanFull(),
                 $schema[0],
-                TextInput::make($fields['province'])->label('Provinsi')->nullable(),
-                TextInput::make($fields['city'])->label('Kota/Kabupaten')->nullable(),
-                TextInput::make($fields['district'])->label('Kecamatan')->nullable(),
-                TextInput::make($fields['postal_code'])->label('Kode Pos')->nullable(),
+                TextInput::make($fields['province'])
+                    ->label('Provinsi')
+                    ->trim()
+                    ->maxLength(100)
+                    ->nullable()
+                    ->validationMessages([
+                        'max' => 'Provinsi maksimal 100 karakter.',
+                    ]),
+                TextInput::make($fields['city'])
+                    ->label('Kota/Kabupaten')
+                    ->trim()
+                    ->maxLength(100)
+                    ->nullable()
+                    ->validationMessages([
+                        'max' => 'Kota/Kabupaten maksimal 100 karakter.',
+                    ]),
+                TextInput::make($fields['district'])
+                    ->label('Kecamatan')
+                    ->trim()
+                    ->maxLength(100)
+                    ->nullable()
+                    ->validationMessages([
+                        'max' => 'Kecamatan maksimal 100 karakter.',
+                    ]),
+                TextInput::make($fields['postal_code'])
+                    ->label('Kode Pos')
+                    ->trim()
+                    ->inputMode('numeric')
+                    ->regex('/^\d{5}$/')
+                    ->maxLength(5)
+                    ->nullable()
+                    ->validationMessages([
+                        'regex' => 'Kode pos harus terdiri dari 5 digit angka.',
+                        'max' => 'Kode pos harus terdiri dari 5 digit angka.',
+                    ]),
             ];
         }
 
@@ -490,13 +735,25 @@ class TenantProfile extends EditTenantProfile
             ->minValue(-90)
             ->maxValue(90)
             ->helperText($isPrimary ? 'Bisa diisi manual jika Google Maps belum tersedia.' : null)
-            ->required($isConfigured);
+            ->required($isConfigured)
+            ->validationMessages([
+                'required' => "Latitude Titik Lokasi {$slot} wajib diisi.",
+                'numeric' => "Latitude Titik Lokasi {$slot} harus berupa angka.",
+                'min' => "Latitude Titik Lokasi {$slot} minimal -90.",
+                'max' => "Latitude Titik Lokasi {$slot} maksimal 90.",
+            ]);
         $schema[] = TextInput::make($fields['longitude'])
             ->label('Longitude')
             ->numeric()
             ->minValue(-180)
             ->maxValue(180)
-            ->required($isConfigured);
+            ->required($isConfigured)
+            ->validationMessages([
+                'required' => "Longitude Titik Lokasi {$slot} wajib diisi.",
+                'numeric' => "Longitude Titik Lokasi {$slot} harus berupa angka.",
+                'min' => "Longitude Titik Lokasi {$slot} minimal -180.",
+                'max' => "Longitude Titik Lokasi {$slot} maksimal 180.",
+            ]);
 
         return Tab::make("Titik Lokasi {$slot}")
             ->icon($isPrimary ? Heroicon::OutlinedMap : Heroicon::OutlinedMapPin)
@@ -695,7 +952,16 @@ class TenantProfile extends EditTenantProfile
                 $coordinateAttributes[$fields['longitude']] = 'longitude';
             }
 
-            Validator::make($data, $coordinateRules, [], $coordinateAttributes)->validate();
+            Validator::make(
+                $data,
+                $coordinateRules,
+                [
+                    'required' => ':attribute wajib diisi.',
+                    'numeric' => ':attribute harus berupa angka.',
+                    'between' => ':attribute harus berada di antara :min sampai :max.',
+                ],
+                $coordinateAttributes,
+            )->validate();
         }
 
         $profileFieldNames = [
@@ -879,11 +1145,52 @@ class TenantProfile extends EditTenantProfile
         }
 
         Validator::make(
-            ['admin_contacts' => $contacts],
+            [
+                'phone' => $phone,
+                'admin_contacts' => $contacts,
+            ],
             $rules,
-            [],
-            ['admin_contacts.*.number' => 'nomor kontak aktif'],
+            [
+                'phone.regex' => 'Telepon resmi Akademi hanya boleh berisi angka 0–9.',
+                'admin_contacts.*.number.required' => 'Nomor kontak wajib diisi.',
+                'admin_contacts.*.number.regex' => 'Nomor kontak hanya boleh berisi angka 0–9.',
+            ],
+            [
+                'phone' => 'telepon resmi Akademi',
+                'admin_contacts.*.number' => 'nomor kontak aktif',
+            ],
         )->validate();
+    }
+
+    private function isValidAcademyPhone(mixed $value): bool
+    {
+        if (blank($value)) {
+            return true;
+        }
+
+        try {
+            app(PhoneNumberNormalizer::class)->normalize((string) $value, 'ID');
+
+            return true;
+        } catch (PhoneNumberValidationException) {
+            return false;
+        }
+    }
+
+    /**
+     * @param  array<string, array<int, string>|string>  $errors
+     * @return array<string, array<int, string>|string>
+     */
+    private function prefixFormValidationErrors(array $errors): array
+    {
+        $prefixed = [];
+
+        foreach ($errors as $key => $messages) {
+            $targetKey = str_starts_with($key, 'data.') ? $key : "data.{$key}";
+            $prefixed[$targetKey] = $messages;
+        }
+
+        return $prefixed;
     }
 
     /** @param array<string, mixed> $data

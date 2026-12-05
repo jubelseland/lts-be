@@ -2,6 +2,7 @@
 
 use App\Filament\App\Resources\PlayerReports\Pages\ManagePlayerReports;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
+use App\Filament\App\Widgets\PlayerReportSummaryStats;
 use App\Models\AgeClass;
 use App\Models\PlayerReport;
 use App\Models\Role;
@@ -340,12 +341,20 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
         ->assertCanSeeTableRecords([$uploadedStudent, $missingStudent])
         ->assertTableColumnStateSet('report_status', 'Sudah diupload', $uploadedStudent)
         ->assertTableColumnStateSet('report_status', 'Belum diupload', $missingStudent)
+        ->assertTableColumnStateSet('original_name', 'Lihat Rapor', $uploadedStudent)
+        ->assertTableColumnStateSet('original_name', null, $missingStudent)
         ->assertTableColumnStateSet('student_squad', 'Tim Rapor Utama', $missingStudent)
         ->assertTableColumnStateSet('student_age_class', 'U 13 Rapor', $missingStudent)
         ->assertTableColumnStateSet('attendance_percentage', '0.0%', $missingStudent)
-        ->assertTableActionVisible('viewReport', $uploadedStudent)
+        ->assertActionExists('exportReports')
+        ->assertActionDoesNotExist('createReport')
+        ->assertActionDoesNotExist('create')
+        ->assertTableActionDoesNotExist('viewReport')
+        ->assertTableActionDoesNotExist('editReport')
         ->assertTableActionVisible('uploadReport', $uploadedStudent)
         ->assertTableActionVisible('uploadReport', $missingStudent);
+
+    $component->assertDontSee('rapor-lama.pdf');
 
     $component
         ->assertTableFilterExists('report_status')
@@ -361,19 +370,21 @@ test('data rapor menampilkan status upload dan filter roster berdasarkan tim ser
     $attendanceColumnPosition = array_search('attendance_percentage', array_keys($table->getColumns()), true);
     $attendanceDetailsColumnPosition = array_search('attendance_details', array_keys($table->getColumns()), true);
     $fileNameColumnPosition = array_search('original_name', array_keys($table->getColumns()), true);
+    $reportFileColumn = $table->getColumns()['original_name'];
     $attendanceColumn = $table->getColumns()['attendance_percentage'];
     $attendanceSummaryAction = clone $attendanceColumn->getAction();
-    $viewReportAction = clone $table->getAction('viewReport');
     $uploadReportAction = clone $table->getAction('uploadReport');
 
     expect($attendanceColumnPosition)->toBeGreaterThan($fileNameColumnPosition)
+        ->and($reportFileColumn->getLabel())->toBe('Rapor')
         ->and($attendanceDetailsColumnPosition)->toBeFalse()
         ->and($attendanceColumn->isBadge())->toBeFalse()
         ->and($attendanceColumn->getTooltip())->toBe('Detail absensi')
         ->and($attendanceColumn->getIcon($attendanceColumn->getState()))->toBe(Heroicon::OutlinedEye)
         ->and($table->getRecordActionsColumnLabel())->toBeNull()
         ->and($attendanceSummaryAction->getTooltip())->toBe('Detail absensi')
-        ->and($viewReportAction->isIconButton())->toBeTrue()
+        ->and($table->getAction('viewReport'))->toBeNull()
+        ->and($table->getAction('editReport'))->toBeNull()
         ->and($uploadReportAction->isIconButton())->toBeTrue();
 
     $component->assertSee('Detail absensi');
@@ -523,4 +534,225 @@ test('data rapor page uses the new spelling consistently', function (): void {
         ->assertSee('Export Excel')
         ->assertDontSee('Upload Rapor')
         ->assertDontSee('Raport');
+});
+
+test('data rapor dapat memfilter tim secara langsung, mendukung pencarian case-insensitive, dan memakai periode terbaru jika belum ada periode aktif', function (): void {
+    $period = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode Nonaktif Terbaru',
+        'start_date' => '2037-01-01',
+        'end_date' => '2037-04-30',
+        'is_active' => false,
+    ]);
+    $firstAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $secondAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $firstSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $firstAgeClass->id,
+        'name' => 'Tim Alpha Rapor',
+    ]);
+    $secondSquad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $secondAgeClass->id,
+        'name' => 'Tim Beta Rapor',
+    ]);
+    $firstStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Budi Santoso']);
+    $secondStudent = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Citra Dewi']);
+
+    foreach ([[$firstStudent, $firstSquad], [$secondStudent, $secondSquad]] as [$student, $squad]) {
+        StudentSquadMembership::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->id,
+            'squad_id' => $squad->id,
+            'starts_at' => '2037-01-01',
+            'ends_at' => '2037-04-30',
+        ]);
+    }
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertSet('tableFilters.training_period_id.value', $period->id)
+        ->assertCanSeeTableRecords([$firstStudent, $secondStudent])
+        ->filterTable('squad_id', $firstSquad->id)
+        ->assertCanSeeTableRecords([$firstStudent])
+        ->assertCanNotSeeTableRecords([$secondStudent])
+        ->filterTable('squad_id', null)
+        ->searchTable('budi')
+        ->assertCanSeeTableRecords([$firstStudent])
+        ->assertCanNotSeeTableRecords([$secondStudent]);
+});
+
+test('upload rapor langsung memperbarui status pada baris tabel tanpa reload halaman', function (): void {
+    $period = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2038-01-01',
+        'end_date' => '2038-04-30',
+        'is_active' => true,
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $student = Student::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Rafi Pratama']);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2038-01-01',
+        'ends_at' => '2038-04-30',
+    ]);
+
+    Storage::fake('s3');
+    $file = UploadedFile::fake()->create('rapor-rafi.pdf', 10, 'application/pdf');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->set('tableFilters', [
+            'training_period_id' => ['value' => $period->id],
+        ])
+        ->assertTableColumnStateSet('report_status', 'Belum diupload', $student)
+        ->callTableAction('uploadReport', $student, [
+            'file_path' => [$file],
+        ])
+        ->assertNotified('Rapor berhasil diunggah')
+        ->assertTableColumnStateSet('report_status', 'Sudah diupload', $student)
+        ->assertTableColumnStateSet('original_name', 'Lihat Rapor', $student);
+});
+
+test('periode aktif menampilkan siswa aktif dan anggota tim aktif meski baru masuk tim setelah akhir periode', function (): void {
+    $activePeriod = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode 1',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-04-30',
+    ]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'U-15',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim Garuda',
+    ]);
+    $teamStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Arden Odom',
+        'player_status' => 'active',
+    ]);
+    $unassignedActiveStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Alya Draft',
+        'player_status' => 'active',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $teamStudent->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-12-03',
+        'ends_at' => null,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertSet('tableFilters.training_period_id.value', $activePeriod->id)
+        ->assertCanSeeTableRecords([$teamStudent, $unassignedActiveStudent])
+        ->assertTableColumnStateSet('student_squad', 'Tim Garuda', $teamStudent)
+        ->assertTableColumnStateSet('student_age_class', 'U-15', $teamStudent)
+        ->assertTableColumnStateSet('student_squad', '-', $unassignedActiveStudent)
+        ->filterTable('squad_id', $squad->id)
+        ->assertCanSeeTableRecords([$teamStudent])
+        ->assertCanNotSeeTableRecords([$unassignedActiveStudent]);
+});
+
+test('filter periode mendukung semua periode dan pergantian ke periode nonaktif tanpa menghilangkan siswa aktif', function (): void {
+    $periodOne = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode 1',
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-04-30',
+    ]);
+    $periodTwo = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Periode 2',
+        'start_date' => '2026-06-01',
+        'end_date' => '2026-09-30',
+        'is_active' => false,
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Tim Garuda Semua',
+    ]);
+    $periodOneStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Khusus Periode 1',
+        'player_status' => 'active',
+    ]);
+    $periodTwoStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Khusus Periode 2',
+        'player_status' => 'active',
+    ]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $periodOneStudent->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-12-03',
+        'ends_at' => null,
+        'status' => StudentSquadMembership::STATUS_ACTIVE,
+    ]);
+    PlayerReport::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $periodTwoStudent->id,
+        'training_period_id' => $periodTwo->id,
+        'uploaded_by' => $this->admin->id,
+        'original_name' => 'rapor-periode-2.pdf',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertSet('tableFilters.training_period_id.value', $periodOne->id)
+        ->filterTable('training_period_id', $periodTwo->id)
+        ->assertSet('tableFilters.training_period_id.value', $periodTwo->id)
+        ->assertCanSeeTableRecords([$periodOneStudent, $periodTwoStudent])
+        ->assertTableColumnStateSet('report_status', 'Belum diupload', $periodOneStudent)
+        ->assertTableColumnStateSet('report_status', 'Sudah diupload', $periodTwoStudent)
+        ->call('removeTableFilter', 'training_period_id')
+        ->assertSet('tableFilters.training_period_id.value', null)
+        ->assertCanSeeTableRecords([$periodOneStudent, $periodTwoStudent])
+        ->assertTableColumnStateSet('report_status', 'Sudah diupload', $periodTwoStudent)
+        ->assertTableColumnStateSet('report_status', 'Belum diupload', $periodOneStudent)
+        ->filterTable('report_status', 'uploaded')
+        ->assertCanSeeTableRecords([$periodTwoStudent])
+        ->assertCanNotSeeTableRecords([$periodOneStudent])
+        ->filterTable('report_status', 'missing')
+        ->assertCanSeeTableRecords([$periodOneStudent])
+        ->assertCanNotSeeTableRecords([$periodTwoStudent]);
+
+    Livewire::actingAs($this->admin)
+        ->test(PlayerReportSummaryStats::class, [
+            'tableFilters' => [
+                'training_period_id' => ['value' => null],
+            ],
+        ])
+        ->assertSee('Roster semua periode')
+        ->assertSee('Rapor yang sudah tersedia pada semua periode');
+});
+
+test('daftar rapor tetap menampilkan siswa aktif saat belum ada periode akademik di tenant', function (): void {
+    TrainingPeriod::query()->where('tenant_id', $this->tenant->id)->delete();
+
+    $activeStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Siswa Tanpa Periode',
+        'player_status' => 'active',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManagePlayerReports::class)
+        ->assertSet('tableFilters.training_period_id.value', null)
+        ->assertCanSeeTableRecords([$activeStudent])
+        ->assertTableActionHidden('uploadReport', $activeStudent);
+
+    Livewire::actingAs($this->admin)
+        ->test(PlayerReportSummaryStats::class)
+        ->assertSee('Roster semua periode');
 });
