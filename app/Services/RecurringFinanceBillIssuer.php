@@ -165,6 +165,7 @@ class RecurringFinanceBillIssuer
                 ->where('tenant_id', $tenantId)
                 ->where('student_id', $student->getKey())
                 ->where('bill_type_id', $billType->getKey())
+                ->where('status', '!=', 'cancelled')
                 ->doesntExist()) {
                 continue;
             }
@@ -188,6 +189,7 @@ class RecurringFinanceBillIssuer
                 ->where('tenant_id', $tenantId)
                 ->where('student_id', $student->getKey())
                 ->where('bill_type_id', $billType->getKey())
+                ->when($onlyBillType !== null, fn ($query) => $query->where('status', '!=', 'cancelled'))
                 ->where(function ($query) use ($cycle, $dueDate): void {
                     $query->where('period_key', $cycle['period_key'])
                         ->orWhere(fn ($query) => $query->whereNull('period_key')->whereDate('due_date', $dueDate));

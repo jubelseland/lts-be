@@ -202,7 +202,11 @@ return new class extends Migration
             ->orderBy('id')
             ->chunkById(200, function (Collection $orders): void {
                 foreach ($orders as $order) {
-                    $number = app(MarketplaceOrderService::class)->nextNumber((string) $order->tenant_id);
+                    $orderedAt = $order->created_at ?? null;
+                    $number = app(MarketplaceOrderService::class)->nextNumber(
+                        (string) $order->tenant_id,
+                        is_string($orderedAt) ? $orderedAt : null,
+                    );
 
                     DB::table('marketplace_orders')
                         ->where('id', $order->id)
@@ -219,10 +223,17 @@ return new class extends Migration
             ->orderBy('id')
             ->chunkById(200, function (Collection $bills): void {
                 foreach ($bills as $bill) {
+                    $issuedAt = $bill->issued_at ?? $bill->created_at ?? null;
+
                     DB::table('finance_bills')
                         ->where('id', $bill->id)
                         ->where(fn (Builder $query) => $query->whereNull('invoice_number')->orWhere('invoice_number', ''))
-                        ->update(['invoice_number' => FinanceBill::invoiceNumberFromId((string) $bill->id)]);
+                        ->update([
+                            'invoice_number' => FinanceBill::generateInvoiceNumber(
+                                $bill->tenant_id !== null ? (string) $bill->tenant_id : null,
+                                is_string($issuedAt) ? $issuedAt : null,
+                            ),
+                        ]);
                 }
             });
     }

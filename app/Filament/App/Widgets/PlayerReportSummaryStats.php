@@ -28,19 +28,13 @@ class PlayerReportSummaryStats extends ModuleSummaryStats
         );
         $periodId = $filters['period_id'];
 
-        if (blank($periodId)) {
-            return [
-                $this->stat('Total siswa', '0', 'Belum ada periode akademik aktif', Heroicon::OutlinedUsers, 'primary'),
-                $this->stat('Sudah upload', '0', 'Pilih periode akademik', Heroicon::OutlinedCheckCircle, 'success'),
-                $this->stat('Belum upload', '0', 'Pilih periode akademik', Heroicon::OutlinedClock, 'warning'),
-                $this->stat('Kelengkapan rapor', '-', 'Pilih periode akademik', Heroicon::OutlinedChartPie, 'info'),
-            ];
-        }
-
-        $period = TrainingPeriod::query()
-            ->where('tenant_id', $tenantId)
-            ->find($periodId);
-        $periodLabel = $period?->name ?? 'Periode terpilih';
+        $period = filled($periodId)
+            ? TrainingPeriod::query()
+                ->where('tenant_id', $tenantId)
+                ->find($periodId)
+            : null;
+        $periodLabel = $period?->name ?? 'semua periode';
+        $scopeDescription = $period !== null ? "periode {$periodLabel}" : 'semua periode';
         $query = PlayerReportResource::studentRosterQuery(
             $periodId,
             $filters['age_class_id'],
@@ -48,15 +42,16 @@ class PlayerReportSummaryStats extends ModuleSummaryStats
         );
         $total = (clone $query)->count();
         $uploaded = (clone $query)
-            ->whereHas('reports', fn (Builder $reportQuery): Builder => $reportQuery->where('training_period_id', $periodId))
+            ->whereHas('reports', fn (Builder $reportQuery): Builder => $reportQuery
+                ->when(filled($periodId), fn (Builder $periodQuery): Builder => $periodQuery->where('training_period_id', $periodId)))
             ->count();
         $missing = max(0, $total - $uploaded);
 
         return [
-            $this->stat('Total siswa', $this->countValue($total), "Roster periode {$periodLabel}", Heroicon::OutlinedUsers, 'primary'),
-            $this->stat('Sudah upload', $this->countValue($uploaded), $this->percentValue($uploaded, $total) . " dari roster periode {$periodLabel}", Heroicon::OutlinedCheckCircle, 'success'),
-            $this->stat('Belum upload', $this->countValue($missing), "Perlu ditindaklanjuti pada {$periodLabel}", Heroicon::OutlinedClock, $missing > 0 ? 'warning' : 'success'),
-            $this->stat('Kelengkapan rapor', $this->percentValue($uploaded, $total), "Rapor yang sudah tersedia pada {$periodLabel}", Heroicon::OutlinedChartPie, $missing > 0 ? 'info' : 'success'),
+            $this->stat('Total siswa', $this->countValue($total), "Roster {$scopeDescription}", Heroicon::OutlinedUsers, 'primary'),
+            $this->stat('Sudah upload', $this->countValue($uploaded), $this->percentValue($uploaded, $total) . " dari roster {$scopeDescription}", Heroicon::OutlinedCheckCircle, 'success'),
+            $this->stat('Belum upload', $this->countValue($missing), "Perlu ditindaklanjuti pada {$scopeDescription}", Heroicon::OutlinedClock, $missing > 0 ? 'warning' : 'success'),
+            $this->stat('Kelengkapan rapor', $this->percentValue($uploaded, $total), "Rapor yang sudah tersedia pada {$scopeDescription}", Heroicon::OutlinedChartPie, $missing > 0 ? 'info' : 'success'),
         ];
     }
 

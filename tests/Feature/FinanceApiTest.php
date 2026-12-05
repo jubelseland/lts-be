@@ -20,6 +20,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -263,7 +264,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
         'original_amount' => 500000,
         'status' => 'issued',
     ]);
-    expect($bill->refresh()->invoice_number)->toBe(FinanceBill::invoiceNumberFromId((string) $bill->id));
+    expect($bill->refresh()->invoice_number)->toMatch('/^INV\/\d{4}\/\d{2}\/\d{3,}$/');
     $token = financeApiToken($student);
 
     $this->withToken($token)
@@ -408,6 +409,7 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $submittedBill->id,
+        'amount' => 250000,
         'status' => 'pending',
     ]);
     $paidBill = FinanceBill::factory()->create([
@@ -420,7 +422,16 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     FinancePaymentAttempt::factory()->create([
         'tenant_id' => $this->tenant->id,
         'finance_bill_id' => $paidBill->id,
+        'amount' => 300000,
         'status' => 'paid',
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 500000,
+        'original_amount' => 500000,
+        'due_date' => today()->subDay()->toDateString(),
+        'status' => 'cancelled',
     ]);
 
     $this->actingAs($admin);
@@ -429,17 +440,171 @@ test('finance bills dashboard highlights bills without payment attempts', functi
     $stats = (new ReflectionMethod(FinanceBillSummaryStats::class, 'getStats'))->invoke($widget);
     $cards = collect($stats)->keyBy(fn (object $stat): string => $stat->getLabel());
 
-    expect($cards['Total tagihan']->getValue())->toBe('3')
-        ->and($cards['Yang Sudah Bayar Tagihan']->getValue())->toBe('1')
-        ->and($cards['Belum bayar Tagihan']->getValue())->toBe('1')
-        ->and($cards['Jatuh tempo belum dibayar']->getValue())->toBe('1')
-        ->and($cards['Jatuh tempo belum dibayar']->getDescription())->toBe('Rp400.000 perlu ditindaklanjuti');
+    expect($cards['Total tagihan aktif']->getValue())->toBe('3')
+        ->and($cards['Total tagihan aktif']->getDescription())->toBe('2 belum lunas · 1 selesai')
+        ->and($cards['Belum ada pengajuan aktif']->getValue())->toBe('1')
+        ->and($cards['Belum ada pengajuan aktif']->getDescription())->toBe('Rp400.000 sisa belum dibayar')
+        ->and($cards['Menunggu verifikasi']->getValue())->toBe('1')
+        ->and($cards['Menunggu verifikasi']->getDescription())->toBe('Rp250.000 perlu ditinjau')
+        ->and($cards['Jatuh tempo']->getValue())->toBe('1')
+        ->and($cards['Jatuh tempo']->getDescription())->toBe('Rp400.000 sisa terlambat')
+        ->and($cards['Nilai tagihan diterbitkan']->getValue())->toBe('Rp950.000')
+        ->and($cards['Pembayaran diterima']->getValue())->toBe('Rp300.000')
+        ->and($cards['Sisa tagihan aktif']->getValue())->toBe('Rp650.000')
+        ->and($cards['Nominal menunggu verifikasi']->getValue())->toBe('Rp250.000')
+        ->and($cards['Nominal menunggu verifikasi']->getDescription())->toBe('1 pengajuan perlu ditinjau');
 
     Livewire::actingAs($admin)
         ->test(ManageFinanceBills::class)
-        ->assertSee('Belum bayar Tagihan')
-        ->assertSee('Yang Sudah Bayar Tagihan')
-        ->assertDontSee('Nominal belum diverifikasi');
+        ->assertSee('Filter periode')
+        ->assertSee('Periode aktif:')
+        ->assertSee('Total tagihan aktif')
+        ->assertSee('Belum ada pengajuan aktif')
+        ->assertSee('Nilai tagihan diterbitkan')
+        ->assertSee('Pembayaran diterima')
+        ->assertSee('Sisa tagihan aktif')
+        ->assertSee('Nominal menunggu verifikasi');
+});
+
+test('finance bill summary widget filters cards by period preset and custom date range', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-04 10:00:00', 'Asia/Jakarta'));
+
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 100000,
+        'original_amount' => 100000,
+        'issued_at' => Carbon::parse('2026-12-04 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'issued',
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 200000,
+        'original_amount' => 200000,
+        'issued_at' => Carbon::parse('2026-12-01 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'issued',
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 300000,
+        'original_amount' => 300000,
+        'issued_at' => Carbon::parse('2026-10-15 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'issued',
+    ]);
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'amount_due' => 400000,
+        'original_amount' => 400000,
+        'issued_at' => Carbon::parse('2026-03-10 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'issued',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($admin)
+        ->test(FinanceBillSummaryStats::class)
+        ->assertSee('Periode: Bulan ini')
+        ->assertSee('Rp300.000');
+
+    $component->set('periodFilter', 'today')
+        ->assertSee('Periode: Hari ini')
+        ->assertSee('Rp100.000');
+
+    $component->set('periodFilter', 'week')
+        ->assertSee('Periode: Minggu ini')
+        ->assertSee('Rp300.000');
+
+    $component->set('periodFilter', 'four_months')
+        ->assertSee('Periode: 4 bulan ini')
+        ->assertSee('Rp600.000');
+
+    $component->set('periodFilter', 'year')
+        ->assertSee('Periode: Tahun ini')
+        ->assertSee('Rp1.000.000');
+
+    $component->set('periodFilter', 'custom')
+        ->set('dateFrom', '2026-10-01')
+        ->set('dateUntil', '2026-10-31')
+        ->assertSee('01 Okt 2026 - 31 Okt 2026')
+        ->assertSee('Rp300.000')
+        ->assertDispatched('finance-bill-filters-updated');
+
+    $component->call('resetUnifiedFilters')
+        ->assertSet('periodFilter', 'month')
+        ->assertSet('dateFrom', null)
+        ->assertSet('dateUntil', null)
+        ->assertDispatched('finance-bill-filters-updated');
+});
+
+test('unified finance bill filters synchronize summary cards, table records, and export URL', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-04 10:00:00', 'Asia/Jakarta'));
+
+    $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $paidBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Seragam',
+        'billing_cycle' => 'one_time',
+    ]);
+    $otherBillType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'SPP',
+        'billing_cycle' => 'one_time',
+    ]);
+
+    $matchingBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'bill_type_id' => $paidBillType->id,
+        'amount_due' => 150000,
+        'original_amount' => 150000,
+        'issued_at' => Carbon::parse('2026-12-04 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'paid',
+    ]);
+    $otherBill = FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->student->id,
+        'bill_type_id' => $otherBillType->id,
+        'amount_due' => 250000,
+        'original_amount' => 250000,
+        'issued_at' => Carbon::parse('2026-12-01 09:00:00', 'Asia/Jakarta')->utc(),
+        'status' => 'issued',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $page = Livewire::actingAs($admin)->test(ManageFinanceBills::class);
+
+    expect($page->instance()->getTable()->getFiltersTriggerAction()->isHidden())->toBeTrue();
+
+    $page->dispatch('finance-bill-filters-updated', filters: [
+        'period' => ['value' => 'today'],
+        'status' => ['value' => 'paid'],
+        'bill_type_id' => ['value' => $paidBillType->id],
+        'age_class_id' => ['value' => null],
+        'squad_id' => ['value' => null],
+        'due_date_range' => ['date_from' => null, 'date_until' => null],
+        'issued_date_range' => ['date_from' => null, 'date_until' => null],
+    ])
+        ->assertCanSeeTableRecords([$matchingBill])
+        ->assertCanNotSeeTableRecords([$otherBill]);
+
+    $getExportFilters = new ReflectionMethod(ManageFinanceBills::class, 'getExportFilters');
+    $getExportFilters->setAccessible(true);
+
+    expect($getExportFilters->invoke($page->instance()))->toBe([
+        'period' => ['value' => 'today'],
+        'status' => ['value' => 'paid'],
+        'bill_type_id' => ['value' => $paidBillType->id],
+    ]);
 });
 
 test('finance bills dashboard exposes only the web receipt action for paid bills', function (): void {

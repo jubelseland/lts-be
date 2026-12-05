@@ -63,13 +63,19 @@ class ManageSquads extends ManageTenantRecords
                         ])
                         ->default('all')
                         ->live()
-                        ->required(),
+                        ->required()
+                        ->validationMessages([
+                            'required' => 'Pilihan cakupan export wajib dipilih.',
+                        ]),
                     CheckboxList::make('squads')
                         ->label('Pilih Tim untuk export individu')
                         ->options(fn (): array => static::exportSquadOptions())
                         ->columns(2)
                         ->visible(fn (Get $get): bool => $get('scope') === 'selected')
-                        ->required(fn (Get $get): bool => $get('scope') === 'selected'),
+                        ->required(fn (Get $get): bool => $get('scope') === 'selected')
+                        ->validationMessages([
+                            'required' => 'Pilih minimal satu tim untuk di-export.',
+                        ]),
                 ])
                 ->visible(fn (): bool => SquadResource::canViewAny())
                 ->action(function (array $data): void {
@@ -212,6 +218,11 @@ class ManageSquads extends ManageTenantRecords
                         ->storeFiles(false)
                         ->maxSize(10240)
                         ->required()
+                        ->validationMessages([
+                            'required' => 'File Excel siswa wajib diunggah.',
+                            'max' => 'Ukuran file maksimal 10 MB.',
+                            'mimetypes' => 'Format file harus XLSX, XLS, atau CSV.',
+                        ])
                         ->helperText('Sheet pertama harus Data Siswa Tim. Gunakan Kode siswa dari daftar atau export Data Siswa. Sheet Contoh Data dan Petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
                 ]),
         ];

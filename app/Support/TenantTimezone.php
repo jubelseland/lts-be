@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Tenant;
+use App\Models\TenantSetting;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -20,6 +21,19 @@ final class TenantTimezone
         $timezone = $tenant?->settings?->timezone;
 
         return self::isValid($timezone) ? $timezone : self::DEFAULT;
+    }
+
+    public static function forTenantId(?string $tenantId): string
+    {
+        if (blank($tenantId)) {
+            return self::DEFAULT;
+        }
+
+        $timezone = TenantSetting::query()
+            ->where('tenant_id', $tenantId)
+            ->value('timezone');
+
+        return self::isValid(is_string($timezone) ? $timezone : null) ? (string) $timezone : self::DEFAULT;
     }
 
     public static function nowForUser(?User $user): Carbon

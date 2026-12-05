@@ -3,20 +3,42 @@
 namespace App\Services;
 
 use App\Models\MarketplaceOrder;
-use App\Support\TenantCodePrefix;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 final class MarketplaceOrderService
 {
-    public function __construct(private TenantCodePrefix $tenantCodePrefix) {}
+    private const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-    public function nextNumber(string $tenantId): string
+    public function nextNumber(string $tenantId, CarbonInterface | string | null $orderedAt = null): string
     {
-        $prefix = $this->tenantCodePrefix->forTenant($tenantId);
+        $timezone = TenantTimezone::forTenantId($tenantId);
+        $appTimezone = config('app.timezone', 'UTC');
+        $parseTimezone = is_string($appTimezone) && $appTimezone !== '' ? $appTimezone : 'UTC';
+        $date = match (true) {
+            $orderedAt instanceof CarbonInterface => CarbonImmutable::instance($orderedAt)->setTimezone($timezone),
+            is_string($orderedAt) && trim($orderedAt) !== '' => CarbonImmutable::parse($orderedAt, $parseTimezone)->setTimezone($timezone),
+            default => CarbonImmutable::now($timezone),
+        };
+        $prefix = 'TRXID' . $date->format('ymd');
 
         do {
-            $number = $prefix . str_pad((string) random_int(0, 9_999_999_999), 10, '0', STR_PAD_LEFT);
+            $number = $prefix . $this->randomSuffix(5);
         } while (MarketplaceOrder::query()->where('tenant_id', $tenantId)->where('order_number', $number)->exists());
 
         return $number;
+    }
+
+    private function randomSuffix(int $length): string
+    {
+        $maxIndex = strlen(self::ALPHABET) - 1;
+        $suffix = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $suffix .= self::ALPHABET[random_int(0, $maxIndex)];
+        }
+
+        return $suffix;
     }
 }

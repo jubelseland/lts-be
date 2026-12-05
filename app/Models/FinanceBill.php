@@ -3,11 +3,15 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTranslatedAttributes;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class FinanceBill extends Model
 {
@@ -28,22 +32,81 @@ class FinanceBill extends Model
                 return;
             }
 
-            $bill->invoice_number = self::invoiceNumberFromId((string) $bill->getKey());
+            $tenantId = filled($bill->tenant_id) ? (string) $bill->tenant_id : null;
+            $timezone = $bill->relationLoaded('tenant') && $bill->tenant instanceof Tenant
+                ? TenantTimezone::forTenant($bill->tenant)
+                : TenantTimezone::forTenantId($tenantId);
+            $createdAt = $bill->getAttribute('created_at');
+            $issuedAt = $bill->issued_at ?? ($createdAt instanceof CarbonInterface || is_string($createdAt) ? $createdAt : null);
+
+            $bill->invoice_number = self::generateInvoiceNumber(
+                $tenantId,
+                $issuedAt,
+                $timezone,
+            );
         });
     }
 
-    public static function invoiceNumberFromId(string $id): string
-    {
-        $normalizedId = strtoupper(str_replace('-', '', $id));
-        $invoiceNumber = 'INV-' . substr($normalizedId, 0, 8) . '-' . substr($normalizedId, -12);
+    public static function generateInvoiceNumber(
+        ?string $tenantId = null,
+        CarbonInterface | string | null $issuedAt = null,
+        ?string $timezone = null,
+    ): string {
+        $resolvedTimezone = $timezone ?? TenantTimezone::forTenantId($tenantId);
+        $appTimezone = config('app.timezone', 'UTC');
+        $parseTimezone = is_string($appTimezone) && $appTimezone !== '' ? $appTimezone : 'UTC';
+        $date = match (true) {
+            $issuedAt instanceof CarbonInterface => CarbonImmutable::instance($issuedAt)->setTimezone($resolvedTimezone),
+            is_string($issuedAt) && trim($issuedAt) !== '' => CarbonImmutable::parse($issuedAt, $parseTimezone)->setTimezone($resolvedTimezone),
+            default => CarbonImmutable::now($resolvedTimezone),
+        };
 
-        if (! static::query()->where('invoice_number', $invoiceNumber)->where('id', '!=', $id)->exists()) {
-            return $invoiceNumber;
+        $year = $date->format('Y');
+        $month = $date->format('m');
+        $prefix = "INV/{$year}/{$month}/";
+        $connection = DB::connection();
+
+        if ($connection->getDriverName() === 'pgsql' && $connection->transactionLevel() > 0) {
+            $connection->statement(
+                'SELECT pg_advisory_xact_lock(hashtext(?), ?)',
+                ['finance_bill_invoice:' . ($tenantId ?? 'global'), (int) ($year . $month)],
+            );
         }
 
+        $query = static::query()->where('invoice_number', 'like', $prefix . '%');
+
+        if ($tenantId !== null) {
+            $query->where('tenant_id', $tenantId);
+        }
+
+        $existingNumbers = $query->pluck('invoice_number');
+        $maxSequence = 0;
+        $prefixLength = strlen($prefix);
+
+        foreach ($existingNumbers as $existingNumber) {
+            if (! is_string($existingNumber) || ! str_starts_with($existingNumber, $prefix)) {
+                continue;
+            }
+
+            $suffix = substr($existingNumber, $prefixLength);
+
+            if (preg_match('/^\d+$/', $suffix) === 1) {
+                $maxSequence = max($maxSequence, (int) $suffix);
+            }
+        }
+
+        $nextSequence = $maxSequence + 1;
+
         do {
-            $candidate = $invoiceNumber . '-' . str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-        } while (static::query()->where('invoice_number', $candidate)->exists());
+            $candidate = $prefix . str_pad((string) $nextSequence, 3, '0', STR_PAD_LEFT);
+            $nextSequence++;
+
+            $existsQuery = static::query()->where('invoice_number', $candidate);
+
+            if ($tenantId !== null) {
+                $existsQuery->where('tenant_id', $tenantId);
+            }
+        } while ($existsQuery->exists());
 
         return $candidate;
     }

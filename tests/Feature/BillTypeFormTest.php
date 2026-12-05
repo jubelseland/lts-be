@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Finance\CancelFinanceBill;
 use App\Filament\App\Resources\BillTypes\BillTypeResource;
 use App\Filament\App\Resources\BillTypes\Pages\ManageBillTypes;
 use App\Models\AgeClass;
@@ -12,6 +13,7 @@ use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\User;
+use App\Services\RecurringFinanceBillIssuer;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
@@ -368,4 +370,67 @@ test('editing a bill type loads the exact default amount and schedule fields int
         ]);
 
     expect((float) $oneTimeBillType->refresh()->default_amount)->toBe(750000.0);
+});
+
+test('cancelled recurring bill can be reassigned through bill type synchronization', function (): void {
+    $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'billing_cycle' => 'monthly',
+        'recipient_type' => 'all',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Sinkronisasi selesai');
+
+    $firstBill = FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->student->id)
+        ->firstOrFail();
+
+    app(CancelFinanceBill::class)($this->admin, $firstBill);
+
+    expect($firstBill->refresh()->status)->toBe('cancelled');
+
+    $this->artisan('finance:bills:generate-recurring')->assertSuccessful();
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->student->id)
+        ->where('status', '!=', 'cancelled')
+        ->count())->toBe(0);
+
+    $preview = app(RecurringFinanceBillIssuer::class)->previewBillTypeSync($billType);
+
+    expect(collect($preview)->pluck('student_id')->all())->toContain((string) $student->student->id);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Sinkronisasi selesai');
+
+    $bills = FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->student->id)
+        ->orderBy('created_at')
+        ->get();
+
+    expect($bills)->toHaveCount(2)
+        ->and($bills->where('status', 'cancelled'))->toHaveCount(1)
+        ->and($bills->where('status', 'issued'))->toHaveCount(1)
+        ->and($bills->pluck('invoice_number')->unique())->toHaveCount(2);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageBillTypes::class)
+        ->callTableAction('syncRecurringBills', $billType)
+        ->assertHasNoTableActionErrors();
+
+    expect(FinanceBill::query()
+        ->where('bill_type_id', $billType->id)
+        ->where('student_id', $student->student->id)
+        ->count())->toBe(2);
 });

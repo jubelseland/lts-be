@@ -119,7 +119,17 @@ final class FinanceBillReceiptService
 
     public function receiptNumber(FinanceBill $bill): string
     {
-        return (string) ($bill->invoice_number ?: FinanceBill::invoiceNumberFromId((string) $bill->id));
+        if (filled($bill->invoice_number)) {
+            return (string) $bill->invoice_number;
+        }
+
+        $createdAt = $bill->getAttribute('created_at');
+        $issuedAt = $bill->issued_at ?? ($createdAt instanceof CarbonInterface || is_string($createdAt) ? $createdAt : null);
+
+        return FinanceBill::generateInvoiceNumber(
+            filled($bill->tenant_id) ? (string) $bill->tenant_id : null,
+            $issuedAt,
+        );
     }
 
     /** @param Collection<int, FinancePayment> $payments */

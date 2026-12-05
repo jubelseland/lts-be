@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
+use App\Exceptions\ApiException;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
@@ -14,6 +15,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -83,7 +85,22 @@ class StudentMembershipsRelationManager extends RelationManager
                             ->whereKey($squadId)
                             ->firstOrFail();
 
-                        app(SquadMembershipService::class)->assignMany($user, $squad, $data['student_ids'], $data);
+                        try {
+                            $count = app(SquadMembershipService::class)->assignMany($user, $squad, $data['student_ids'], $data);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal menambahkan siswa')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title("{$count} siswa berhasil ditambahkan ke tim")
+                            ->send();
                     }),
             ])
             ->recordActions([
@@ -94,17 +111,40 @@ class StudentMembershipsRelationManager extends RelationManager
                     ->iconButton()
                     ->tooltip('Akhiri keanggotaan')
                     ->schema([
-                        DatePicker::make('ends_at')->label('Tanggal selesai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
+                        DatePicker::make('ends_at')
+                            ->label('Tanggal selesai')
+                            ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                            ->minDate(fn (StudentSquadMembership $record): ?string => $record->starts_at?->toDateString())
+                            ->required()
+                            ->validationMessages([
+                                'required' => 'Tanggal selesai wajib diisi.',
+                                'after_or_equal' => 'Tanggal selesai tidak boleh mendahului tanggal mulai.',
+                            ]),
                     ])
                     ->visible(fn (StudentSquadMembership $record): bool => static::canEnd() && $record->status === StudentSquadMembership::STATUS_ACTIVE)
                     ->action(function (StudentSquadMembership $record, array $data): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->update($user, (string) $record->id, [
-                            'ends_at' => $data['ends_at'],
-                            'status' => StudentSquadMembership::STATUS_ENDED,
-                        ]);
+                        try {
+                            app(SquadMembershipService::class)->update($user, (string) $record->id, [
+                                'ends_at' => $data['ends_at'],
+                                'status' => StudentSquadMembership::STATUS_ENDED,
+                            ]);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal mengakhiri keanggotaan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Keanggotaan siswa berhasil diakhiri')
+                            ->send();
                     }),
             ]);
     }
@@ -124,9 +164,24 @@ class StudentMembershipsRelationManager extends RelationManager
                     : null)
                 ->bulkToggleable()
                 ->columns(2)
-                ->required(),
-            DatePicker::make('starts_at')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
-            Textarea::make('notes')->label('Catatan')->rows(3),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Pilih minimal satu siswa.',
+                ]),
+            DatePicker::make('starts_at')
+                ->label('Mulai')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal mulai wajib diisi.',
+                ]),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->maxLength(500)
+                ->rows(3)
+                ->validationMessages([
+                    'max' => 'Catatan maksimal 500 karakter.',
+                ]),
         ];
     }
 
