@@ -86,10 +86,6 @@ class CompetitionCategory extends Model
                 throw ValidationException::withMessages(['max_roster_size' => 'Batas pemain harus lebih besar dari nol.']);
             }
 
-            if ($category->team_limit !== null && ! in_array($category->team_limit, [2, 4, 8, 16, 32, 64], true)) {
-                throw ValidationException::withMessages(['team_limit' => 'Batas tim CUP harus 2, 4, 8, 16, 32, atau 64 tim.']);
-            }
-
             $competitionType = $category->competition()->value('type');
             $competitionTypeValue = $competitionType instanceof CompetitionType ? $competitionType->value : (string) $competitionType;
             $templateFormat = $category->competition_template_id === null
@@ -102,6 +98,10 @@ class CompetitionCategory extends Model
                     throw ValidationException::withMessages(['competition_template_id' => 'Template CUP dan batas tim wajib diatur.']);
                 }
 
+                if (! in_array($category->team_limit, [2, 4, 8, 16, 32, 64], true)) {
+                    throw ValidationException::withMessages(['team_limit' => 'Batas tim CUP harus 2, 4, 8, 16, 32, atau 64 tim.']);
+                }
+
                 if (! in_array($templateFormatValue, [
                     CompetitionTemplateFormat::SingleMatch->value,
                     CompetitionTemplateFormat::HomeAway->value,
@@ -109,8 +109,8 @@ class CompetitionCategory extends Model
                     throw ValidationException::withMessages(['competition_template_id' => 'Pilih template CUP yang sesuai.']);
                 }
             } elseif ($competitionTypeValue === CompetitionType::League->value) {
-                if ($category->team_limit !== null) {
-                    throw ValidationException::withMessages(['team_limit' => 'Batas tim khusus hanya berlaku untuk kompetisi CUP.']);
+                if ($category->team_limit !== null && $category->team_limit < 2) {
+                    throw ValidationException::withMessages(['team_limit' => 'Batas tim Liga minimal 2 tim atau kosongkan untuk tanpa batas.']);
                 }
 
                 if ($category->competition_template_id !== null && ! in_array($templateFormatValue, [

@@ -6,11 +6,25 @@
                     {{ $this->form }}
                 </div>
 
-                @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
-                    <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
-                        Generate jadwal otomatis
-                    </x-filament::button>
-                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($selectedCategory && $canGenerateGroups && $groups->isEmpty())
+                        <x-filament::button
+                            type="button"
+                            color="gray"
+                            wire:click="mountAction('generateGroups')"
+                            icon="heroicon-o-squares-plus"
+                            wire:loading.attr="disabled"
+                        >
+                            Buat &amp; acak grup otomatis
+                        </x-filament::button>
+                    @endif
+
+                    @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage') && ! $groups->contains(fn ($g): bool => $g->groupEntries->where('entry.status', \App\Enums\CompetitionEntryStatus::Approved)->count() < 2) && $unassignedApprovedEntries->isEmpty())
+                        <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                            Generate jadwal otomatis
+                        </x-filament::button>
+                    @endif
+                </div>
             </div>
 
             @if ($selectedCategory)
@@ -90,6 +104,8 @@
                     $leagueStandings = $standingsByGroup->get('all', collect());
                 @endphp
                 @include('filament.lts.pages.partials.competition-league-section', ['sectionTitle' => 'Klasemen Liga', 'leagueStandings' => $leagueStandings, 'leagueMatchGroups' => $leagueMatchGroups])
+            @elseif ($groups->isNotEmpty() && $matchCount === 0)
+                @include('filament.lts.pages.partials.competition-league-groups-board')
             @elseif ($groups->isNotEmpty())
                 <div class="grid gap-6 2xl:grid-cols-2">
                     @foreach ($groups as $group)
@@ -101,18 +117,32 @@
                         @include('filament.lts.pages.partials.competition-league-section', ['sectionTitle' => $group->name, 'leagueStandings' => $leagueStandings, 'leagueMatchGroups' => $leagueMatchGroups])
                     @endforeach
                 </div>
-            @elseif ($matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
+            @elseif ($matchCount === 0 && ($canGenerateGroups || ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))))
                 <x-filament::section
                     icon="heroicon-o-sparkles"
                     icon-color="primary"
-                    heading="Jadwal siap dibuat"
-                    description="Belum ada grup, jadi semua tim yang disetujui akan masuk ke satu klasemen Liga. Jika ingin beberapa klasemen terpisah, buat grup dan bagi tim terlebih dahulu."
+                    heading="Jadwal &amp; grup siap dibuat"
+                    description="Saat ini belum ada grup (0 grup), sehingga semua tim disetujui akan masuk ke 1 klasemen Liga tunggal. Anda dapat langsung membuat jadwal atau membagi tim ke beberapa grup otomatis terlebih dahulu."
                 >
                     <x-slot name="footer">
-                        <div class="flex justify-end">
-                            <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk semua tim yang disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
-                                Generate jadwal otomatis
-                            </x-filament::button>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            @if ($canGenerateGroups)
+                                <x-filament::button
+                                    type="button"
+                                    color="gray"
+                                    wire:click="mountAction('generateGroups')"
+                                    icon="heroicon-o-squares-plus"
+                                    wire:loading.attr="disabled"
+                                >
+                                    Buat &amp; acak grup otomatis
+                                </x-filament::button>
+                            @endif
+
+                            @if ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
+                                <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk semua tim yang disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                                    Generate jadwal otomatis
+                                </x-filament::button>
+                            @endif
                         </div>
                     </x-slot>
                 </x-filament::section>

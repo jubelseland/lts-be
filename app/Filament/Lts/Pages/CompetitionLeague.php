@@ -3,16 +3,19 @@
 namespace App\Filament\Lts\Pages;
 
 use App\Enums\CompetitionMatchStatus;
+use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
 use App\Enums\MatchEventType;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
+use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\Venue;
+use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLeagueScheduleService;
 use App\Services\CompetitionMatchService;
 use App\Services\MatchEventScoreProjection;
@@ -218,9 +221,25 @@ class CompetitionLeague extends Page
         $filteredUnassignedMatches = $filterMatches($unassignedMatches);
 
         $approvedCount = $category?->entries()->approved()->count() ?? 0;
+        $matchCount = $category?->matches()->count() ?? 0;
         $templateFormat = $category?->competitionTemplate?->format;
         $hasLeagueTemplate = in_array($templateFormat, [CompetitionTemplateFormat::LeagueSingleRound, CompetitionTemplateFormat::LeagueHomeAway], true)
             && $category?->competitionTemplate?->is_active;
+        $actor = auth('lts')->user();
+        $canManageGroups = $category !== null
+            && $matchCount === 0
+            && $category->competition->status === CompetitionStatus::Registration
+            && $actor instanceof LtsUser
+            && $actor->hasPermission('competitions.manage');
+        $canGenerateGroups = $canManageGroups && $approvedCount >= 4;
+        $unassignedApprovedEntries = ($category !== null && $groups->isNotEmpty() && $matchCount === 0)
+            ? $category->entries()
+                ->approved()
+                ->whereDoesntHave('groupAssignment')
+                ->with(['tenant', 'tournamentTeam'])
+                ->orderBy('display_name')
+                ->get()
+            : collect();
 
         return [
             'categories' => $categories,
@@ -235,7 +254,10 @@ class CompetitionLeague extends Page
             'activeWeek' => $activeWeek,
             'approvedCount' => $approvedCount,
             'hasLeagueTemplate' => $hasLeagueTemplate,
-            'matchCount' => $category?->matches()->count() ?? 0,
+            'matchCount' => $matchCount,
+            'canManageGroups' => $canManageGroups,
+            'canGenerateGroups' => $canGenerateGroups,
+            'unassignedApprovedEntries' => $unassignedApprovedEntries,
         ];
     }
 
@@ -289,9 +311,124 @@ class CompetitionLeague extends Page
         $actor = $this->actor();
         abort_unless($actor->hasPermission('matches.manage'), 403);
 
-        $created = $service->generate($this->selectedCategory(), $actor);
-        Notification::make()->success()->title('Jadwal Liga berhasil dibuat')
-            ->body("{$created} pertandingan telah dibuat sebagai draf.")->send();
+        try {
+            $created = $service->generate($this->selectedCategory(), $actor);
+            Notification::make()->success()->title('Jadwal Liga berhasil dibuat')
+                ->body("{$created} pertandingan telah dibuat sebagai draf.")->send();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->danger()
+                ->title('Jadwal belum dapat dibuat')
+                ->body(collect($exception->errors())->flatten()->implode(' '))
+                ->send();
+        }
+    }
+
+    public function generateGroupsAction(): Action
+    {
+        return Action::make('generateGroups')
+            ->label('Generate grup otomatis')
+            ->authorize(fn (): bool => $this->actor()->hasPermission('competitions.manage'))
+            ->modalWidth('md')
+            ->modalHeading('Generate grup Liga otomatis')
+            ->modalDescription('Pilih jumlah grup. Sistem akan membuat grup dan membagikan seluruh tim yang disetujui secara otomatis.')
+            ->modalSubmitActionLabel('Generate grup')
+            ->schema(function (): array {
+                $category = $this->selectedCategory();
+                $approvedCount = $category->entries()->approved()->count();
+                $maxGroups = max(2, min(12, intdiv($approvedCount, 2)));
+                $options = [];
+
+                for ($count = 2; $count <= $maxGroups; $count++) {
+                    $minTeams = intdiv($approvedCount, $count);
+                    $maxTeams = (int) ceil($approvedCount / $count);
+                    $perGroupLabel = $minTeams === $maxTeams ? "{$minTeams} tim/grup" : "{$minTeams}–{$maxTeams} tim/grup";
+                    $options[(string) $count] = "{$count} grup ({$perGroupLabel})";
+                }
+
+                return [
+                    Select::make('group_count')
+                        ->label('Jumlah grup')
+                        ->options($options)
+                        ->default((string) array_key_first($options))
+                        ->selectablePlaceholder(false)
+                        ->required()
+                        ->helperText("Total tim disetujui saat ini: {$approvedCount} tim (minimal 2 tim per grup)."),
+                    Toggle::make('shuffle')
+                        ->label('Acak posisi tim otomatis')
+                        ->default(true)
+                        ->helperText('Jika aktif, urutan tim akan diacak sebelum dibagi ke grup. Anda tetap dapat mengatur ulang lewat drag & drop.'),
+                ];
+            })
+            ->action(function (array $data): void {
+                $actor = $this->actor();
+                $category = $this->selectedCategory();
+
+                $createdGroups = app(CompetitionGroupService::class)->autoGenerateGroups(
+                    $category,
+                    (int) ($data['group_count'] ?? 2),
+                    (bool) ($data['shuffle'] ?? true),
+                    $actor,
+                );
+
+                Notification::make()
+                    ->success()
+                    ->title($createdGroups->count() . ' grup berhasil dibuat')
+                    ->body('Tarik dan lepas kartu tim antar grup jika ingin menyesuaikan pembagian tim.')
+                    ->send();
+            });
+    }
+
+    public function moveTeamToGroup(string $entryId, string $targetGroupId, ?int $targetPosition = null): void
+    {
+        $actor = $this->actor();
+        abort_unless($actor->hasPermission('competitions.manage'), 403);
+
+        $category = $this->selectedCategory();
+        $entry = CompetitionEntry::query()
+            ->where('competition_category_id', $category->getKey())
+            ->findOrFail($entryId);
+        $targetGroup = CompetitionGroup::query()
+            ->where('competition_category_id', $category->getKey())
+            ->findOrFail($targetGroupId);
+
+        try {
+            app(CompetitionGroupService::class)->moveEntryToGroup($entry, $targetGroup, $targetPosition, $actor);
+
+            Notification::make()
+                ->success()
+                ->title('Tim dipindahkan')
+                ->body($entry->participantLabel() . ' dipindahkan ke ' . $targetGroup->name . '.')
+                ->send();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->danger()
+                ->title('Gagal memindahkan tim')
+                ->body(collect($exception->errors())->flatten()->implode(' '))
+                ->send();
+        }
+    }
+
+    public function clearGroups(CompetitionGroupService $service): void
+    {
+        $actor = $this->actor();
+        abort_unless($actor->hasPermission('competitions.manage'), 403);
+
+        try {
+            $service->clearGroups($this->selectedCategory(), $actor);
+
+            Notification::make()
+                ->success()
+                ->title('Grup dihapus')
+                ->body('Kategori dikembalikan ke format 1 klasemen Liga tanpa grup.')
+                ->send();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->danger()
+                ->title('Grup tidak dapat dihapus')
+                ->body(collect($exception->errors())->flatten()->implode(' '))
+                ->send();
+        }
     }
 
     public function matchInputAction(): Action

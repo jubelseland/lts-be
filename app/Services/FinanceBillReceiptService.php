@@ -110,6 +110,7 @@ final class FinanceBillReceiptService
     {
         return collect([
             $tenant->main_address,
+            $tenant->main_village,
             $tenant->main_district,
             $tenant->main_city,
             $tenant->main_province,

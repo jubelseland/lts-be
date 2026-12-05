@@ -169,11 +169,16 @@ class CompetitionEntriesRelationManager extends RelationManager
             ->orderBy('sort_order')
             ->get()
             ->filter(fn (CompetitionCategory $category): bool => $capacity->hasAvailableSlots($category))
-            ->mapWithKeys(fn (CompetitionCategory $category): array => [
-                $category->getKey() => $category->ageGroup->name . ' ('
-                    . $capacity->registeredSsbCount($category) . '/'
-                    . $capacity->limitFor($category) . ')',
-            ])
+            ->mapWithKeys(function (CompetitionCategory $category) use ($capacity): array {
+                $limit = $capacity->limitFor($category);
+                $quota = $limit === null ? ' tim' : '/' . $limit;
+
+                return [
+                    $category->getKey() => $category->ageGroup->name . ' ('
+                        . $capacity->registeredSsbCount($category)
+                        . $quota . ')',
+                ];
+            })
             ->all();
     }
 

@@ -6,6 +6,8 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Models\LtsRegion;
 use App\Models\LtsZone;
 use App\Models\LtsZoneRegency;
+use App\Models\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -126,5 +128,31 @@ class LtsZoneService
                 'regency_code' => $code,
             ]);
         }
+
+        $this->syncTenantsForZone($zone, $region, $codes);
+    }
+
+    /** @param list<string> $codes */
+    private function syncTenantsForZone(LtsZone $zone, LtsRegion $region, array $codes): void
+    {
+        if (! $zone->is_active || ! $region->is_active || $codes === []) {
+            Tenant::query()
+                ->where('lts_zone_id', $zone->getKey())
+                ->update(['lts_zone_id' => null]);
+
+            return;
+        }
+
+        Tenant::query()
+            ->whereIn('main_regency_code', $codes)
+            ->update(['lts_zone_id' => $zone->getKey()]);
+
+        Tenant::query()
+            ->where('lts_zone_id', $zone->getKey())
+            ->where(function (Builder $query) use ($codes): void {
+                $query->whereNull('main_regency_code')
+                    ->orWhereNotIn('main_regency_code', $codes);
+            })
+            ->update(['lts_zone_id' => null]);
     }
 }

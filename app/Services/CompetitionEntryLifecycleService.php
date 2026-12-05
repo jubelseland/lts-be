@@ -11,6 +11,8 @@ use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
 use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
+use App\Models\LtsZone;
+use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +34,7 @@ class CompetitionEntryLifecycleService
             $this->ensureCompetitionAcceptsDrafts($lockedCompetition);
             $this->ensureCategoryBelongsToCompetition($lockedCategory, $lockedCompetition);
             $this->ensureCategoryAcceptsEntries($lockedCategory);
+            $this->ensureTenantEligibleForZone($lockedCompetition, (string) $lockedTeam->tenant_id);
             $this->ensureTeamAgeMatchesCategory($lockedCategory, $lockedTeam);
             app(CompetitionCategoryEntryCapacity::class)->assertSsbCanBeAssigned(
                 $lockedCategory,
@@ -70,6 +73,7 @@ class CompetitionEntryLifecycleService
             $this->ensureCompetitionAcceptsDrafts($lockedCompetition);
             $this->ensureCategoryBelongsToCompetition($lockedCategory, $lockedCompetition);
             $this->ensureCategoryAcceptsEntries($lockedCategory);
+            $this->ensureTenantEligibleForZone($lockedCompetition, (string) $lockedTeam->tenant_id);
             $this->ensureTeamAgeMatchesCategory($lockedCategory, $lockedTeam);
             app(CompetitionCategoryEntryCapacity::class)->assertSsbCanBeAssigned(
                 $lockedCategory,
@@ -390,6 +394,31 @@ class CompetitionEntryLifecycleService
             throw ValidationException::withMessages(['competition_category_id' => 'Kategori harus aktif untuk mengajukan atau menyetujui pendaftaran.']);
         }
 
+        $category->loadMissing('competition.zone');
+        if ($category->competition instanceof Competition) {
+            $this->ensureTenantEligibleForZone($category->competition, (string) $entry->tenant_id);
+        }
+    }
+
+    private function ensureTenantEligibleForZone(Competition $competition, string $tenantId): void
+    {
+        if ($competition->lts_zone_id === null) {
+            return;
+        }
+
+        $tenant = Tenant::query()->find($tenantId);
+
+        if ($tenant instanceof Tenant && $tenant->isEligibleForCompetition($competition)) {
+            return;
+        }
+
+        $zone = $tenant?->resolvedZone();
+
+        throw ValidationException::withMessages([
+            'competition_id' => $zone instanceof LtsZone
+                ? 'Kompetisi ini hanya terbuka untuk zona wilayah ' . ($competition->zone?->name ?? 'yang ditentukan') . ' dan tidak sesuai dengan wilayah SSB Anda.'
+                : 'Lengkapi alamat wilayah pada Profil Akademi agar zona kompetisi SSB tersinkronisasi sebelum mendaftar kompetisi berbasis zona.',
+        ]);
     }
 
     private function ensureTeamAgeMatchesCategory(CompetitionCategory $category, TournamentTeam $team): void

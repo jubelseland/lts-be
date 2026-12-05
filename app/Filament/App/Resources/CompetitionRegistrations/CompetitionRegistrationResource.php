@@ -11,6 +11,8 @@ use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
 use App\Models\CompetitionPayment;
+use App\Models\LtsZone;
+use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
 use App\Services\CompetitionFinanceService;
@@ -60,11 +62,25 @@ class CompetitionRegistrationResource extends TenantResource
         return $schema->components([
             Select::make('competition_id')
                 ->label('Kompetisi')
-                ->options(fn (): array => Competition::query()
-                    ->where('status', 'registration')
-                    ->orderBy('starts_on')
-                    ->pluck('name', 'id')
-                    ->all())
+                ->options(function (): array {
+                    $tenantId = auth()->user()?->tenant_id;
+                    $tenant = $tenantId !== null ? Tenant::query()->find($tenantId) : null;
+                    $resolvedZone = $tenant?->resolvedZone();
+
+                    return Competition::query()
+                        ->where('status', 'registration')
+                        ->where(function (Builder $zoneQuery) use ($resolvedZone): void {
+                            $zoneQuery->whereNull('lts_zone_id');
+
+                            if ($resolvedZone instanceof LtsZone) {
+                                $zoneQuery->orWhere('lts_zone_id', $resolvedZone->getKey());
+                            }
+                        })
+                        ->orderBy('starts_on')
+                        ->pluck('name', 'id')
+                        ->all();
+                })
+                ->helperText('Hanya menampilkan kompetisi terbuka dan kompetisi yang sesuai dengan zona wilayah SSB Anda.')
                 ->required()
                 ->live()
                 ->searchable()

@@ -7,6 +7,7 @@ use App\Enums\CompetitionType;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionInvoice;
+use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
@@ -69,9 +70,19 @@ class AvailableCompetitions extends Page implements HasTable
         return $table
             ->query(function (): Builder {
                 $tenantId = Filament::auth()->user()?->tenant_id;
+                $tenant = $tenantId !== null ? Tenant::query()->find($tenantId) : null;
+                $resolvedZone = $tenant?->resolvedZone();
 
                 return Competition::query()
                     ->where('status', 'registration')
+                    ->with(['zone.region'])
+                    ->where(function (Builder $zoneQuery) use ($resolvedZone): void {
+                        $zoneQuery->whereNull('lts_zone_id');
+
+                        if ($resolvedZone instanceof LtsZone) {
+                            $zoneQuery->orWhere('lts_zone_id', $resolvedZone->getKey());
+                        }
+                    })
                     ->withCount(['categories' => fn (Builder $query): Builder => $query
                         ->where('is_active', true)
                         ->whereHas('ageGroup', fn (Builder $ageGroupQuery): Builder => $ageGroupQuery->where('is_active', true))])
@@ -98,6 +109,11 @@ class AvailableCompetitions extends Page implements HasTable
                 TextColumn::make('type')->label('Jenis')->badge()
                     ->formatStateUsing(fn (CompetitionType $state): string => $state->getLabel())
                     ->color('info'),
+                TextColumn::make('zone.name')
+                    ->label('Zona wilayah')
+                    ->badge()
+                    ->color(fn (Competition $record): string => $record->lts_zone_id === null ? 'gray' : 'primary')
+                    ->placeholder('Semua wilayah'),
                 TextColumn::make('categories_count')->label('Kategori tersedia')->numeric(),
                 TextColumn::make('tenant_registration_status')
                     ->label('Status SSB')
@@ -124,7 +140,15 @@ class AvailableCompetitions extends Page implements HasTable
                     ->label(fn (Competition $record): string => $record->tenant_draft_registrations_count > 0 ? 'Lanjutkan' : 'Daftar')
                     ->button()
                     ->color('primary')
-                    ->visible(fn (Competition $record): bool => self::canRegister() && self::registerableCategories($record)->exists())
+                    ->visible(function (Competition $record): bool {
+                        $tenantId = Filament::auth()->user()?->tenant_id;
+                        $tenant = $tenantId !== null ? Tenant::query()->find($tenantId) : null;
+
+                        return self::canRegister()
+                            && $tenant instanceof Tenant
+                            && $tenant->isEligibleForCompetition($record)
+                            && self::registerableCategories($record)->exists();
+                    })
                     ->modalHeading(fn (Competition $record): string => 'Daftar ke ' . $record->name)
                     ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, unggah foto bukti transfer agar pembayaran dapat ditinjau admin LTS.')
                     ->modalSubmitActionLabel('Kirim pendaftaran')
@@ -234,8 +258,9 @@ class AvailableCompetitions extends Page implements HasTable
                             ->send();
                     }),
             ])
+            ->description(fn (): string => self::competitionScopeDescription())
             ->emptyStateHeading('Belum ada kompetisi yang membuka pendaftaran')
-            ->emptyStateDescription('Kompetisi resmi LTS yang membuka pendaftaran akan tampil di sini.');
+            ->emptyStateDescription(fn (): string => self::competitionScopeDescription());
     }
 
     private static function canRegister(): bool
@@ -305,6 +330,33 @@ class AvailableCompetitions extends Page implements HasTable
                 $team->getKey() => $team->name . ' · ' . ($team->squad?->ageClass?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur'),
             ])
             ->all();
+    }
+
+    private static function competitionScopeDescription(): string
+    {
+        $tenantId = Filament::auth()->user()?->tenant_id;
+        $tenant = $tenantId !== null ? Tenant::query()->find($tenantId) : null;
+
+        if (! $tenant instanceof Tenant) {
+            return 'Kompetisi resmi LTS yang membuka pendaftaran akan tampil di sini.';
+        }
+
+        $zone = $tenant->resolvedZone();
+
+        if ($zone instanceof LtsZone) {
+            $regionName = $zone->region?->name;
+            $zoneLabel = filled($regionName) ? "{$regionName} — {$zone->name}" : $zone->name;
+
+            return "Zona wilayah kompetisi SSB: {$zoneLabel}. Menampilkan kompetisi pada zona Anda dan kompetisi terbuka.";
+        }
+
+        if (filled($tenant->main_regency_code)) {
+            $cityLabel = $tenant->main_city ?: $tenant->main_regency_code;
+
+            return "Wilayah {$cityLabel} belum terhubung ke zona kompetisi LTS aktif. Hanya kompetisi terbuka tanpa batas zona yang ditampilkan.";
+        }
+
+        return 'Atur Provinsi hingga Desa/Kelurahan pada Profil Akademi untuk menyinkronkan zona wilayah SSB dan mengikuti kompetisi berbasis zona.';
     }
 
     private static function categoryFeeLabel(?int $fee): string

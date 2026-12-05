@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Competitions\Schemas;
 
 use App\Enums\CompetitionType;
+use App\Models\Competition;
 use App\Models\LtsZone;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\RichEditor;
@@ -44,16 +45,19 @@ class CompetitionForm
                             ->relationship(
                                 'zone',
                                 'name',
-                                modifyQueryUsing: function (Builder $query, Get $get): Builder {
+                                modifyQueryUsing: function (Builder $query, Get $get, ?Competition $record): Builder {
+                                    $selectedZoneId = $get('lts_zone_id') ?? $record?->lts_zone_id;
+
                                     return $query
                                         ->with('region')
-                                        ->where(function (Builder $query) use ($get): void {
+                                        ->where(function (Builder $query) use ($selectedZoneId): void {
                                             $query->where('is_active', true);
 
-                                            if (filled($get('lts_zone_id'))) {
-                                                $query->orWhereKey($get('lts_zone_id'));
+                                            if (filled($selectedZoneId)) {
+                                                $query->orWhereKey($selectedZoneId);
                                             }
-                                        });
+                                        })
+                                        ->orderBy('name');
                                 },
                             )
                             ->searchable()

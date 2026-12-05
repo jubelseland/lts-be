@@ -59,6 +59,6 @@ abstract class LtsResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canViewAny();
+        return static::$shouldRegisterNavigation && static::canViewAny();
     }
 }

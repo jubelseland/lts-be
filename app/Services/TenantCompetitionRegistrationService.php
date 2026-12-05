@@ -9,6 +9,7 @@ use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
 use App\Models\CompetitionRoster;
+use App\Models\LtsZone;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
@@ -27,7 +28,7 @@ class TenantCompetitionRegistrationService
     {
         try {
             return DB::transaction(function () use ($tenant, $data): CompetitionEntry {
-                $competition = Competition::query()->lockForUpdate()->findOrFail($data['competition_id']);
+                $competition = Competition::query()->with('zone.region')->lockForUpdate()->findOrFail($data['competition_id']);
                 $category = CompetitionCategory::query()->lockForUpdate()->findOrFail($data['competition_category_id']);
                 $team = TournamentTeam::query()->lockForUpdate()
                     ->with(['rosters.student'])
@@ -36,6 +37,16 @@ class TenantCompetitionRegistrationService
 
                 if ($competition->status !== CompetitionStatus::Registration) {
                     throw ValidationException::withMessages(['competition_id' => 'Kompetisi ini belum membuka pendaftaran.']);
+                }
+
+                if (! $tenant->isEligibleForCompetition($competition)) {
+                    $zone = $tenant->resolvedZone();
+
+                    throw ValidationException::withMessages([
+                        'competition_id' => $zone instanceof LtsZone
+                            ? 'Kompetisi ini hanya terbuka untuk zona wilayah ' . ($competition->zone?->name ?? 'yang ditentukan') . ' dan tidak sesuai dengan wilayah SSB Anda.'
+                            : 'Lengkapi alamat wilayah pada Profil Akademi agar zona kompetisi SSB tersinkronisasi sebelum mendaftar kompetisi berbasis zona.',
+                    ]);
                 }
 
                 if ((string) $category->competition_id !== (string) $competition->getKey() || ! $category->is_active) {

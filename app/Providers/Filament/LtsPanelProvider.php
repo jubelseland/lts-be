@@ -18,7 +18,6 @@ use App\Filament\Lts\Resources\Cms\Sponsors\SponsorResource;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
 use App\Filament\Lts\Resources\Competitions\CompetitionResource;
 use App\Filament\Lts\Resources\Competitions\Groups\CompetitionGroupResource;
-use App\Filament\Lts\Resources\Competitions\Rounds\CompetitionRoundResource;
 use App\Filament\Lts\Resources\CompetitionTemplates\CompetitionTemplateResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\CompetitionExpenseResource;
@@ -139,7 +138,6 @@ class LtsPanelProvider extends PanelProvider
                 CompetitionAgeGroupResource::class,
                 CompetitionTemplateResource::class,
                 CompetitionGroupResource::class,
-                CompetitionRoundResource::class,
                 CompetitionEntryResource::class,
                 CompetitionInvoiceResource::class,
                 CompetitionExpenseResource::class,

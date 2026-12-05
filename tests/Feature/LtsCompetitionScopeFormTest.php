@@ -1,15 +1,25 @@
 <?php
 
+use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
 use App\Filament\Lts\Resources\Competitions\Pages\CreateCompetition;
 use App\Filament\Lts\Resources\Competitions\Pages\EditCompetition;
+use App\Filament\Lts\Resources\Competitions\RelationManagers\CategoriesRelationManager;
 use App\Models\Competition;
+use App\Models\CompetitionAgeGroup;
+use App\Models\CompetitionCategory;
+use App\Models\CompetitionEntry;
+use App\Models\CompetitionTemplate;
 use App\Models\LtsRegion;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\LtsZone;
+use App\Models\Tenant;
+use App\Models\TournamentTeam;
+use App\Services\CompetitionCategoryEntryCapacity;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 test('LTS admins create and edit a competition by selecting only its zone', function (): void {
@@ -52,6 +62,8 @@ test('LTS admins create and edit a competition by selecting only its zone', func
 
     Livewire::actingAs($user, 'lts')
         ->test(EditCompetition::class, ['record' => $competition->getKey()])
+        ->assertFormSet(['lts_zone_id' => $firstZone->getKey()])
+        ->assertSee('Zona Bandung — Bandung Raya')
         ->fillForm(['lts_zone_id' => $secondZone->getKey()])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -60,6 +72,312 @@ test('LTS admins create and edit a competition by selecting only its zone', func
 
     expect($competition->lts_zone_id)->toBe($secondZone->getKey())
         ->and($competition->lts_region_id)->toBe($secondRegion->getKey());
+
+    $secondZone->update(['is_active' => false]);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(EditCompetition::class, ['record' => $competition->getKey()])
+        ->assertFormSet(['lts_zone_id' => $secondZone->getKey()])
+        ->assertSee('Zona Jakarta — Jakarta Raya');
+});
+
+test('competition categories relation manager does not expose create group or create round actions', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create([
+        'type' => CompetitionType::League,
+    ]);
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12']);
+    CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'code' => 'U12',
+    ]);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->assertTableActionDoesNotExist('createGroup')
+        ->assertTableActionDoesNotExist('createRound')
+        ->assertDontSee('Buat grup')
+        ->assertDontSee('Buat babak');
+});
+
+test('competition category roster size supports presets, manual input, and empty or zero as unlimited', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create([
+        'type' => CompetitionType::League,
+    ]);
+    $u10 = CompetitionAgeGroup::factory()->create(['age' => 10, 'name' => 'U10', 'is_active' => true]);
+    $u12 = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12', 'is_active' => true]);
+    $u14 = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+
+    $manager = Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ]);
+
+    $manager->callTableAction('create', data: [
+        'competition_age_group_ids' => [$u10->getKey(), $u12->getKey()],
+        'sort_order' => 1,
+        'max_roster_size_preset' => '18',
+    ])->assertHasNoTableActionErrors();
+
+    $u10Category = CompetitionCategory::query()
+        ->where('competition_id', $competition->getKey())
+        ->where('competition_age_group_id', $u10->getKey())
+        ->firstOrFail();
+    $u12Category = CompetitionCategory::query()
+        ->where('competition_id', $competition->getKey())
+        ->where('competition_age_group_id', $u12->getKey())
+        ->firstOrFail();
+
+    expect($u10Category->code)->toBe('U10')
+        ->and($u10Category->sort_order)->toBe(1)
+        ->and($u10Category->max_roster_size)->toBe(18)
+        ->and($u12Category->code)->toBe('U12')
+        ->and($u12Category->sort_order)->toBe(2)
+        ->and($u12Category->max_roster_size)->toBe(18);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->callTableAction('create', data: [
+            'competition_age_group_ids' => [$u12->getKey()],
+        ])
+        ->assertHasTableActionErrors(['competition_age_group_ids']);
+
+    $manager->mountTableAction('edit', $u12Category)
+        ->assertTableActionDataSet([
+            'max_roster_size_preset' => '18',
+            'max_roster_size' => 18,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    $manager->callTableAction('edit', $u12Category, data: [
+        'max_roster_size_preset' => 'custom',
+        'max_roster_size' => 28,
+    ])->assertHasNoTableActionErrors();
+
+    expect($u12Category->fresh()->max_roster_size)->toBe(28);
+
+    $manager->mountTableAction('edit', $u12Category)
+        ->assertTableActionDataSet([
+            'max_roster_size_preset' => 'custom',
+            'max_roster_size' => 28,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    $manager->callTableAction('edit', $u12Category, data: [
+        'max_roster_size_preset' => 'custom',
+        'max_roster_size' => 0,
+    ])->assertHasNoTableActionErrors();
+
+    expect($u12Category->fresh()->max_roster_size)->toBeNull();
+
+    $manager->callTableAction('create', data: [
+        'competition_age_group_ids' => [$u14->getKey()],
+        'max_roster_size_preset' => 'custom',
+        'max_roster_size' => '',
+    ])->assertHasNoTableActionErrors();
+
+    $u14Category = CompetitionCategory::query()
+        ->where('competition_id', $competition->getKey())
+        ->where('competition_age_group_id', $u14->getKey())
+        ->firstOrFail();
+
+    expect($u14Category->max_roster_size)->toBeNull();
+
+    $manager->mountTableAction('edit', $u14Category)
+        ->assertTableActionDataSet([
+            'max_roster_size_preset' => 'unlimited',
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+});
+
+test('league category supports optional team limit presets, manual input, and unlimited capacity while cup preserves power-of-two requirement', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $league = Competition::factory()->create(['type' => CompetitionType::League]);
+    $u12 = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12', 'is_active' => true]);
+    $u14 = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+
+    $leagueManager = Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $league,
+            'pageClass' => EditCompetition::class,
+        ]);
+
+    $leagueManager->callTableAction('create', data: [
+        'competition_age_group_ids' => [$u12->getKey()],
+        'team_limit_preset' => '12',
+    ])->assertHasNoTableActionErrors();
+
+    $u12Category = CompetitionCategory::query()
+        ->where('competition_id', $league->getKey())
+        ->where('competition_age_group_id', $u12->getKey())
+        ->firstOrFail();
+
+    expect($u12Category->team_limit)->toBe(12);
+
+    $leagueManager->mountTableAction('edit', $u12Category)
+        ->assertTableActionDataSet([
+            'team_limit_preset' => '12',
+            'team_limit' => 12,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    $leagueManager->callTableAction('edit', $u12Category, data: [
+        'team_limit_preset' => 'custom',
+        'team_limit' => 24,
+    ])->assertHasNoTableActionErrors();
+
+    expect($u12Category->fresh()->team_limit)->toBe(24);
+
+    $leagueManager->mountTableAction('edit', $u12Category)
+        ->assertTableActionDataSet([
+            'team_limit_preset' => 'custom',
+            'team_limit' => 24,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    $leagueManager->callTableAction('edit', $u12Category, data: [
+        'team_limit_preset' => 'custom',
+        'team_limit' => 0,
+    ])->assertHasNoTableActionErrors();
+
+    expect($u12Category->fresh()->team_limit)->toBeNull();
+
+    $leagueManager->callTableAction('create', data: [
+        'competition_age_group_ids' => [$u14->getKey()],
+        'team_limit_preset' => 'custom',
+        'team_limit' => '',
+    ])->assertHasNoTableActionErrors();
+
+    $u14Category = CompetitionCategory::query()
+        ->where('competition_id', $league->getKey())
+        ->where('competition_age_group_id', $u14->getKey())
+        ->firstOrFail();
+
+    expect($u14Category->team_limit)->toBeNull();
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $league,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->callTableAction('edit', $u14Category, data: [
+            'team_limit_preset' => 'custom',
+            'team_limit' => 1,
+        ])
+        ->assertHasTableActionErrors(['team_limit']);
+
+    expect(fn () => $u14Category->update(['team_limit' => 1]))->toThrow(ValidationException::class);
+    $u14Category->refresh();
+
+    $capacity = app(CompetitionCategoryEntryCapacity::class);
+
+    $createEntry = function (CompetitionCategory $category): void {
+        $tenant = Tenant::factory()->create();
+        $team = TournamentTeam::factory()->for($tenant)->create();
+
+        CompetitionEntry::factory()->create([
+            'competition_category_id' => $category->getKey(),
+            'tenant_id' => $tenant->getKey(),
+            'tournament_team_id' => $team->getKey(),
+        ]);
+    };
+
+    foreach (range(1, 9) as $index) {
+        $createEntry($u14Category);
+    }
+
+    expect($capacity->limitFor($u14Category))->toBeNull()
+        ->and($capacity->hasAvailableSlots($u14Category))->toBeTrue();
+
+    $u12Category->update(['team_limit' => 10]);
+
+    foreach (range(1, 9) as $index) {
+        $createEntry($u12Category);
+    }
+
+    expect($capacity->limitFor($u12Category))->toBe(10)
+        ->and($capacity->hasAvailableSlots($u12Category))->toBeTrue();
+
+    $createEntry($u12Category);
+
+    expect($capacity->hasAvailableSlots($u12Category))->toBeFalse();
+    expect(fn () => $capacity->assertSsbCanBeAssigned($u12Category, Tenant::factory()->create()->getKey()))
+        ->toThrow(ValidationException::class);
+
+    $cup = Competition::factory()->create(['type' => CompetitionType::Tournament]);
+    $cupTemplate = CompetitionTemplate::query()->create([
+        'name' => 'Knockout Single',
+        'key' => CompetitionTemplate::CUP_SINGLE_MATCH,
+        'format' => CompetitionTemplateFormat::SingleMatch,
+        'description' => 'Template knockout satu pertandingan.',
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $cup,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->callTableAction('create', data: [
+            'competition_age_group_ids' => [$u12->getKey()],
+            'competition_template_id' => $cupTemplate->getKey(),
+        ])
+        ->assertHasTableActionErrors(['team_limit_preset']);
+
+    $cupManager = Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $cup,
+            'pageClass' => EditCompetition::class,
+        ]);
+
+    $cupManager->callTableAction('create', data: [
+        'competition_age_group_ids' => [$u12->getKey()],
+        'competition_template_id' => $cupTemplate->getKey(),
+        'team_limit_preset' => '16',
+    ])->assertHasNoTableActionErrors();
+
+    $cupCategory = CompetitionCategory::query()
+        ->where('competition_id', $cup->getKey())
+        ->where('competition_age_group_id', $u12->getKey())
+        ->firstOrFail();
+
+    expect($cupCategory->team_limit)->toBe(16);
+
+    $cupManager->mountTableAction('edit', $cupCategory)
+        ->assertTableActionDataSet([
+            'team_limit_preset' => '16',
+            'team_limit' => 16,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
 });
 
 test('example', function () {
