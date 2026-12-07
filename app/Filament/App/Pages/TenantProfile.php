@@ -2,10 +2,14 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Contracts\AdministrativeRegionProvider;
 use App\Exceptions\PhoneNumberValidationException;
+use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AdministrativeAddressValidator;
 use App\Services\DeploymentModePolicy;
+use App\Services\LtsZoneResolver;
 use App\Services\PhoneNumberNormalizer;
 use App\Services\TenantBtnGiroDestinationWriter;
 use App\Support\EmailNormalizer;
@@ -24,6 +28,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\PageConfiguration;
 use Filament\Pages\Tenancy\EditTenantProfile;
@@ -33,6 +38,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconSize;
@@ -240,41 +246,102 @@ class TenantProfile extends EditTenantProfile
                                             ->validationMessages([
                                                 'max' => 'Alamat lengkap maksimal 1000 karakter.',
                                             ]),
-                                        TextInput::make('main_province')
+                                        Select::make('main_province_code')
                                             ->label('Provinsi')
-                                            ->trim()
-                                            ->maxLength(100)
-                                            ->nullable()
+                                            ->placeholder('Pilih provinsi')
+                                            ->options(fn (AdministrativeRegionProvider $regions): array => $this->regionSelectOptions($regions->provinces()))
+                                            ->searchable()
+                                            ->native(false)
+                                            ->live()
+                                            ->afterStateUpdated(function (Set $set): void {
+                                                $set('main_regency_code', null);
+                                                $set('main_district_code', null);
+                                                $set('main_village_code', null);
+                                                $set('main_postal_code', null);
+                                            })
+                                            ->required(fn (Get $get): bool => $this->hasAnyMainRegionSelection($get))
+                                            ->helperText(fn (): string => $this->provinceHelperText())
                                             ->validationMessages([
-                                                'max' => 'Provinsi maksimal 100 karakter.',
+                                                'required' => 'Provinsi wajib dipilih.',
                                             ]),
-                                        TextInput::make('main_city')
+                                        Select::make('main_regency_code')
                                             ->label('Kota/Kabupaten')
-                                            ->trim()
-                                            ->maxLength(100)
-                                            ->nullable()
+                                            ->placeholder('Pilih kota/kabupaten')
+                                            ->options(fn (Get $get, AdministrativeRegionProvider $regions): array => filled($get('main_province_code'))
+                                                ? $this->regionSelectOptions($regions->regencies((string) $get('main_province_code')))
+                                                : [])
+                                            ->searchable()
+                                            ->native(false)
+                                            ->live()
+                                            ->disabled(fn (Get $get): bool => blank($get('main_province_code')))
+                                            ->afterStateUpdated(function (Set $set): void {
+                                                $set('main_district_code', null);
+                                                $set('main_village_code', null);
+                                                $set('main_postal_code', null);
+                                            })
+                                            ->required(fn (Get $get): bool => $this->hasAnyMainRegionSelection($get))
                                             ->validationMessages([
-                                                'max' => 'Kota/Kabupaten maksimal 100 karakter.',
+                                                'required' => 'Kota/Kabupaten wajib dipilih sesuai provinsi.',
                                             ]),
-                                        TextInput::make('main_district')
+                                        Select::make('main_district_code')
                                             ->label('Kecamatan')
-                                            ->trim()
-                                            ->maxLength(100)
-                                            ->nullable()
+                                            ->placeholder('Pilih kecamatan')
+                                            ->options(fn (Get $get, AdministrativeRegionProvider $regions): array => filled($get('main_regency_code'))
+                                                ? $this->regionSelectOptions($regions->districts((string) $get('main_regency_code')))
+                                                : [])
+                                            ->searchable()
+                                            ->native(false)
+                                            ->live()
+                                            ->disabled(fn (Get $get): bool => blank($get('main_regency_code')))
+                                            ->afterStateUpdated(function (Set $set): void {
+                                                $set('main_village_code', null);
+                                                $set('main_postal_code', null);
+                                            })
+                                            ->required(fn (Get $get): bool => $this->hasAnyMainRegionSelection($get))
                                             ->validationMessages([
-                                                'max' => 'Kecamatan maksimal 100 karakter.',
+                                                'required' => 'Kecamatan wajib dipilih sesuai kota/kabupaten.',
+                                            ]),
+                                        Select::make('main_village_code')
+                                            ->label('Desa/Kelurahan')
+                                            ->placeholder('Pilih desa/kelurahan')
+                                            ->options(fn (Get $get, AdministrativeRegionProvider $regions): array => filled($get('main_district_code'))
+                                                ? $this->regionSelectOptions($regions->villages((string) $get('main_district_code')))
+                                                : [])
+                                            ->searchable()
+                                            ->native(false)
+                                            ->live()
+                                            ->disabled(fn (Get $get): bool => blank($get('main_district_code')))
+                                            ->afterStateUpdated(function (?string $state, Set $set, AdministrativeRegionProvider $regions): void {
+                                                $set('main_postal_code', filled($state) ? ($regions->findVillage($state)['postal_code'] ?? null) : null);
+                                            })
+                                            ->required(fn (Get $get): bool => $this->hasAnyMainRegionSelection($get))
+                                            ->validationMessages([
+                                                'required' => 'Desa/Kelurahan wajib dipilih sesuai kecamatan.',
                                             ]),
                                         TextInput::make('main_postal_code')
                                             ->label('Kode Pos')
                                             ->trim()
                                             ->inputMode('numeric')
+                                            ->extraInputAttributes([
+                                                'inputmode' => 'numeric',
+                                                'pattern' => '[0-9]*',
+                                                'oninput' => "this.value = this.value.replace(/[^0-9]/g, '')",
+                                            ])
                                             ->regex('/^\d{5}$/')
                                             ->maxLength(5)
                                             ->nullable()
+                                            ->helperText('Terisi otomatis dari desa/kelurahan dan dapat disesuaikan (5 digit angka).')
                                             ->validationMessages([
                                                 'regex' => 'Kode pos harus terdiri dari 5 digit angka.',
                                                 'max' => 'Kode pos harus terdiri dari 5 digit angka.',
                                             ]),
+                                        TextEntry::make('competition_zone_preview')
+                                            ->label('Zona Wilayah Kompetisi')
+                                            ->state(fn (Get $get, LtsZoneResolver $zoneResolver): string => $this->competitionZonePreviewText($get('main_regency_code'), $zoneResolver))
+                                            ->badge()
+                                            ->color(fn (Get $get, LtsZoneResolver $zoneResolver): string => $this->competitionZonePreviewColor($get('main_regency_code'), $zoneResolver))
+                                            ->helperText('Zona kompetisi mengikuti Kota/Kabupaten untuk menentukan kompetisi LTS yang dapat diikuti SSB ini.')
+                                            ->columnSpanFull(),
                                     ])
                                     ->columns(2),
                                 Section::make('Informasi Kontak')
@@ -598,6 +665,7 @@ class TenantProfile extends EditTenantProfile
                     ],
                 )->validate();
                 $this->validateAcademyContactNumbers($data);
+                $this->validateMainAdministrativeAddress($data);
                 $data = $this->preserveExistingAcademyPhone($data);
             }
 
@@ -977,10 +1045,16 @@ class TenantProfile extends EditTenantProfile
             'phone',
             'admin_contacts',
             'main_address',
+            'main_province_code',
             'main_province',
+            'main_regency_code',
             'main_city',
+            'main_district_code',
             'main_district',
+            'main_village_code',
+            'main_village',
             'main_postal_code',
+            'lts_zone_id',
         ];
 
         $profileData = array_intersect_key($data, array_flip($profileFieldNames));
@@ -988,6 +1062,11 @@ class TenantProfile extends EditTenantProfile
         if ($this->canUpdateProfile() && $profileData !== []) {
             if (array_key_exists('admin_contacts', $profileData)) {
                 $profileData['admin_contacts'] = $this->normalizeAdminContacts($profileData['admin_contacts']);
+            }
+
+            if ($this->hasMainRegionCodeFields($profileData)) {
+                $this->validateMainAdministrativeAddress($profileData);
+                $profileData = $this->resolveMainAdministrativeFields($tenant, $profileData);
             }
 
             $tenant->update($profileData);
@@ -1175,6 +1254,202 @@ class TenantProfile extends EditTenantProfile
         } catch (PhoneNumberValidationException) {
             return false;
         }
+    }
+
+    /**
+     * @param  list<array{code: string, name: string, postal_code?: ?string}>  $rows
+     * @return array<string, string>
+     */
+    private function regionSelectOptions(array $rows): array
+    {
+        $options = [];
+
+        foreach ($rows as $row) {
+            $options[(string) $row['code']] = $row['name'];
+        }
+
+        return $options;
+    }
+
+    private function hasAnyMainRegionSelection(Get $get): bool
+    {
+        return filled($get('main_province_code'))
+            || filled($get('main_regency_code'))
+            || filled($get('main_district_code'))
+            || filled($get('main_village_code'));
+    }
+
+    private function provinceHelperText(): string
+    {
+        $tenant = $this->tenant;
+
+        if (! $tenant instanceof Tenant || filled($tenant->main_province_code)) {
+            return 'Pilih Provinsi hingga Desa/Kelurahan sesuai data wilayah resmi.';
+        }
+
+        $legacySummary = collect([
+            $tenant->main_district,
+            $tenant->main_city,
+            $tenant->main_province,
+        ])->filter(fn (mixed $part): bool => filled($part))->implode(', ');
+
+        return filled($legacySummary)
+            ? "Wilayah tersimpan sebelumnya: {$legacySummary}. Pilih ulang dari dropdown agar tersinkronisasi dengan zona kompetisi."
+            : 'Pilih Provinsi hingga Desa/Kelurahan sesuai data wilayah resmi.';
+    }
+
+    private function competitionZonePreviewText(mixed $regencyCode, LtsZoneResolver $zoneResolver): string
+    {
+        if (! is_string($regencyCode) || trim($regencyCode) === '') {
+            return 'Belum ditentukan — pilih wilayah hingga Kota/Kabupaten';
+        }
+
+        $zone = $zoneResolver->resolveForRegency($regencyCode);
+
+        if (! $zone instanceof LtsZone) {
+            return 'Belum tercakup oleh zona kompetisi LTS aktif';
+        }
+
+        $regionName = $zone->region?->name;
+
+        return filled($regionName)
+            ? "{$regionName} — {$zone->name}"
+            : $zone->name;
+    }
+
+    private function competitionZonePreviewColor(mixed $regencyCode, LtsZoneResolver $zoneResolver): string
+    {
+        if (! is_string($regencyCode) || trim($regencyCode) === '') {
+            return 'gray';
+        }
+
+        return $zoneResolver->resolveForRegency($regencyCode) instanceof LtsZone ? 'success' : 'warning';
+    }
+
+    /** @param array<string, mixed> $data */
+    private function hasMainRegionCodeFields(array $data): bool
+    {
+        return array_key_exists('main_province_code', $data)
+            || array_key_exists('main_regency_code', $data)
+            || array_key_exists('main_district_code', $data)
+            || array_key_exists('main_village_code', $data);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateMainAdministrativeAddress(array $data): void
+    {
+        $fields = [
+            'main_province_code' => 'Provinsi wajib dipilih.',
+            'main_regency_code' => 'Kota/Kabupaten wajib dipilih sesuai provinsi.',
+            'main_district_code' => 'Kecamatan wajib dipilih sesuai kota/kabupaten.',
+            'main_village_code' => 'Desa/Kelurahan wajib dipilih sesuai kecamatan.',
+        ];
+        $hasAnyCode = collect(array_keys($fields))
+            ->contains(fn (string $key): bool => filled($data[$key] ?? null));
+
+        if (! $hasAnyCode) {
+            return;
+        }
+
+        $missingErrors = [];
+
+        foreach ($fields as $key => $message) {
+            if (blank($data[$key] ?? null)) {
+                $missingErrors[$key] = [$message];
+            }
+        }
+
+        $addressErrors = app(AdministrativeAddressValidator::class)->errors([
+            'address_line' => $data['main_address'] ?? null,
+            'province_code' => $data['main_province_code'] ?? null,
+            'regency_code' => $data['main_regency_code'] ?? null,
+            'district_code' => $data['main_district_code'] ?? null,
+            'village_code' => $data['main_village_code'] ?? null,
+            'postal_code' => $data['main_postal_code'] ?? null,
+        ]);
+
+        $keyMap = [
+            'address_line' => 'main_address',
+            'province_code' => 'main_province_code',
+            'regency_code' => 'main_regency_code',
+            'district_code' => 'main_district_code',
+            'village_code' => 'main_village_code',
+            'postal_code' => 'main_postal_code',
+        ];
+
+        $mappedErrors = $missingErrors;
+
+        foreach ($addressErrors as $sourceKey => $messages) {
+            $targetKey = $keyMap[$sourceKey] ?? $sourceKey;
+            $mappedErrors[$targetKey] ??= $messages;
+        }
+
+        if ($mappedErrors !== []) {
+            throw ValidationException::withMessages($mappedErrors);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $profileData
+     * @return array<string, mixed>
+     */
+    private function resolveMainAdministrativeFields(Tenant $tenant, array $profileData): array
+    {
+        $provinceCode = filled($profileData['main_province_code'] ?? null)
+            ? (string) $profileData['main_province_code']
+            : null;
+        $regencyCode = filled($profileData['main_regency_code'] ?? null)
+            ? (string) $profileData['main_regency_code']
+            : null;
+        $districtCode = filled($profileData['main_district_code'] ?? null)
+            ? (string) $profileData['main_district_code']
+            : null;
+        $villageCode = filled($profileData['main_village_code'] ?? null)
+            ? (string) $profileData['main_village_code']
+            : null;
+
+        if ($provinceCode === null || $regencyCode === null || $districtCode === null || $villageCode === null) {
+            $hadRegionCodes = filled($tenant->main_province_code)
+                || filled($tenant->main_regency_code)
+                || filled($tenant->main_district_code)
+                || filled($tenant->main_village_code);
+
+            if ($hadRegionCodes) {
+                $profileData['main_province_code'] = null;
+                $profileData['main_province'] = null;
+                $profileData['main_regency_code'] = null;
+                $profileData['main_city'] = null;
+                $profileData['main_district_code'] = null;
+                $profileData['main_district'] = null;
+                $profileData['main_village_code'] = null;
+                $profileData['main_village'] = null;
+                $profileData['lts_zone_id'] = null;
+            }
+
+            return $profileData;
+        }
+
+        $regions = app(AdministrativeRegionProvider::class);
+        $province = $regions->findProvince($provinceCode);
+        $regency = $regions->findRegency($regencyCode);
+        $district = $regions->findDistrict($districtCode);
+        $village = $regions->findVillage($villageCode);
+
+        $profileData['main_province_code'] = $province['code'] ?? $provinceCode;
+        $profileData['main_province'] = $province['name'] ?? null;
+        $profileData['main_regency_code'] = $regency['code'] ?? $regencyCode;
+        $profileData['main_city'] = $regency['name'] ?? null;
+        $profileData['main_district_code'] = $district['code'] ?? $districtCode;
+        $profileData['main_district'] = $district['name'] ?? null;
+        $profileData['main_village_code'] = $village['code'] ?? $villageCode;
+        $profileData['main_village'] = $village['name'] ?? null;
+        $profileData['main_postal_code'] = filled($profileData['main_postal_code'] ?? null)
+            ? (string) $profileData['main_postal_code']
+            : ($village['postal_code'] ?? null);
+        $profileData['lts_zone_id'] = app(LtsZoneResolver::class)
+            ->resolveForRegency($profileData['main_regency_code'])?->getKey();
+
+        return $profileData;
     }
 
     /**

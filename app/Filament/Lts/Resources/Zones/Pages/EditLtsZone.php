@@ -7,8 +7,11 @@ use App\Filament\Lts\Resources\Zones\LtsZoneResource;
 use App\Models\LtsUser;
 use App\Models\LtsZone;
 use App\Services\LtsZoneService;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class EditLtsZone extends EditRecord
 {
@@ -19,12 +22,17 @@ class EditLtsZone extends EditRecord
         $regions = app(AdministrativeRegionProvider::class);
         $record = $this->getRecord();
         abort_unless($record instanceof LtsZone, 404);
+        $coverageCodes = array_values($record->regencyCoverages
+            ->pluck('regency_code')
+            ->map(static fn (mixed $code): string => (string) $code)
+            ->all());
+        $regenciesByCode = collect($regions->findRegencies($coverageCodes))->keyBy('code');
         $coverageByProvince = [];
 
-        foreach ($record->regencyCoverages as $coverage) {
-            $regency = $regions->findRegency($coverage->regency_code);
+        foreach ($coverageCodes as $code) {
+            $regency = $regenciesByCode->get($code);
 
-            if (! $regency) {
+            if (! is_array($regency)) {
                 continue;
             }
 
@@ -33,7 +41,7 @@ class EditLtsZone extends EditRecord
                 'province_code' => $provinceCode,
                 'regency_codes' => [],
             ];
-            $coverageByProvince[$provinceCode]['regency_codes'][] = (string) $coverage->regency_code;
+            $coverageByProvince[$provinceCode]['regency_codes'][] = $code;
         }
 
         $data['coverage'] = array_values($coverageByProvince);
@@ -47,6 +55,19 @@ class EditLtsZone extends EditRecord
         abort_unless($actor instanceof LtsUser && $actor->hasPermission('regions.manage'), 403);
         abort_unless($record instanceof LtsZone, 404);
 
-        return app(LtsZoneService::class)->update($record, $data);
+        try {
+            return app(LtsZoneService::class)->update($record, $data);
+        } catch (ValidationException $exception) {
+            throw LtsZoneResource::remapFormValidationException($exception);
+        }
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali isian Zona LTS')
+            ->body(implode(' ', Arr::flatten($exception->errors())))
+            ->send();
     }
 }

@@ -2,6 +2,7 @@
 
 @source '../../../../app/Filament/Lts/**/*';
 @source '../../../../resources/views/filament/lts/**/*';
+@source '../../../../resources/views/livewire/**/*';
 
 @theme {
     --color-lts-blue: #293b91;

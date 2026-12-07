@@ -34,6 +34,8 @@ class CompetitionGroupResource extends LtsResource
 
     protected static ?int $navigationSort = 5;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $navigationLabel = 'Grup';
 
     protected static ?string $modelLabel = 'grup';

@@ -49,7 +49,7 @@ Route::get('/gabung-ssb/wilayah/{level}', [PublicTenantApplicationController::cl
     ->middleware('throttle:60,1')
     ->name('tenant-applications.regions');
 Route::post('/gabung-ssb', [PublicTenantApplicationController::class, 'store'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:10,1')
     ->name('tenant-applications.store');
 Route::get('/gabung-ssb/cek-subdomain', [PublicTenantApplicationController::class, 'checkSubdomainAvailability'])
     ->middleware('throttle:30,1')

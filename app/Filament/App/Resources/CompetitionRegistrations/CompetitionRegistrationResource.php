@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\CompetitionRegistrations;
 
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionInvoiceStatus;
+use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionPaymentStatus;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Competition;
@@ -11,6 +12,9 @@ use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
 use App\Models\CompetitionPayment;
+use App\Models\CompetitionQris;
+use App\Models\LtsZone;
+use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
 use App\Services\CompetitionFinanceService;
@@ -20,6 +24,7 @@ use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -32,6 +37,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
@@ -60,11 +66,25 @@ class CompetitionRegistrationResource extends TenantResource
         return $schema->components([
             Select::make('competition_id')
                 ->label('Kompetisi')
-                ->options(fn (): array => Competition::query()
-                    ->where('status', 'registration')
-                    ->orderBy('starts_on')
-                    ->pluck('name', 'id')
-                    ->all())
+                ->options(function (): array {
+                    $tenantId = auth()->user()?->tenant_id;
+                    $tenant = $tenantId !== null ? Tenant::query()->find($tenantId) : null;
+                    $resolvedZone = $tenant?->resolvedZone();
+
+                    return Competition::query()
+                        ->where('status', 'registration')
+                        ->where(function (Builder $zoneQuery) use ($resolvedZone): void {
+                            $zoneQuery->whereNull('lts_zone_id');
+
+                            if ($resolvedZone instanceof LtsZone) {
+                                $zoneQuery->orWhere('lts_zone_id', $resolvedZone->getKey());
+                            }
+                        })
+                        ->orderBy('starts_on')
+                        ->pluck('name', 'id')
+                        ->all();
+                })
+                ->helperText('Hanya menampilkan kompetisi terbuka dan kompetisi yang sesuai dengan zona wilayah SSB Anda.')
                 ->required()
                 ->live()
                 ->searchable()
@@ -87,15 +107,27 @@ class CompetitionRegistrationResource extends TenantResource
                 ->disabled(fn (Get $get): bool => blank($get('competition_id'))),
             Select::make('tournament_team_id')
                 ->label('Tim kompetisi')
-                ->options(fn (Get $get): array => TournamentTeam::query()
-                    ->where('tenant_id', auth()->user()?->tenant_id)
-                    ->whereHas('squad.ageClass', fn (Builder $query): Builder => $query->where('age', CompetitionCategory::query()
+                ->options(function (Get $get): array {
+                    $age = CompetitionCategory::query()
                         ->whereKey($get('competition_category_id'))
                         ->join('competition_age_groups', 'competition_categories.competition_age_group_id', '=', 'competition_age_groups.id')
-                        ->value('competition_age_groups.age')))
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all())
+                        ->value('competition_age_groups.age');
+
+                    if ($age === null) {
+                        return [];
+                    }
+
+                    return TournamentTeam::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where(function (Builder $query) use ($age): void {
+                            $query
+                                ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age))
+                                ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age));
+                        })
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all();
+                })
                 ->required()
                 ->searchable()
                 ->disabled(fn (Get $get): bool => blank($get('competition_category_id')))
@@ -130,16 +162,30 @@ class CompetitionRegistrationResource extends TenantResource
                 Action::make('submitPaymentProof')
                     ->label('Kirim bukti pembayaran')
                     ->color('primary')
-                    ->modalHeading('Kirim bukti transfer')
-                    ->modalDescription('Unggah bukti transfer agar admin LTS dapat memeriksa pembayaran bersama pendaftaran tim.')
+                    ->modalHeading('Pembayaran & Kirim Bukti Pembayaran')
+                    ->modalDescription('Pindai QRIS statis di bawah lalu unggah bukti pembayaran agar admin LTS dapat memproses pembayaran bersama pendaftaran tim.')
                     ->modalSubmitActionLabel('Kirim bukti')
                     ->schema([
-                        FileUpload::make('proof_file')->label('Bukti transfer')
+                        Placeholder::make('static_qris_preview')
+                            ->hiddenLabel()
+                            ->content(function (CompetitionEntry $record): HtmlString {
+                                $qris = CompetitionQris::active();
+                                $outstanding = $record->invoice instanceof CompetitionInvoice
+                                    ? app(CompetitionFinanceService::class)->invoiceSummary($record->invoice)['outstanding']
+                                    : (int) ($record->category->registration_fee ?? 0);
+
+                                return new HtmlString(view('filament.components.competition-qris-preview', [
+                                    'qris' => $qris,
+                                    'photoUrl' => $qris?->photoUrl(),
+                                    'amount' => $outstanding,
+                                ])->render());
+                            }),
+                        FileUpload::make('proof_file')->label('Bukti pembayaran')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(5120)->storeFiles(false)->required()
                             ->helperText('Foto JPG, PNG, atau WebP. Maksimal 5 MB; foto dikonversi ke WebP saat disimpan.'),
-                        DateTimePicker::make('paid_at')->label('Tanggal dan waktu transfer')->default(now())->required(),
-                        TextInput::make('reference')->label('Nomor referensi transfer')->maxLength(180),
+                        DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran')->default(now())->required(),
+                        TextInput::make('reference')->label('Nomor referensi pembayaran')->maxLength(180),
                         Textarea::make('notes')->label('Catatan pembayaran')->rows(2)->maxLength(2000),
                     ])
                     ->visible(fn (CompetitionEntry $record): bool => self::canSubmitPaymentProof($record))
@@ -149,8 +195,12 @@ class CompetitionRegistrationResource extends TenantResource
                         $file = $data['proof_file'] ?? null;
 
                         if (! $user instanceof User || ! $invoice instanceof CompetitionInvoice || ! $file instanceof UploadedFile) {
-                            throw ValidationException::withMessages(['proof_file' => 'Pilih bukti transfer yang valid.']);
+                            throw ValidationException::withMessages(['proof_file' => 'Pilih bukti pembayaran yang valid.']);
                         }
+
+                        $method = CompetitionQris::active() instanceof CompetitionQris
+                            ? CompetitionPaymentMethod::Qris
+                            : CompetitionPaymentMethod::BankTransfer;
 
                         $service->submit(
                             $invoice,
@@ -159,6 +209,7 @@ class CompetitionRegistrationResource extends TenantResource
                             (string) $data['paid_at'],
                             $data['reference'] ?? null,
                             $data['notes'] ?? null,
+                            $method,
                         );
 
                         Notification::make()->success()->title('Bukti pembayaran terkirim')
@@ -180,6 +231,16 @@ class CompetitionRegistrationResource extends TenantResource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->whereNotNull('tournament_team_id');
+    }
+
+    private static function canRegister(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User
+            && $user->is_active
+            && $user->tenant_id !== null
+            && ($user->hasRole('admin') || $user->hasPermission('tournament.team.manage'));
     }
 
     private static function canSubmitPaymentProof(CompetitionEntry $entry): bool

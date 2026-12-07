@@ -29,7 +29,7 @@ class MatchMonitor extends Page
 
     protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $title = 'Match Monitor';
 

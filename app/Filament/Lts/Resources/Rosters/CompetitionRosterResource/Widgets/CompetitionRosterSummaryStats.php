@@ -3,29 +3,47 @@
 namespace App\Filament\Lts\Resources\Rosters\CompetitionRosterResource\Widgets;
 
 use App\Enums\CompetitionRosterStatus;
-use App\Models\CompetitionRoster;
+use App\Filament\Lts\Resources\Rosters\Pages\ListCompetitionRosters;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Livewire\Attributes\On;
 
 class CompetitionRosterSummaryStats extends StatsOverviewWidget
 {
+    use InteractsWithPageTable;
+
+    protected static bool $isLazy = false;
+
     protected ?string $heading = 'Ringkasan roster kompetisi';
 
-    protected ?string $description = 'Jumlah siswa roster berdasarkan status.';
+    protected ?string $description = 'Jumlah siswa roster berdasarkan status dan filter aktif.';
 
     protected int | string | array $columnSpan = 'full';
 
     protected int | array | null $columns = ['default' => 1, 'sm' => 2, 'lg' => 3, 'xl' => 5];
 
+    protected function getTablePage(): string
+    {
+        return ListCompetitionRosters::class;
+    }
+
+    #[On('competition-roster-updated')]
+    public function refreshSummary(): void {}
+
     /** @return array<Stat> */
     protected function getStats(): array
     {
-        $counts = CompetitionRoster::query()
+        $counts = (clone $this->getPageTableQuery())
+            ->setEagerLoads([])
+            ->reorder()
+            ->select([])
             ->selectRaw('COUNT(*) as total')
-            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as pending', [CompetitionRosterStatus::Pending->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as verified', [CompetitionRosterStatus::Verified->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as rejected', [CompetitionRosterStatus::Rejected->value])
-            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as withdrawn', [CompetitionRosterStatus::Withdrawn->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN competition_rosters.status = ? THEN 1 ELSE 0 END), 0) as pending', [CompetitionRosterStatus::Pending->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN competition_rosters.status = ? THEN 1 ELSE 0 END), 0) as verified', [CompetitionRosterStatus::Verified->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN competition_rosters.status = ? THEN 1 ELSE 0 END), 0) as rejected', [CompetitionRosterStatus::Rejected->value])
+            ->selectRaw('COALESCE(SUM(CASE WHEN competition_rosters.status = ? THEN 1 ELSE 0 END), 0) as withdrawn', [CompetitionRosterStatus::Withdrawn->value])
+            ->toBase()
             ->first();
 
         return [

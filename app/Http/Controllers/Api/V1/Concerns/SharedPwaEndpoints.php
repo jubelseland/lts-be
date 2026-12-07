@@ -33,8 +33,13 @@ trait SharedPwaEndpoints
                 'full' => $tenant->main_address,
                 'email' => $tenant->email,
                 'province' => $tenant->main_province,
+                'province_code' => $tenant->main_province_code,
                 'city' => $tenant->main_city,
+                'regency_code' => $tenant->main_regency_code,
                 'district' => $tenant->main_district,
+                'district_code' => $tenant->main_district_code,
+                'village' => $tenant->main_village,
+                'village_code' => $tenant->main_village_code,
                 'postal_code' => $tenant->main_postal_code,
             ],
         ]);

@@ -21,12 +21,14 @@ class CompetitionCategoryEntryCapacity
 
     public function hasAvailableSlots(CompetitionCategory $category): bool
     {
-        return $this->registeredSsbCount($category) < $this->limitFor($category);
+        $limit = $this->limitFor($category);
+
+        return $limit === null || $this->registeredSsbCount($category) < $limit;
     }
 
-    public function limitFor(CompetitionCategory $category): int
+    public function limitFor(CompetitionCategory $category): ?int
     {
-        return min(self::MAX_SSB_PER_CATEGORY, $category->team_limit ?? self::MAX_SSB_PER_CATEGORY);
+        return $category->team_limit;
     }
 
     public function assertSsbCanBeAssigned(
@@ -40,7 +42,9 @@ class CompetitionCategoryEntryCapacity
             ]);
         }
 
-        if ($this->registeredSsbCount($category, $exceptEntry) >= $this->limitFor($category)) {
+        $limit = $this->limitFor($category);
+
+        if ($limit !== null && $this->registeredSsbCount($category, $exceptEntry) >= $limit) {
             throw ValidationException::withMessages([
                 'competition_category_id' => 'Kuota SSB untuk kategori ini sudah penuh.',
             ]);

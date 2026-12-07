@@ -73,7 +73,7 @@ class ManageStudents extends ManageTenantRecords
                             ])->fullWidth(),
                         ]),
                     Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB (tidak ada batas minimum).')
+                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB .')
                         ->schema([
                             FileUpload::make('file')
                                 ->label('File Excel siswa')

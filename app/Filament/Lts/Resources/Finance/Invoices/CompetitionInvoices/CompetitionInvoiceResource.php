@@ -2,6 +2,7 @@
 
 namespace App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices;
 
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\Pages\CreateCompetitionInvoice;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\Pages\ListCompetitionInvoices;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\Pages\ViewCompetitionInvoice;
@@ -65,6 +66,11 @@ class CompetitionInvoiceResource extends LtsResource
             'create' => CreateCompetitionInvoice::route('/create'),
             'view' => ViewCompetitionInvoice::route('/{record}'),
         ];
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return parent::shouldRegisterNavigation() && ! CompetitionEntryResource::canViewAny();
     }
 
     public static function getEloquentQuery(): Builder

@@ -25,15 +25,15 @@ class CompetitionEntryResource extends LtsResource
 
     protected static ?string $managePermission = 'entries.manage';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
+    protected static string | UnitEnum | null $navigationGroup = 'Keuangan Kompetisi';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Pendaftaran';
+    protected static ?string $navigationLabel = 'Pendaftaran & Tagihan';
 
     protected static ?string $modelLabel = 'pendaftaran';
 
-    protected static ?string $pluralModelLabel = 'pendaftaran';
+    protected static ?string $pluralModelLabel = 'Pendaftaran & Tagihan';
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 

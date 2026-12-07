@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -38,6 +40,14 @@ class CompetitionInvoice extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (CompetitionInvoice $invoice): void {
+            if (blank($invoice->invoice_number)) {
+                $createdAt = $invoice->getAttribute('created_at');
+                $issuedAt = $invoice->issued_at ?? ($createdAt instanceof CarbonInterface || is_string($createdAt) ? $createdAt : null);
+                $invoice->invoice_number = self::generateInvoiceNumber($issuedAt);
+            }
+        });
+
         static::deleting(function (): never {
             throw ValidationException::withMessages(['invoice' => 'Tagihan merupakan riwayat keuangan dan tidak dapat dihapus.']);
         });
@@ -52,6 +62,57 @@ class CompetitionInvoice extends Model
                 throw ValidationException::withMessages(['invoice' => 'Riwayat pembatalan tagihan tidak dapat diubah.']);
             }
         });
+    }
+
+    public static function generateInvoiceNumber(CarbonInterface | string | null $issuedAt = null): string
+    {
+        $configuredTimezone = config('app.timezone', 'UTC');
+        $timezone = is_string($configuredTimezone) && $configuredTimezone !== '' ? $configuredTimezone : 'UTC';
+        $date = match (true) {
+            $issuedAt instanceof CarbonInterface => CarbonImmutable::instance($issuedAt)->setTimezone($timezone),
+            is_string($issuedAt) && trim($issuedAt) !== '' => CarbonImmutable::parse($issuedAt, $timezone)->setTimezone($timezone),
+            default => CarbonImmutable::now($timezone),
+        };
+
+        $year = $date->format('Y');
+        $month = $date->format('m');
+        $prefix = "INV/{$year}/{$month}/";
+        $connection = DB::connection();
+
+        if ($connection->getDriverName() === 'pgsql' && $connection->transactionLevel() > 0) {
+            $connection->statement(
+                'SELECT pg_advisory_xact_lock(hashtext(?), ?)',
+                ['competition_invoice_number', (int) ($year . $month)],
+            );
+        }
+
+        $existingNumbers = static::query()
+            ->where('invoice_number', 'like', $prefix . '%')
+            ->pluck('invoice_number');
+
+        $maxSequence = 0;
+        $prefixLength = strlen($prefix);
+
+        foreach ($existingNumbers as $existingNumber) {
+            if (! is_string($existingNumber) || ! str_starts_with($existingNumber, $prefix)) {
+                continue;
+            }
+
+            $suffix = substr($existingNumber, $prefixLength);
+
+            if (preg_match('/^\d+$/', $suffix) === 1) {
+                $maxSequence = max($maxSequence, (int) $suffix);
+            }
+        }
+
+        $nextSequence = $maxSequence + 1;
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSequence, 3, '0', STR_PAD_LEFT);
+            $nextSequence++;
+        } while (static::query()->where('invoice_number', $candidate)->exists());
+
+        return $candidate;
     }
 
     /** @return BelongsTo<CompetitionEntry, $this> */

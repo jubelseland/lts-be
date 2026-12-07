@@ -3,11 +3,13 @@
 namespace App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages;
 
 use App\Enums\CompetitionEntryStatus;
+use App\Enums\CompetitionPaymentStatus;
 use App\Enums\CompetitionStatus;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
+use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
 use App\Models\TournamentTeam;
 use App\Services\CompetitionEntryLifecycleService;
@@ -65,25 +67,30 @@ class EditCompetitionEntry extends EditRecord
                 ->modalDescription('Tim turnamen beserta roster siswa akan dikirim untuk ditinjau.')
                 ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record) && $record->status === CompetitionEntryStatus::Draft)
                 ->action(fn (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->submit($record, $this->ltsActor())),
-            Action::make('startReview')
-                ->label('Mulai tinjau')
-                ->requiresConfirmation()
-                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record) && $record->status === CompetitionEntryStatus::Submitted)
-                ->action(fn (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->startReview($record)),
-            Action::make('approve')
-                ->label('Setujui')
+            Action::make('accept')
+                ->label('Terima')
                 ->color('success')
                 ->requiresConfirmation()
-                ->modalHeading('Setujui peserta ini?')
-                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record) && $record->status === CompetitionEntryStatus::UnderReview)
-                ->action(fn (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->approve($record, $this->ltsActor())),
+                ->modalHeading('Terima pendaftaran ini?')
+                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
+                    && in_array($record->status, [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview], true))
+                ->action(function (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry {
+                    $hasPendingProof = $record->invoice?->payments?->contains(
+                        fn (CompetitionPayment $payment): bool => $payment->status === CompetitionPaymentStatus::PendingVerification,
+                    ) ?? false;
+
+                    return $hasPendingProof
+                        ? $lifecycle->approveWithPaymentProof($record, $this->ltsActor())
+                        : $lifecycle->approve($record, $this->ltsActor());
+                }),
             Action::make('reject')
                 ->label('Tolak')
                 ->color('danger')
                 ->schema([
                     Textarea::make('reason')->label('Alasan penolakan')->required()->maxLength(10000),
                 ])
-                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record) && $record->status === CompetitionEntryStatus::UnderReview)
+                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
+                    && in_array($record->status, [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview], true))
                 ->action(fn (CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->reject($record, $this->ltsActor(), $data['reason'])),
             Action::make('withdraw')
                 ->label('Tarik pendaftaran')

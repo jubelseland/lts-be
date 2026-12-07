@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Jobs\DeleteTenantLogo;
 use App\Models\Concerns\SyncsPhoneRegistry;
+use App\Services\LtsZoneResolver;
 use App\Services\TenantSubdomainRegistry;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,10 +34,16 @@ class Tenant extends Model
         'admin_contacts',
         'address',
         'main_address',
+        'main_province_code',
         'main_province',
+        'main_regency_code',
         'main_city',
+        'main_district_code',
         'main_district',
+        'main_village_code',
+        'main_village',
         'main_postal_code',
+        'lts_zone_id',
         'phone',
         'email',
         'logo_path',
@@ -63,6 +71,14 @@ class Tenant extends Model
         static::created(function (Tenant $tenant): void {
             if (Schema::hasTable('payment_methods')) {
                 PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
+            }
+        });
+
+        static::saving(function (Tenant $tenant): void {
+            if ($tenant->isDirty('main_regency_code')) {
+                $tenant->lts_zone_id = filled($tenant->main_regency_code) && Schema::hasTable('lts_zones')
+                    ? app(LtsZoneResolver::class)->resolveForRegency((string) $tenant->main_regency_code)?->getKey()
+                    : null;
             }
         });
 
@@ -160,6 +176,41 @@ class Tenant extends Model
     public function galleries(): HasMany
     {
         return $this->hasMany(Gallery::class);
+    }
+
+    /** @return BelongsTo<LtsZone, $this> */
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(LtsZone::class, 'lts_zone_id');
+    }
+
+    public function resolvedZone(): ?LtsZone
+    {
+        if (filled($this->main_regency_code)) {
+            return app(LtsZoneResolver::class)->resolveForRegency((string) $this->main_regency_code);
+        }
+
+        if (filled($this->lts_zone_id)) {
+            return $this->zone()
+                ->where('is_active', true)
+                ->whereHas('region', fn (Builder $query): Builder => $query->where('is_active', true))
+                ->with('region')
+                ->first();
+        }
+
+        return null;
+    }
+
+    public function isEligibleForCompetition(Competition $competition): bool
+    {
+        if ($competition->lts_zone_id === null) {
+            return true;
+        }
+
+        $zone = $this->resolvedZone();
+
+        return $zone instanceof LtsZone
+            && (string) $zone->getKey() === (string) $competition->lts_zone_id;
     }
 
     public function roles(): HasMany

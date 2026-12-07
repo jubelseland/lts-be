@@ -20,7 +20,7 @@ class CompetitionInvoiceFactory extends Factory
     {
         return [
             'competition_entry_id' => CompetitionEntry::factory(),
-            'invoice_number' => 'LTS-' . fake()->year() . '-' . strtoupper(fake()->bothify('????????')),
+            'invoice_number' => null,
             'amount' => 100_000,
             'issued_at' => now(),
             'due_at' => null,

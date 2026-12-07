@@ -50,11 +50,24 @@ class AgeClass extends Model
         return $this->hasMany(Squad::class);
     }
 
+    public function tournamentTeams(): HasMany
+    {
+        return $this->hasMany(TournamentTeam::class);
+    }
+
     public function hasRelatedRecords(): bool
     {
-        return array_key_exists('squads_count', $this->getAttributes())
+        $hasSquads = array_key_exists('squads_count', $this->getAttributes())
             ? (int) $this->getAttribute('squads_count') > 0
             : $this->squads()->exists();
+
+        if ($hasSquads) {
+            return true;
+        }
+
+        return array_key_exists('tournament_teams_count', $this->getAttributes())
+            ? (int) $this->getAttribute('tournament_teams_count') > 0
+            : $this->tournamentTeams()->exists();
     }
 
     public function deletionRestrictionMessage(): string

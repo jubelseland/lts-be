@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionStatus;
+use App\Enums\CompetitionType;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -11,6 +12,7 @@ use App\Models\CompetitionGroup;
 use App\Models\CompetitionGroupEntry;
 use App\Models\LtsUser;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -135,6 +137,185 @@ class CompetitionGroupService
     }
 
     /**
+     * Create league groups and distribute all approved category entries evenly across them.
+     *
+     * @return Collection<int, CompetitionGroup>
+     */
+    public function autoGenerateGroups(CompetitionCategory $category, int $groupCount, bool $shuffle, LtsUser $actor): Collection
+    {
+        $this->authorizeManage($actor);
+
+        return DB::transaction(function () use ($category, $groupCount, $shuffle): Collection {
+            [$competition, $lockedCategory] = $this->lockCategoryContext($category);
+
+            if ((string) $competition->getRawOriginal('type') !== CompetitionType::League->value) {
+                throw ValidationException::withMessages(['competition' => 'Pembagian grup otomatis hanya tersedia untuk kompetisi Liga.']);
+            }
+
+            $this->ensureRegistration($competition);
+
+            if ($lockedCategory->matches()->exists()) {
+                throw ValidationException::withMessages(['groups' => 'Grup tidak dapat dibuat ulang setelah jadwal pertandingan dibuat.']);
+            }
+
+            $approvedEntries = $lockedCategory->entries()->approved()->orderBy('display_name')->get()->values();
+
+            if ($groupCount < 2) {
+                throw ValidationException::withMessages(['group_count' => 'Jumlah grup minimal 2 grup.']);
+            }
+
+            if ($approvedEntries->count() < ($groupCount * 2)) {
+                throw ValidationException::withMessages([
+                    'group_count' => 'Minimal ' . ($groupCount * 2) . ' tim disetujui diperlukan untuk membagi menjadi ' . $groupCount . ' grup (minimal 2 tim per grup).',
+                ]);
+            }
+
+            $this->purgeCategoryGroups($lockedCategory);
+
+            /** @var Collection<int, CompetitionGroup> $createdGroups */
+            $createdGroups = collect();
+
+            for ($index = 0; $index < $groupCount; $index++) {
+                $group = new CompetitionGroup([
+                    'competition_category_id' => $lockedCategory->getKey(),
+                    'name' => $this->defaultGroupName($index),
+                    'max_entries' => null,
+                    'sort_order' => $index + 1,
+                ]);
+                $group->save();
+                $createdGroups->push($group);
+            }
+
+            $orderedEntries = $shuffle ? $approvedEntries->shuffle()->values() : $approvedEntries;
+
+            foreach ($orderedEntries as $entryIndex => $entry) {
+                /** @var CompetitionGroup $targetGroup */
+                $targetGroup = $createdGroups[$entryIndex % $groupCount];
+
+                $assignment = new CompetitionGroupEntry([
+                    'competition_entry_id' => $entry->getKey(),
+                    'seed_number' => null,
+                    'sort_order' => intdiv($entryIndex, $groupCount) + 1,
+                ]);
+                $assignment->competition_group_id = $targetGroup->getKey();
+                $assignment->authorizeAssignmentMutation();
+                $assignment->save();
+            }
+
+            return $createdGroups;
+        });
+    }
+
+    /**
+     * Assign or move an approved entry into a target group at an optional 0-based position.
+     */
+    public function moveEntryToGroup(CompetitionEntry $entry, CompetitionGroup $targetGroup, ?int $targetPosition, LtsUser $actor): CompetitionGroupEntry
+    {
+        $this->authorizeManage($actor);
+
+        return DB::transaction(function () use ($entry, $targetGroup, $targetPosition): CompetitionGroupEntry {
+            $lockedEntry = CompetitionEntry::query()->lockForUpdate()->whereKey((string) $entry->getKey())->firstOrFail();
+            [$competition, $category] = $this->lockCategoryContext(
+                CompetitionCategory::query()->whereKey($lockedEntry->competition_category_id)->firstOrFail(),
+            );
+            $lockedTargetGroup = CompetitionGroup::query()->lockForUpdate()->whereKey($targetGroup->getKey())->firstOrFail();
+
+            $this->ensureRegistration($competition);
+            $this->ensureApproved($lockedEntry);
+            $this->ensureGroupCategory($lockedTargetGroup, $category);
+
+            if ($category->matches()->exists()) {
+                throw ValidationException::withMessages(['groups' => 'Peserta grup tidak dapat dipindahkan setelah jadwal pertandingan dibuat.']);
+            }
+
+            $existingAssignment = CompetitionGroupEntry::query()
+                ->lockForUpdate()
+                ->where('competition_entry_id', $lockedEntry->getKey())
+                ->first();
+            $sourceGroupId = $existingAssignment?->competition_group_id;
+
+            if ($sourceGroupId !== null && (string) $sourceGroupId !== (string) $lockedTargetGroup->getKey()) {
+                CompetitionGroup::query()->lockForUpdate()->whereKey($sourceGroupId)->first();
+            }
+
+            if ($existingAssignment !== null) {
+                DB::table('competition_group_entries')->where('id', $existingAssignment->getKey())->delete();
+            }
+
+            $targetAssignments = CompetitionGroupEntry::query()
+                ->where('competition_group_id', $lockedTargetGroup->getKey())
+                ->orderBy('sort_order')
+                ->orderBy('created_at')
+                ->get()
+                ->values();
+
+            $newAssignment = new CompetitionGroupEntry([
+                'competition_entry_id' => $lockedEntry->getKey(),
+                'seed_number' => null,
+                'sort_order' => $targetAssignments->count() + 1,
+            ]);
+            $newAssignment->competition_group_id = $lockedTargetGroup->getKey();
+            $newAssignment->authorizeAssignmentMutation();
+            $newAssignment->save();
+
+            $insertAt = $targetPosition === null
+                ? $targetAssignments->count()
+                : max(0, min($targetPosition, $targetAssignments->count()));
+
+            $reorderedTarget = $targetAssignments->all();
+            array_splice($reorderedTarget, $insertAt, 0, [$newAssignment]);
+
+            foreach ($reorderedTarget as $orderIndex => $assignment) {
+                $desiredOrder = $orderIndex + 1;
+                if ($assignment->sort_order !== $desiredOrder) {
+                    $assignment->fill(['sort_order' => $desiredOrder]);
+                    $assignment->authorizeAssignmentMutation();
+                    $assignment->save();
+                }
+            }
+
+            if ($sourceGroupId !== null && (string) $sourceGroupId !== (string) $lockedTargetGroup->getKey()) {
+                $sourceAssignments = CompetitionGroupEntry::query()
+                    ->where('competition_group_id', $sourceGroupId)
+                    ->orderBy('sort_order')
+                    ->orderBy('created_at')
+                    ->get()
+                    ->values();
+
+                foreach ($sourceAssignments as $orderIndex => $assignment) {
+                    $desiredOrder = $orderIndex + 1;
+                    if ($assignment->sort_order !== $desiredOrder) {
+                        $assignment->fill(['sort_order' => $desiredOrder]);
+                        $assignment->authorizeAssignmentMutation();
+                        $assignment->save();
+                    }
+                }
+            }
+
+            return $newAssignment->fresh() ?? $newAssignment;
+        });
+    }
+
+    /**
+     * Remove all groups and assignments from an unscheduled category.
+     */
+    public function clearGroups(CompetitionCategory $category, LtsUser $actor): void
+    {
+        $this->authorizeManage($actor);
+
+        DB::transaction(function () use ($category): void {
+            [$competition, $lockedCategory] = $this->lockCategoryContext($category);
+            $this->ensureStructureEditable($competition);
+
+            if ($lockedCategory->matches()->exists()) {
+                throw ValidationException::withMessages(['groups' => 'Grup tidak dapat dihapus setelah jadwal pertandingan dibuat.']);
+            }
+
+            $this->purgeCategoryGroups($lockedCategory);
+        });
+    }
+
+    /**
      * Remove an approved participant's group assignment during the enclosing withdrawal transaction.
      */
     public function removeForApprovedEntryWithdrawal(CompetitionEntry $entry, Competition $competition): void
@@ -177,6 +358,30 @@ class CompetitionGroupService
         $lockedCategory = CompetitionCategory::query()->lockForUpdate()->whereKey((string) $category->getKey())->firstOrFail();
 
         return [$competition, $lockedCategory];
+    }
+
+    private function purgeCategoryGroups(CompetitionCategory $category): void
+    {
+        $groupIds = CompetitionGroup::query()
+            ->where('competition_category_id', $category->getKey())
+            ->pluck('id')
+            ->all();
+
+        if ($groupIds === []) {
+            return;
+        }
+
+        DB::table('competition_group_entries')->whereIn('competition_group_id', $groupIds)->delete();
+        DB::table('competition_groups')->whereIn('id', $groupIds)->delete();
+    }
+
+    private function defaultGroupName(int $index): string
+    {
+        if ($index < 26) {
+            return 'Grup ' . chr(65 + $index);
+        }
+
+        return 'Grup ' . ($index + 1);
     }
 
     private function authorizeManage(LtsUser $actor): void

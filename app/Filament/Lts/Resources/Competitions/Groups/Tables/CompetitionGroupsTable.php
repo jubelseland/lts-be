@@ -25,6 +25,6 @@ class CompetitionGroupsTable
                 EditAction::make()->visible(fn ($record): bool => CompetitionGroupResource::canEdit($record)),
             ])
             ->emptyStateHeading('Belum ada grup')
-            ->emptyStateDescription('Buat grup dari baris kelompok usia pada halaman edit kompetisi.');
+            ->emptyStateDescription('Belum ada grup yang terdaftar pada kelompok usia kompetisi.');
     }
 }

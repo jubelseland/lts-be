@@ -26,6 +26,6 @@ class CompetitionRoundsTable
                 EditAction::make()->visible(fn ($record): bool => CompetitionRoundResource::canEdit($record)),
             ])
             ->emptyStateHeading('Belum ada babak')
-            ->emptyStateDescription('Buat babak dari baris kelompok usia pada halaman edit kompetisi.');
+            ->emptyStateDescription('Belum ada babak yang terdaftar pada kelompok usia kompetisi.');
     }
 }
