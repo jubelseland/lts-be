@@ -117,7 +117,23 @@
 
                                 <div>
                                     <label for="phone" class="mb-2 block text-sm font-bold text-slate-800">Nomor WhatsApp <span class="text-red-600">*</span></label>
-                                    <input id="phone" name="phone" type="tel" value="{{ old('phone') }}" required maxlength="30" autocomplete="tel" class="application-field @error('phone') !border-red-500 @enderror" placeholder="08xx atau +62" @error('phone') aria-invalid="true" @enderror>
+                                    <input
+                                        id="phone"
+                                        name="phone"
+                                        type="tel"
+                                        inputmode="tel"
+                                        pattern="^\+?[0-9]{8,16}$"
+                                        value="{{ old('phone') }}"
+                                        required
+                                        maxlength="20"
+                                        autocomplete="tel"
+                                        data-whatsapp-input
+                                        class="application-field @error('phone') !border-red-500 @enderror"
+                                        placeholder="081234567890 atau +6281234567890"
+                                        @error('phone') aria-invalid="true" @enderror
+                                    >
+                                    <p class="mt-1.5 text-xs leading-5 text-slate-500">Hanya menerima angka (contoh: 081234567890 atau +6281234567890).</p>
+                                    <p class="mt-1 hidden text-xs font-semibold text-amber-700" data-whatsapp-feedback role="status"></p>
                                     @error('phone') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
                                 </div>
 
@@ -278,6 +294,61 @@
     </style>
 
     <script>
+        (() => {
+            const phoneInput = document.querySelector('[data-whatsapp-input]');
+
+            if (phoneInput) {
+                const phoneFeedback = document.querySelector('[data-whatsapp-feedback]');
+                const sanitizeWhatsapp = (raw) => raw.replace(/[^0-9+]/g, '').replace(/(?!^)\+/g, '');
+
+                const showPhoneHint = (message) => {
+                    if (!phoneFeedback) {
+                        return;
+                    }
+
+                    if (message) {
+                        phoneFeedback.textContent = message;
+                        phoneFeedback.classList.remove('hidden');
+                    } else {
+                        phoneFeedback.textContent = '';
+                        phoneFeedback.classList.add('hidden');
+                    }
+                };
+
+                phoneInput.addEventListener('keydown', (event) => {
+                    if (event.ctrlKey || event.metaKey || event.altKey) {
+                        return;
+                    }
+
+                    const allowedKeys = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+
+                    if (allowedKeys.includes(event.key) || /^[0-9]$/.test(event.key)) {
+                        return;
+                    }
+
+                    if (event.key === '+' && phoneInput.selectionStart === 0 && !phoneInput.value.startsWith('+')) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    showPhoneHint('Kolom nomor WhatsApp hanya menerima angka.');
+                });
+
+                phoneInput.addEventListener('input', () => {
+                    const sanitized = sanitizeWhatsapp(phoneInput.value);
+
+                    if (phoneInput.value !== sanitized) {
+                        phoneInput.value = sanitized;
+                        showPhoneHint('Karakter teks otomatis dihapus. Masukkan angka saja.');
+                    } else {
+                        showPhoneHint('');
+                    }
+                });
+
+                phoneInput.value = sanitizeWhatsapp(phoneInput.value);
+            }
+        })();
+
         (() => {
             const input = document.querySelector('[data-subdomain-input]');
 

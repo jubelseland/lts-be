@@ -6,6 +6,7 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Http\Requests\StoreTenantApplicationRequest;
 use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
+use App\Services\PhoneNumberNormalizer;
 use App\Services\TenantSubdomainRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -62,6 +63,7 @@ class PublicTenantApplicationController extends Controller
         StoreTenantApplicationRequest $request,
         AdministrativeRegionProvider $regions,
         AdministrativeAddressValidator $addressValidator,
+        PhoneNumberNormalizer $phoneNormalizer,
     ): RedirectResponse {
         $validated = $request->validated();
         $addressValidator->validate([
@@ -85,7 +87,7 @@ class PublicTenantApplicationController extends Controller
             'subdomain' => $validated['subdomain'],
             'contact_name' => trim($validated['contact_name']),
             'email' => $validated['email'],
-            'phone' => trim($validated['phone']),
+            'phone' => $phoneNormalizer->normalize($validated['phone'], 'ID'),
             'province' => $province['name'],
             'province_code' => $province['code'],
             'city' => $regency['name'],

@@ -13,6 +13,19 @@ class WilayahAdministrativeRegionProvider implements AdministrativeRegionProvide
         return $this->dropdown('provinces');
     }
 
+    public function allRegencies(): array
+    {
+        return Wilayah::regencies()
+            ->orderBy('name')
+            ->get(['code', 'name'])
+            ->map(fn (Model $row): array => [
+                'code' => trim((string) $row->getAttribute('code')),
+                'name' => trim((string) $row->getAttribute('name')),
+            ])
+            ->values()
+            ->all();
+    }
+
     public function regencies(string $provinceCode): array
     {
         return $this->dropdown('regencies', $provinceCode);

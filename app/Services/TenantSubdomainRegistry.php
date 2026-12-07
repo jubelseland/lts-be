@@ -47,8 +47,11 @@ class TenantSubdomainRegistry
             ->exists();
     }
 
-    public function isAvailableForProvisioning(string $subdomain, ?string $exceptTenantId = null): bool
-    {
+    public function isAvailableForProvisioning(
+        string $subdomain,
+        ?string $exceptTenantId = null,
+        ?string $exceptApplicationId = null,
+    ): bool {
         $subdomain = $this->normalize($subdomain);
 
         if (! $this->isValid($subdomain) || in_array($subdomain, self::RESERVED, true)) {
@@ -62,6 +65,7 @@ class TenantSubdomainRegistry
             && ! TenantApplication::query()
                 ->where('subdomain', $subdomain)
                 ->where('status', TenantApplication::STATUS_PENDING)
+                ->when($exceptApplicationId !== null, fn ($query) => $query->where('id', '<>', $exceptApplicationId))
                 ->exists();
     }
 

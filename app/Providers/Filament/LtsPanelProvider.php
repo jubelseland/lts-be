@@ -30,6 +30,7 @@ use App\Filament\Lts\Resources\Roles\LtsRoleResource;
 use App\Filament\Lts\Resources\Rosters\CompetitionRosterResource;
 use App\Filament\Lts\Resources\Rosters\Pages\ListCompetitionRosters;
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
+use App\Filament\Lts\Resources\Tenants\TenantResource;
 use App\Filament\Lts\Resources\Users\LtsUserResource;
 use App\Filament\Lts\Resources\Venues\VenueResource;
 use App\Filament\Lts\Resources\Zones\LtsZoneResource;
@@ -175,6 +176,7 @@ class LtsPanelProvider extends PanelProvider
                 BannerResource::class,
                 PageResource::class,
                 SponsorResource::class,
+                TenantResource::class,
                 TenantApplicationResource::class,
             ])
             ->navigationGroups([
@@ -185,7 +187,7 @@ class LtsPanelProvider extends PanelProvider
                 NavigationGroup::make('Wilayah LTS')->icon(Heroicon::OutlinedRectangleGroup),
                 NavigationGroup::make('CMS')->icon(Heroicon::OutlinedMegaphone),
                 NavigationGroup::make('Pengguna & Akses')->icon(Heroicon::OutlinedKey),
-                NavigationGroup::make('Pengajuan SSB')->icon(Heroicon::OutlinedBuildingOffice2),
+                NavigationGroup::make('Kelola SSB')->icon(Heroicon::OutlinedBuildingOffice2),
             ])
             ->middleware([
                 EncryptCookies::class,

@@ -18,6 +18,7 @@ class TenantApplication extends Model
     public const STATUS_REJECTED = 'rejected';
 
     protected $fillable = [
+        'tenant_id',
         'academy_name',
         'subdomain',
         'contact_name',
@@ -58,5 +59,10 @@ class TenantApplication extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(LtsUser::class, 'reviewed_by');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 }

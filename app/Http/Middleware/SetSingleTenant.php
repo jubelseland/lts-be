@@ -30,7 +30,13 @@ class SetSingleTenant
 
         $tenant = $user instanceof User ? $user->tenant : Tenant::query()->first();
 
-        abort_unless($tenant instanceof Tenant, 404);
+        if (! $tenant instanceof Tenant) {
+            if ($user === null && ($request->routeIs('filament.ssb.auth.*') || $request->is('livewire/*') || $request->is('livewire-*/*'))) {
+                return $next($request);
+            }
+
+            abort(404);
+        }
 
         Filament::setTenant($tenant, isQuiet: true);
 
