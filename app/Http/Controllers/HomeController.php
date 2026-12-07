@@ -193,6 +193,8 @@ class HomeController extends Controller
                 ->withCount(['students as public_registration_applicants_count' => fn (Builder $query): Builder => $query
                     ->whereNotNull('registration_consent_at')
                     ->whereIn('registration_status', ['submitted', 'under_review', 'accepted', 'waitlisted'])])
+                ->orderByDesc('created_at')
+                ->orderBy('name')
                 ->get();
 
             if ($tenants->isNotEmpty()) {

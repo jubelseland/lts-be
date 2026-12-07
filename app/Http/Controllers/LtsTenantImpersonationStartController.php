@@ -39,13 +39,14 @@ class LtsTenantImpersonationStartController extends Controller
 
         $tenants = Tenant::query()
             ->select(['id', 'name', 'slug', 'status'])
+            ->where('status', 'active')
             ->when($search !== '', fn (Builder $query): Builder => $query->where(function (Builder $query) use ($search): void {
                 $query
                     ->where('name', 'like', '%' . addcslashes($search, '%_\\\\') . '%')
                     ->orWhere('slug', 'like', '%' . Str::slug($search) . '%');
             }))
             ->orderBy('name')
-            ->limit(10)
+            ->limit(50)
             ->get();
 
         return response()->json(['tenants' => $tenants])

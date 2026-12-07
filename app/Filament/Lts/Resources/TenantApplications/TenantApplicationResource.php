@@ -25,11 +25,11 @@ class TenantApplicationResource extends LtsResource
 
     protected static ?string $managePermission = 'tenant-applications.manage';
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Pengajuan SSB';
+    protected static string | UnitEnum | null $navigationGroup = 'Kelola SSB';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Pendaftaran SSB';
 

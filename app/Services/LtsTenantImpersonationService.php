@@ -33,8 +33,9 @@ class LtsTenantImpersonationService
         $webGuard->logout();
         $webGuard->login($target);
 
-        $request->session()->forget(self::WEB_PASSWORD_HASH_SESSION_KEY);
-        $request->session()->put(self::SESSION_KEY, [
+        $session = $request->hasSession() ? $request->session() : app('session.store');
+        $session->forget(self::WEB_PASSWORD_HASH_SESSION_KEY);
+        $session->put(self::SESSION_KEY, [
             'operator_id' => (string) $operator->getKey(),
             'tenant_id' => (string) $tenant->getKey(),
             'target_user_id' => (string) $target->getKey(),

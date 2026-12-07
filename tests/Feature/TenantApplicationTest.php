@@ -2,12 +2,14 @@
 
 use Aliziodev\Wilayah\Database\Seeders\WilayahSeeder;
 use Aliziodev\Wilayah\Services\CacheService;
+use App\Enums\CmsPublicationStatus;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantApplication;
+use App\Models\TenantCmsProfile;
 use App\Models\User;
 use App\Notifications\TenantApplicationApprovedNotification;
 use App\Services\LtsAuthorizationSynchronizer;
@@ -364,4 +366,70 @@ test('approved SSB application can provision one admin account and send a passwo
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
         ->assertTableActionHidden('createAccount', $application->fresh());
+});
+
+test('pending SSB stays hidden until ACC then immediately provisions tenant, super admin, and ready portal', function (): void {
+    Notification::fake();
+    $this->seed(PermissionSeeder::class);
+    $reviewer = tenantApplicationSuperAdmin();
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $application = makeTenantApplication([
+        'academy_name' => 'SSB Garuda Nusantara',
+        'subdomain' => 'garuda-nusantara',
+        'contact_name' => 'Rudi Hartono',
+        'email' => 'rudi@garuda-nusantara.test',
+    ]);
+
+    // While pending: not in tenants, switcher, homepage, or portal
+    expect(Tenant::query()->where('subdomain', 'garuda-nusantara')->exists())->toBeFalse();
+
+    $this->actingAs($reviewer, 'lts')
+        ->getJson(route('lts.tenant.switch-search'))
+        ->assertOk()
+        ->assertJsonMissing(['name' => 'SSB Garuda Nusantara']);
+
+    $this->get('http://garuda-nusantara.' . config('tenancy.base_domain'))
+        ->assertNotFound();
+
+    // Upon ACC (approve): tenant, admin account, published CMS portal, and notifications are created in one flow
+    Livewire::actingAs($reviewer, 'lts')
+        ->test(ListTenantApplications::class)
+        ->callTableAction('approve', $application, data: [
+            'subdomain' => 'garuda-nusantara',
+            'admin_name' => 'Rudi Hartono',
+            'admin_email' => 'rudi@garuda-nusantara.test',
+        ])
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('Pengajuan SSB disetujui');
+
+    $tenant = Tenant::query()->where('subdomain', 'garuda-nusantara')->firstOrFail();
+    $admin = User::query()->where('tenant_id', $tenant->getKey())->where('email', 'rudi@garuda-nusantara.test')->firstOrFail();
+    $cmsProfile = TenantCmsProfile::query()->where('tenant_id', $tenant->getKey())->firstOrFail();
+
+    expect($application->fresh()->status)->toBe(TenantApplication::STATUS_APPROVED)
+        ->and($application->fresh()->tenant_id)->toBe($tenant->getKey())
+        ->and($tenant->status)->toBe('active')
+        ->and($admin->hasRole('admin'))->toBeTrue()
+        ->and($cmsProfile->status)->toBe(CmsPublicationStatus::Published)
+        ->and($cmsProfile->registration_open)->toBeTrue();
+
+    Notification::assertSentOnDemand(TenantApplicationApprovedNotification::class);
+    Notification::assertSentTo($admin, ResetPassword::class);
+
+    $this->actingAs($reviewer, 'lts')
+        ->getJson(route('lts.tenant.switch-search'))
+        ->assertOk()
+        ->assertJsonFragment(['name' => 'SSB Garuda Nusantara']);
+
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('SSB Garuda Nusantara');
+
+    $this->get('http://garuda-nusantara.' . config('tenancy.base_domain'))
+        ->assertOk()
+        ->assertSee('SSB Garuda Nusantara');
+
+    $this->artisan('tenancy:sync-local-domains', ['--dry-run' => true])
+        ->assertSuccessful();
 });

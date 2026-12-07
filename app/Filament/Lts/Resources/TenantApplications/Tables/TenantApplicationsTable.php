@@ -8,8 +8,11 @@ use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
 use App\Models\LtsUser;
 use App\Models\TenantApplication;
 use App\Models\User;
+use App\Services\LocalTenantDomainRegistrar;
+use App\Services\TenantSubdomainRegistry;
 use App\Support\EmailNormalizer;
 use Carbon\CarbonImmutable;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -50,6 +53,13 @@ class TenantApplicationsTable
                         TenantApplication::STATUS_REJECTED => 'danger',
                         default => 'warning',
                     }),
+                TextColumn::make('tenant_id')->label('Portal & Akun')->badge()
+                    ->formatStateUsing(fn (?string $state, TenantApplication $record): string => filled($state)
+                        ? 'Portal Siap'
+                        : ($record->status === TenantApplication::STATUS_APPROVED ? 'Perlu Aktivasi' : 'Menunggu ACC'))
+                    ->color(fn (?string $state, TenantApplication $record): string => filled($state)
+                        ? 'success'
+                        : ($record->status === TenantApplication::STATUS_APPROVED ? 'warning' : 'gray')),
                 TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y, H:i')->sortable(),
             ])
             ->filters([
@@ -109,7 +119,10 @@ class TenantApplicationsTable
                     ->action(function (array $data, TenantApplication $record): void {
                         abort_unless(TenantApplicationResource::canEdit($record), 403);
 
-                        app(ProvisionTenantAccount::class)($record, $data);
+                        app(ProvisionTenantAccount::class)($record, [
+                            'name' => (string) ($data['name'] ?? ''),
+                            'email' => (string) ($data['email'] ?? ''),
+                        ]);
 
                         Notification::make()
                             ->title('Akun admin SSB berhasil dibuat')
@@ -124,20 +137,68 @@ class TenantApplicationsTable
                     ->label('Setujui')
                     ->icon('heroicon-o-check')
                     ->color('success')
-                    ->requiresConfirmation()
-                    ->modalHeading('Setujui pengajuan SSB')
-                    ->modalDescription('Status pengajuan akan berubah menjadi disetujui dan tercatat atas nama Anda.')
-                    ->action(function (TenantApplication $record): void {
+                    ->schema([
+                        TextInput::make('subdomain')
+                            ->label('Subdomain portal')
+                            ->default(fn (TenantApplication $record): string => $record->subdomain)
+                            ->suffix('.' . config('tenancy.base_domain'))
+                            ->required()
+                            ->maxLength(63)
+                            ->mutateStateForValidationUsing(fn (?string $state): string => app(TenantSubdomainRegistry::class)->normalize((string) $state))
+                            ->dehydrateStateUsing(fn (?string $state): string => app(TenantSubdomainRegistry::class)->normalize((string) $state))
+                            ->rule(static function (TenantApplication $record): Closure {
+                                return static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                                    $registry = app(TenantSubdomainRegistry::class);
+
+                                    if (! $registry->isAvailableForProvisioning((string) $value, exceptApplicationId: (string) $record->getKey())) {
+                                        $fail('Subdomain tidak valid atau sudah digunakan oleh SSB lain.');
+                                    }
+                                };
+                            }),
+                        TextInput::make('admin_name')
+                            ->label('Nama Super Admin SSB')
+                            ->default(fn (TenantApplication $record): string => $record->contact_name)
+                            ->required()
+                            ->maxLength(150),
+                        TextInput::make('admin_email')
+                            ->label('Email akun Super Admin SSB')
+                            ->email()
+                            ->default(fn (TenantApplication $record): string => $record->email)
+                            ->required()
+                            ->maxLength(150)
+                            ->helperText('Tautan atur kata sandi dikirim ke email ini dan otomatis dijadikan Super Admin SSB.')
+                            ->rules([Rule::unique(User::class, 'email')])
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state)),
+                    ])
+                    ->modalHeading('Setujui & Aktifkan SSB')
+                    ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, menyiapkan portal publik, dan mendaftarkan subdomain.')
+                    ->modalSubmitActionLabel('Setujui & Aktifkan Portal')
+                    ->action(function (array $data, TenantApplication $record): void {
                         $reviewer = auth('lts')->user();
                         abort_unless($reviewer instanceof LtsUser, 403);
 
-                        app(ReviewTenantApplication::class)->review(
+                        $updated = app(ReviewTenantApplication::class)->review(
                             $record,
                             $reviewer,
                             TenantApplication::STATUS_APPROVED,
+                            null,
+                            $data,
                         );
 
-                        Notification::make()->title('Pengajuan SSB disetujui')->success()->send();
+                        $portalHost = $updated->subdomain . '.' . config('tenancy.base_domain');
+                        $registrar = app(LocalTenantDomainRegistrar::class);
+                        $body = "Portal {$portalHost} dan akun Super Admin SSB telah disiapkan.";
+
+                        if ($registrar->isEnabled() && ! $registrar->resolvesLocally((string) $updated->subdomain)) {
+                            $body .= ' Catatan lokal: DNS/hosts Windows belum memetakan host baru secara otomatis; jalankan sinkronisasi domain lokal.';
+                        }
+
+                        Notification::make()
+                            ->title('Pengajuan SSB disetujui')
+                            ->body($body)
+                            ->success()
+                            ->send();
                     })
                     ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_PENDING
                         && TenantApplicationResource::canEdit($record)),
