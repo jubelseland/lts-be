@@ -3,7 +3,8 @@
 namespace App\Filament\App\Resources\TournamentTeams;
 
 use App\Filament\App\Resources\TenantResource;
-use App\Models\Squad;
+use App\Filament\App\Resources\TournamentTeams\RelationManagers\TournamentRostersRelationManager;
+use App\Models\AgeClass;
 use App\Models\TournamentTeam;
 use App\Models\User;
 use BackedEnum;
@@ -59,13 +60,14 @@ class TournamentTeamResource extends TenantResource
                         ->label('Nama tim')
                         ->required()
                         ->maxLength(150),
-                    Select::make('squad_id')
-                        ->label('Kelompok usia asal')
-                        ->options(fn (): array => self::squadOptions())
+                    Select::make('age_class_id')
+                        ->label('Kelompok usia')
+                        ->options(fn (?TournamentTeam $record): array => self::ageClassOptions($record?->resolvedAgeClass()?->getKey()))
+                        ->formatStateUsing(fn (?string $state, ?TournamentTeam $record): ?string => $state ?? $record?->resolvedAgeClass()?->getKey())
                         ->searchable()
                         ->preload()
                         ->required()
-                        ->helperText('Pilih kelompok usia SSB. Siswa pada grup ini yang dapat dimasukkan ke roster tim kompetisi.'),
+                        ->helperText('Pilih kelompok usia SSB. Siswa aktif dengan usia yang sesuai dapat dimasukkan ke roster tim kompetisi.'),
                 ]),
         ]);
     }
@@ -78,17 +80,45 @@ class TournamentTeamResource extends TenantResource
         ];
     }
 
+    public static function getRelations(): array
+    {
+        return [
+            TournamentRostersRelationManager::class,
+        ];
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->columns([
                 TextColumn::make('name')->label('Nama tim')->searchable()->sortable()->wrap(),
-                TextColumn::make('squad.name')->label('Kelompok usia asal')->placeholder('Belum dihubungkan')->searchable()->sortable(),
+                TextColumn::make('ageClass.name')
+                    ->label('Kelompok usia')
+                    ->state(fn (TournamentTeam $record): ?string => $record->resolvedAgeClass()?->name)
+                    ->placeholder('Belum diatur')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $pattern = '%' . addcslashes($search, '%_') . '%';
+
+                        return $query->where(function (Builder $subQuery) use ($pattern): void {
+                            $subQuery
+                                ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern))
+                                ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern));
+                        });
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('age_class_id', $direction)),
                 TextColumn::make('rosters_count')->counts('rosters')->label('Siswa')->sortable(),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('squad')->withCount('rosters')->orderBy('name'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['ageClass', 'squad.ageClass'])->withCount('rosters')->orderBy('name'))
             ->recordActions([
-                EditAction::make()->visible(fn (TournamentTeam $record): bool => static::canEdit($record)),
+                EditAction::make()
+                    ->mutateDataUsing(function (array $data, TournamentTeam $record): array {
+                        if (! $record->competitionEntries()->exists()) {
+                            $data['squad_id'] = null;
+                        }
+
+                        return $data;
+                    })
+                    ->visible(fn (TournamentTeam $record): bool => static::canEdit($record)),
                 Action::make('openRoster')
                     ->label('Kelola roster')
                     ->icon(Heroicon::OutlinedUserGroup)
@@ -109,7 +139,11 @@ class TournamentTeamResource extends TenantResource
                 return $query->whereKey('__no_coach_scope__');
             }
 
-            $query->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+            $query->where(function (Builder $coachQuery) use ($coachProfileId): void {
+                $coachQuery
+                    ->whereHas('squad.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId))
+                    ->orWhereHas('ageClass.squads.coachAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->active()->where('coach_profile_id', $coachProfileId));
+            });
         }
 
         return $query->orderBy('tournament_teams.name')->orderBy('tournament_teams.id');
@@ -121,7 +155,7 @@ class TournamentTeamResource extends TenantResource
     }
 
     /** @return array<string, string> */
-    private static function squadOptions(): array
+    private static function ageClassOptions(?string $includeAgeClassId = null): array
     {
         $tenantId = auth()->user()?->tenant_id;
 
@@ -129,13 +163,20 @@ class TournamentTeamResource extends TenantResource
             return [];
         }
 
-        return Squad::query()
-            ->with('ageClass')
+        return AgeClass::query()
             ->where('tenant_id', $tenantId)
+            ->where(function (Builder $query) use ($includeAgeClassId): void {
+                $query->where('is_active', true);
+
+                if (filled($includeAgeClassId)) {
+                    $query->orWhereKey($includeAgeClassId);
+                }
+            })
+            ->orderBy('age')
             ->orderBy('name')
             ->get()
-            ->mapWithKeys(fn (Squad $squad): array => [
-                $squad->getKey() => ($squad->ageClass?->name ?? 'Kelompok usia') . ' · ' . $squad->name,
+            ->mapWithKeys(fn (AgeClass $ageClass): array => [
+                $ageClass->getKey() => "{$ageClass->name} ({$ageClass->age} tahun)",
             ])
             ->all();
     }

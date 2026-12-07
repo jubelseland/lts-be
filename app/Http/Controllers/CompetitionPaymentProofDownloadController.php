@@ -29,6 +29,7 @@ class CompetitionPaymentProofDownloadController extends Controller
 
         abort_unless($s3FileExists || Storage::disk('lts-private')->exists($path), 404);
 
+        $isInline = request()->boolean('inline');
         $headers = [
             'Content-Type' => $payment->proof_mime_type ?: 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
@@ -36,7 +37,15 @@ class CompetitionPaymentProofDownloadController extends Controller
         ];
 
         if ($s3FileExists) {
+            if ($isInline) {
+                return response($s3Disk->get($path) ?? '', 200, $headers);
+            }
+
             return $s3Disk->download($path, $payment->proof_original_name ?: basename($path), $headers);
+        }
+
+        if ($isInline) {
+            return response()->file(Storage::disk('lts-private')->path($path), $headers);
         }
 
         return response()->download(

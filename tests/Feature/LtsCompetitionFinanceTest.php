@@ -72,7 +72,7 @@ test('only approved entries can be invoiced and invoice amount snapshots the cat
     $entry->category->update(['registration_fee' => 600_000]);
 
     expect($invoice->amount)->toBe(500_000)
-        ->and($invoice->invoice_number)->toStartWith('LTS-')
+        ->and($invoice->invoice_number)->toBe('INV/' . now()->format('Y/m') . '/001')
         ->and($invoice->fresh()->amount)->toBe(500_000)
         ->and(fn () => $finance->issueInvoice($entry, $actor))->toThrow(ValidationException::class);
 });

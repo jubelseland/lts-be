@@ -340,7 +340,7 @@ class TenantProfile extends EditTenantProfile
                                             ->state(fn (Get $get, LtsZoneResolver $zoneResolver): string => $this->competitionZonePreviewText($get('main_regency_code'), $zoneResolver))
                                             ->badge()
                                             ->color(fn (Get $get, LtsZoneResolver $zoneResolver): string => $this->competitionZonePreviewColor($get('main_regency_code'), $zoneResolver))
-                                            ->helperText('Zona kompetisi tersinkron otomatis dari Kota/Kabupaten untuk menentukan kompetisi LTS yang dapat diikuti SSB ini.')
+                                            ->helperText('Zona kompetisi mengikuti Kota/Kabupaten untuk menentukan kompetisi LTS yang dapat diikuti SSB ini.')
                                             ->columnSpanFull(),
                                     ])
                                     ->columns(2),

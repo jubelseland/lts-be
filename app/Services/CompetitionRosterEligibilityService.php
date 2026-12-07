@@ -8,6 +8,8 @@ use App\Enums\CompetitionStatus;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionRoster;
 use App\Models\Student;
+use App\Support\StudentAge;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -15,7 +17,7 @@ class CompetitionRosterEligibilityService
 {
     public function check(CompetitionEntry $entry, Student $student, ?CompetitionRoster $ignoreRoster = null): CompetitionRosterEligibilityResult
     {
-        $entry = CompetitionEntry::query()->with(['category.competition', 'category.ageGroup', 'tenant', 'tournamentTeam.squad.ageClass'])->whereKey((string) $entry->getKey())->firstOrFail();
+        $entry = CompetitionEntry::query()->with(['category.competition', 'category.ageGroup', 'tenant.settings', 'tournamentTeam.ageClass', 'tournamentTeam.squad.ageClass'])->whereKey((string) $entry->getKey())->firstOrFail();
         $student = $student->fresh() ?? $student;
         $category = $entry->category;
         $competition = $category->competition;
@@ -36,15 +38,28 @@ class CompetitionRosterEligibilityService
             $failures[] = 'student_inactive';
         }
 
+        $team = $entry->tournamentTeam;
+        $teamAge = $team?->resolvedAge();
+        $studentMatchesTeamScope = false;
+
+        if ($team !== null) {
+            if ($team->squad_id !== null) {
+                $studentMatchesTeamScope = $student->squadMemberships()->active()
+                    ->where('squad_id', $team->squad_id)
+                    ->whereDate('starts_at', '<=', $referenceDate)
+                    ->where(fn (Builder $query): Builder => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate))
+                    ->exists();
+            } elseif ($teamAge !== null) {
+                $tenantToday = TenantTimezone::todayForTenant($entry->tenant);
+                $studentMatchesTeamScope = StudentAge::fromBirthDate($student->birth_date, $tenantToday) === $teamAge;
+            }
+        }
+
         $isTeamMember = $entry->tenant_id !== null
-            && $entry->tournamentTeam !== null
+            && $team !== null
             && (string) $student->tenant_id === (string) $entry->tenant_id
-            && $entry->tournamentTeam->rosters()->where('student_id', $student->getKey())->exists()
-            && $student->squadMemberships()->active()
-                ->where('squad_id', $entry->tournamentTeam->squad_id)
-                ->whereDate('starts_at', '<=', $referenceDate)
-                ->where(fn (Builder $query): Builder => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate))
-                ->exists();
+            && $team->rosters()->where('student_id', $student->getKey())->exists()
+            && $studentMatchesTeamScope;
 
         if (! $isTeamMember) {
             $failures[] = 'team_roster_missing';
@@ -58,7 +73,7 @@ class CompetitionRosterEligibilityService
             $failures[] = 'age_group_inactive';
         }
 
-        if ($entry->tournamentTeam?->squad?->ageClass?->age !== $category->ageGroup?->age) {
+        if ($teamAge !== $category->ageGroup?->age) {
             $failures[] = 'team_age_mismatch';
         }
 

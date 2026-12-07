@@ -58,7 +58,7 @@ class CompetitionLeague extends Page
 
     protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 2;
 
     protected string $view = 'filament.lts.pages.competition-league';
 

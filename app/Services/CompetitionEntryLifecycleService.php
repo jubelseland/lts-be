@@ -152,7 +152,7 @@ class CompetitionEntryLifecycleService
         return $this->withDuplicateTranslation(fn (): CompetitionEntry => DB::transaction(function () use ($entry, $reviewer): CompetitionEntry {
             $lockedEntry = $this->lockEntry($entry);
             $competition = $this->lockCompetitionFor($lockedEntry);
-            $this->ensureStatus($lockedEntry, CompetitionEntryStatus::UnderReview);
+            $this->ensureProcessableStatus($lockedEntry);
             $this->ensureRegistrationPhase($competition);
             $this->ensureActiveMasterRecords($lockedEntry);
             $this->ensureNoActiveDuplicate($lockedEntry);
@@ -209,12 +209,13 @@ class CompetitionEntryLifecycleService
 
         return DB::transaction(function () use ($entry, $reviewer, $reason): CompetitionEntry {
             $lockedEntry = $this->lockEntry($entry);
-            $this->ensureStatus($lockedEntry, CompetitionEntryStatus::UnderReview);
+            $this->ensureProcessableStatus($lockedEntry);
             $this->rejectPendingPaymentProofs($lockedEntry, $reviewer, $reason);
             $this->cancelUnpaidRegistrationInvoice($lockedEntry, $reviewer, 'Pendaftaran ditolak oleh LTS.');
 
             $lockedEntry->status = CompetitionEntryStatus::Rejected;
             $lockedEntry->authorizeLifecycleTransition();
+            $lockedEntry->review_started_at ??= now();
             $lockedEntry->reviewed_at = now();
             $lockedEntry->reviewed_by_lts_user_id = $reviewer->getKey();
             $lockedEntry->rejection_reason = $reason;
@@ -268,7 +269,7 @@ class CompetitionEntryLifecycleService
 
     private function approveLockedEntry(CompetitionEntry $entry, Competition $competition, LtsUser $reviewer): CompetitionEntry
     {
-        $this->ensureStatus($entry, CompetitionEntryStatus::UnderReview);
+        $this->ensureProcessableStatus($entry);
         $this->ensureRegistrationPhase($competition);
         $this->ensureCategoryAcceptsEntries($entry->category);
         $this->ensureActiveMasterRecords($entry);
@@ -277,6 +278,7 @@ class CompetitionEntryLifecycleService
 
         $entry->status = CompetitionEntryStatus::Approved;
         $entry->authorizeLifecycleTransition();
+        $entry->review_started_at ??= now();
         $entry->reviewed_at = now();
         $entry->reviewed_by_lts_user_id = $reviewer->getKey();
         $entry->save();
@@ -424,14 +426,14 @@ class CompetitionEntryLifecycleService
     private function ensureTeamAgeMatchesCategory(CompetitionCategory $category, TournamentTeam $team): void
     {
         $category->loadMissing('ageGroup');
-        $team->loadMissing('squad.ageClass');
+        $team->loadMissing(['ageClass', 'squad.ageClass']);
 
         if (! $category->ageGroup?->is_active) {
             throw ValidationException::withMessages(['competition_category_id' => 'Kelompok usia harus aktif untuk pendaftaran kompetisi.']);
         }
 
         $categoryAge = $category->ageGroup->age;
-        $teamAge = $team->squad?->ageClass?->age;
+        $teamAge = $team->resolvedAge();
 
         if ($teamAge === null || $teamAge !== $categoryAge) {
             throw ValidationException::withMessages(['tournament_team_id' => 'Usia tim SSB harus sama dengan kelompok usia kompetisi.']);
@@ -453,6 +455,13 @@ class CompetitionEntryLifecycleService
 
         if ($query->exists()) {
             throw ValidationException::withMessages(['display_name' => 'Tim ini sudah memiliki pendaftaran aktif pada kategori tersebut.']);
+        }
+    }
+
+    private function ensureProcessableStatus(CompetitionEntry $entry): void
+    {
+        if (! in_array($entry->status, [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview], true)) {
+            throw ValidationException::withMessages(['status' => 'Perubahan status pendaftaran tidak diperbolehkan.']);
         }
     }
 

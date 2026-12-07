@@ -2,12 +2,23 @@
 
 namespace Database\Seeders;
 
+use Aliziodev\Wilayah\Database\Seeders\WilayahSeeder;
+use Aliziodev\Wilayah\Facades\Wilayah;
+use Aliziodev\Wilayah\Services\CacheService;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('local')) {
+            if (Wilayah::provinces()->doesntExist() || Wilayah::regencies()->doesntExist()) {
+                $this->call(WilayahSeeder::class);
+            }
+
+            app(CacheService::class)->flush();
+        }
+
         $this->call([
             PermissionSeeder::class,
             PaymentMethodSeeder::class,

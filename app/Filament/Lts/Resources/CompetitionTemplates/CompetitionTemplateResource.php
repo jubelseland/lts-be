@@ -24,7 +24,7 @@ class CompetitionTemplateResource extends LtsResource
 
     protected static ?string $managePermission = 'competitions.manage';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
+    protected static string | UnitEnum | null $navigationGroup = 'Master Data Kompetisi';
 
     protected static ?int $navigationSort = 3;
 

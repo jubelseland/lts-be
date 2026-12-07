@@ -13,10 +13,11 @@ use App\Models\LtsZone;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
+use App\Support\StudentAge;
+use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TenantCompetitionRegistrationService
@@ -128,14 +129,15 @@ class TenantCompetitionRegistrationService
 
     private function ensureEligibleRoster(Competition $competition, CompetitionCategory $category, TournamentTeam $team): void
     {
-        if ($team->squad_id === null) {
-            throw ValidationException::withMessages(['tournament_team_id' => 'Pilih kelompok usia asal sebelum mendaftarkan tim.']);
+        $ageClass = $team->resolvedAgeClass();
+
+        if ($ageClass === null) {
+            throw ValidationException::withMessages(['tournament_team_id' => 'Pilih kelompok usia tim sebelum mendaftarkan tim.']);
         }
 
-        $team->loadMissing('squad.ageClass');
         $category->loadMissing('ageGroup');
 
-        if (! $category->ageGroup?->is_active || $team->squad?->ageClass?->age !== $category->ageGroup?->age) {
+        if (! $category->ageGroup?->is_active || $ageClass->age !== $category->ageGroup?->age) {
             throw ValidationException::withMessages(['competition_category_id' => 'Usia tim SSB harus sama dengan kelompok usia kompetisi yang aktif.']);
         }
 
@@ -149,7 +151,9 @@ class TenantCompetitionRegistrationService
             throw ValidationException::withMessages(['tournament_team_id' => 'Jumlah siswa pada roster melebihi batas kategori.']);
         }
 
-        $referenceDate = $competition->starts_on?->toDateString() ?? today()->toDateString();
+        $team->loadMissing('tenant.settings');
+        $today = TenantTimezone::todayForTenant($team->tenant instanceof Tenant ? $team->tenant : null);
+        $referenceDate = $competition->starts_on?->toDateString() ?? $today->toDateString();
 
         foreach ($rosters as $roster) {
             $student = $roster->student;
@@ -157,31 +161,40 @@ class TenantCompetitionRegistrationService
             if ($student === null
                 || (string) $student->tenant_id !== (string) $team->tenant_id
                 || $student->registration_status !== 'accepted'
-                || $student->player_status !== 'active'
-                || ! $student->squadMemberships()->active()
+                || $student->player_status !== 'active') {
+                throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan semua siswa roster aktif dan berasal dari tenant serta tim yang dipilih.']);
+            }
+
+            if ($team->squad_id !== null) {
+                $inSquad = $student->squadMemberships()->active()
                     ->where('squad_id', $team->squad_id)
                     ->whereDate('starts_at', '<=', $referenceDate)
                     ->where(fn (Builder $query): Builder => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate))
-                    ->exists()) {
-                throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan semua siswa roster aktif dan berasal dari tenant serta tim yang dipilih.']);
+                    ->exists();
+
+                if (! $inSquad) {
+                    throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan semua siswa roster aktif dan berasal dari tenant serta tim yang dipilih.']);
+                }
+
+                continue;
+            }
+
+            if (StudentAge::fromBirthDate($student->birth_date, $today) !== $ageClass->age) {
+                throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan usia semua siswa roster sesuai dengan kelompok usia tim.']);
             }
         }
     }
 
     private function createInvoice(CompetitionEntry $entry, int $amount): void
     {
-        $invoiceNumber = 'LTS-' . now()->format('Ymd') . '-' . Str::upper(Str::random(8));
-
-        while (CompetitionInvoice::query()->where('invoice_number', $invoiceNumber)->exists()) {
-            $invoiceNumber = 'LTS-' . now()->format('Ymd') . '-' . Str::upper(Str::random(8));
-        }
+        $issuedAt = now();
 
         CompetitionInvoice::query()->create([
             'competition_entry_id' => $entry->getKey(),
-            'invoice_number' => $invoiceNumber,
+            'invoice_number' => CompetitionInvoice::generateInvoiceNumber($issuedAt),
             'amount' => $amount,
-            'issued_at' => now(),
-            'due_at' => now()->addDays(14),
+            'issued_at' => $issuedAt,
+            'due_at' => $issuedAt->copy()->addDays(14),
             'notes' => 'Tagihan otomatis pendaftaran kompetisi.',
         ]);
     }

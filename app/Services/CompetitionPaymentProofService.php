@@ -37,6 +37,7 @@ class CompetitionPaymentProofService
         string $paidAt,
         ?string $reference = null,
         ?string $notes = null,
+        CompetitionPaymentMethod $method = CompetitionPaymentMethod::BankTransfer,
     ): CompetitionPayment {
         $this->authorizeSubmission($submitter);
         $validated = validator([
@@ -63,7 +64,7 @@ class CompetitionPaymentProofService
         $disk = Storage::disk('s3');
 
         try {
-            return DB::transaction(function () use ($invoice, $submitter, $file, $validated, $disk, &$storedPath): CompetitionPayment {
+            return DB::transaction(function () use ($invoice, $submitter, $file, $validated, $disk, $method, &$storedPath): CompetitionPayment {
                 $entry = CompetitionEntry::query()->lockForUpdate()
                     ->with('category.competition')
                     ->whereKey($invoice->competition_entry_id)
@@ -113,7 +114,7 @@ class CompetitionPaymentProofService
                 $payment = new CompetitionPayment([
                     'competition_invoice_id' => $lockedInvoice->getKey(),
                     'amount' => $outstanding,
-                    'method' => CompetitionPaymentMethod::BankTransfer,
+                    'method' => $method,
                     'status' => CompetitionPaymentStatus::PendingVerification,
                     'reference' => filled($validated['reference'] ?? null) ? trim($validated['reference']) : null,
                     'proof_path' => $storedPath,

@@ -64,28 +64,44 @@ class CompetitionEntryForm
                 ->searchable()
                 ->disabled(fn (Get $get, ?CompetitionEntry $record): bool => blank($get('competition_category_id'))
                     || ($record !== null && $record->status !== CompetitionEntryStatus::Draft))
-                ->getSearchResultsUsing(fn (Get $get, string $search): array => TournamentTeam::query()
-                    ->with(['tenant', 'squad.ageClass'])
-                    ->whereHas('squad')
-                    ->whereHas('squad.ageClass', fn (Builder $query): Builder => $query->where('age', CompetitionCategory::query()
+                ->getSearchResultsUsing(function (Get $get, string $search): array {
+                    $age = CompetitionCategory::query()
                         ->whereKey($get('competition_category_id'))
                         ->join('competition_age_groups', 'competition_categories.competition_age_group_id', '=', 'competition_age_groups.id')
-                        ->value('competition_age_groups.age')))
-                    ->where(fn ($query) => $query
-                        ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
-                        ->orWhereHas('tenant', fn ($tenantQuery) => $tenantQuery->where('name', 'like', '%' . addcslashes($search, '%_') . '%'))
-                        ->orWhereHas('squad', fn ($squadQuery) => $squadQuery->where('name', 'like', '%' . addcslashes($search, '%_') . '%')))
-                    ->orderBy('name')
-                    ->limit(50)
-                    ->get()
-                    ->mapWithKeys(fn (TournamentTeam $team): array => [$team->getKey() => self::teamLabel($team)])
-                    ->all())
+                        ->value('competition_age_groups.age');
+
+                    if ($age === null) {
+                        return [];
+                    }
+
+                    $pattern = '%' . addcslashes($search, '%_') . '%';
+
+                    return TournamentTeam::query()
+                        ->with(['tenant', 'ageClass', 'squad.ageClass'])
+                        ->where(function (Builder $query) use ($age): void {
+                            $query
+                                ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age))
+                                ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age));
+                        })
+                        ->where(function (Builder $query) use ($pattern): void {
+                            $query
+                                ->where('name', 'like', $pattern)
+                                ->orWhereHas('tenant', fn (Builder $tenantQuery): Builder => $tenantQuery->where('name', 'like', $pattern))
+                                ->orWhereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern))
+                                ->orWhereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('name', 'like', $pattern));
+                        })
+                        ->orderBy('name')
+                        ->limit(50)
+                        ->get()
+                        ->mapWithKeys(fn (TournamentTeam $team): array => [$team->getKey() => self::teamLabel($team)])
+                        ->all();
+                })
                 ->getOptionLabelUsing(function (?string $value): ?string {
                     if (blank($value)) {
                         return null;
                     }
 
-                    $team = TournamentTeam::query()->with(['tenant', 'squad.ageClass'])->find($value);
+                    $team = TournamentTeam::query()->with(['tenant', 'ageClass', 'squad.ageClass'])->find($value);
 
                     return $team ? self::teamLabel($team) : null;
                 })
@@ -113,6 +129,6 @@ class CompetitionEntryForm
 
     private static function teamLabel(TournamentTeam $team): string
     {
-        return $team->name . ' · ' . ($team->tenant?->name ?? 'SSB') . ' · ' . ($team->squad?->name ?? 'Kelompok usia belum diatur');
+        return $team->name . ' · ' . ($team->tenant?->name ?? 'SSB') . ' · ' . ($team->resolvedAgeClass()?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur');
     }
 }

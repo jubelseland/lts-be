@@ -18,14 +18,17 @@ use App\Filament\Lts\Resources\Cms\Sponsors\SponsorResource;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
 use App\Filament\Lts\Resources\Competitions\CompetitionResource;
 use App\Filament\Lts\Resources\Competitions\Groups\CompetitionGroupResource;
+use App\Filament\Lts\Resources\Competitions\Qris\CompetitionQrisResource;
 use App\Filament\Lts\Resources\CompetitionTemplates\CompetitionTemplateResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages\ListCompetitionEntries;
 use App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\CompetitionExpenseResource;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Filament\Lts\Resources\Regions\LtsRegionResource;
 use App\Filament\Lts\Resources\Roles\LtsRoleResource;
 use App\Filament\Lts\Resources\Rosters\CompetitionRosterResource;
+use App\Filament\Lts\Resources\Rosters\Pages\ListCompetitionRosters;
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
 use App\Filament\Lts\Resources\Users\LtsUserResource;
 use App\Filament\Lts\Resources\Venues\VenueResource;
@@ -46,7 +49,9 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Facades\FilamentView;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\View\TablesRenderHook;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -57,9 +62,29 @@ use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Livewire\Livewire;
 
 class LtsPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        FilamentView::registerRenderHook(
+            TablesRenderHook::TOOLBAR_BEFORE,
+            function (): string {
+                $livewire = Livewire::current();
+
+                if (! $livewire instanceof ListCompetitionRosters && ! $livewire instanceof ListCompetitionEntries) {
+                    return '';
+                }
+
+                return view('filament.lts.components.table-summary-widgets', [
+                    'widgets' => $livewire->getTableSummaryWidgets(),
+                    'data' => $livewire->getWidgetData(),
+                ])->render();
+            },
+        );
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -138,6 +163,7 @@ class LtsPanelProvider extends PanelProvider
                 CompetitionAgeGroupResource::class,
                 CompetitionTemplateResource::class,
                 CompetitionGroupResource::class,
+                CompetitionQrisResource::class,
                 CompetitionEntryResource::class,
                 CompetitionInvoiceResource::class,
                 CompetitionExpenseResource::class,
@@ -153,6 +179,7 @@ class LtsPanelProvider extends PanelProvider
             ])
             ->navigationGroups([
                 NavigationGroup::make('Klub & Pemain')->icon(Heroicon::OutlinedUserGroup),
+                NavigationGroup::make('Master Data Kompetisi')->icon(Heroicon::OutlinedRectangleStack),
                 NavigationGroup::make('Kompetisi')->icon(Heroicon::OutlinedTrophy),
                 NavigationGroup::make('Keuangan Kompetisi')->icon(Heroicon::OutlinedBanknotes),
                 NavigationGroup::make('Wilayah LTS')->icon(Heroicon::OutlinedRectangleGroup),

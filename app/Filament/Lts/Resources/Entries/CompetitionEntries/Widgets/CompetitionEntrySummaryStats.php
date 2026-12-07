@@ -3,33 +3,50 @@
 namespace App\Filament\Lts\Resources\Entries\CompetitionEntries\Widgets;
 
 use App\Enums\CompetitionEntryStatus;
-use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages\ListCompetitionEntries;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Livewire\Attributes\On;
 
 class CompetitionEntrySummaryStats extends StatsOverviewWidget
 {
+    use InteractsWithPageTable;
+
+    protected static bool $isLazy = false;
+
     protected ?string $heading = 'Ringkasan pendaftaran';
 
-    protected ?string $description = 'Jumlah pendaftaran menurut status saat ini.';
+    protected ?string $description = 'Jumlah pendaftaran menurut status dan filter aktif.';
 
     protected int | string | array $columnSpan = 'full';
 
     protected int | array | null $columns = ['default' => 1, 'sm' => 2, 'lg' => 3, 'xl' => 5];
 
+    protected function getTablePage(): string
+    {
+        return ListCompetitionEntries::class;
+    }
+
+    #[On('competition-payment-proof-reviewed')]
+    public function refreshSummary(): void {}
+
     /** @return array<Stat> */
     protected function getStats(): array
     {
-        $counts = CompetitionEntryResource::getEloquentQuery()
+        $counts = (clone $this->getPageTableQuery())
+            ->setEagerLoads([])
             ->reorder()
+            ->select([])
             ->selectRaw('COUNT(*) as total')
-            ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending', [
+            ->selectRaw('SUM(CASE WHEN competition_entries.status IN (?, ?) THEN 1 ELSE 0 END) as pending', [
                 CompetitionEntryStatus::Submitted->value,
                 CompetitionEntryStatus::UnderReview->value,
             ])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as approved', [CompetitionEntryStatus::Approved->value])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as rejected', [CompetitionEntryStatus::Rejected->value])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as withdrawn', [CompetitionEntryStatus::Withdrawn->value])
+            ->selectRaw('SUM(CASE WHEN competition_entries.status = ? THEN 1 ELSE 0 END) as approved', [CompetitionEntryStatus::Approved->value])
+            ->selectRaw('SUM(CASE WHEN competition_entries.status = ? THEN 1 ELSE 0 END) as rejected', [CompetitionEntryStatus::Rejected->value])
+            ->selectRaw('SUM(CASE WHEN competition_entries.status = ? THEN 1 ELSE 0 END) as withdrawn', [CompetitionEntryStatus::Withdrawn->value])
+            ->toBase()
             ->first();
 
         return [

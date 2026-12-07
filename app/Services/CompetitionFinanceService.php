@@ -17,7 +17,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CompetitionFinanceService
@@ -129,7 +128,7 @@ class CompetitionFinanceService
                 throw ValidationException::withMessages(['invoice' => 'Tagihan yang dibatalkan tidak dapat menerima pembayaran.']);
             }
 
-            if ($locked->entry()->value('status') !== CompetitionEntryStatus::Approved->value) {
+            if ($locked->entry?->status !== CompetitionEntryStatus::Approved) {
                 throw ValidationException::withMessages(['invoice' => 'Pembayaran manual hanya dapat dicatat setelah pendaftaran disetujui. SSB harus mengirim bukti transfer untuk ditinjau bersama pendaftarannya.']);
             }
 
@@ -359,11 +358,7 @@ class CompetitionFinanceService
 
     private function newInvoiceNumber(): string
     {
-        do {
-            $number = 'LTS-' . now()->format('Y') . '-' . Str::upper(Str::random(8));
-        } while (CompetitionInvoice::query()->where('invoice_number', $number)->exists());
-
-        return $number;
+        return CompetitionInvoice::generateInvoiceNumber();
     }
 
     private function positiveIntegerAmount(mixed $amount, string $field): int

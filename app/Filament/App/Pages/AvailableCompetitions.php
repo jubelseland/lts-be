@@ -3,10 +3,12 @@
 namespace App\Filament\App\Pages;
 
 use App\Enums\CompetitionEntryStatus;
+use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionType;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionInvoice;
+use App\Models\CompetitionQris;
 use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
@@ -17,6 +19,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -33,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
@@ -150,7 +154,7 @@ class AvailableCompetitions extends Page implements HasTable
                             && self::registerableCategories($record)->exists();
                     })
                     ->modalHeading(fn (Competition $record): string => 'Daftar ke ' . $record->name)
-                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, unggah foto bukti transfer agar pembayaran dapat ditinjau admin LTS.')
+                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, lakukan pembayaran via QRIS statis lalu unggah foto bukti pembayaran agar dapat diverifikasi admin LTS.')
                     ->modalSubmitActionLabel('Kirim pendaftaran')
                     ->modalWidth('2xl')
                     ->schema(fn (Competition $record): array => [
@@ -186,6 +190,10 @@ class AvailableCompetitions extends Page implements HasTable
                                 'required' => 'Pilih Tim Kompetisi sebelum mengirim pendaftaran.',
                             ])
                             ->helperText('Jika daftar tim kosong, atur kelompok usia Tim Kompetisi dan isi roster siswa terlebih dahulu. Jika hanya ada satu tim yang cocok, tim tersebut dipilih otomatis.'),
+                        Placeholder::make('static_qris_preview')
+                            ->hiddenLabel()
+                            ->content(fn (Get $get): HtmlString => self::qrisPreviewHtml(self::selectedCategoryFee($get('competition_category_id'))))
+                            ->visible(fn (Get $get): bool => self::selectedCategoryHasRegistrationFee($get('competition_category_id'))),
                         FileUpload::make('proof_file')
                             ->label('Foto bukti pembayaran')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
@@ -193,7 +201,7 @@ class AvailableCompetitions extends Page implements HasTable
                             ->storeFiles(false)
                             ->required(fn (Get $get): bool => self::selectedCategoryHasRegistrationFee($get('competition_category_id')))
                             ->visible(fn (Get $get): bool => self::selectedCategoryHasRegistrationFee($get('competition_category_id')))
-                            ->helperText('JPG, PNG, atau WebP. Maksimal 5 MB. Foto akan disimpan privat di S3 dan dikonversi ke WebP.'),
+                            ->helperText('JPG, PNG, atau WebP. Maksimal 5 MB.'),
                         Textarea::make('notes')
                             ->label('Catatan (opsional)')
                             ->rows(3)
@@ -239,7 +247,11 @@ class AvailableCompetitions extends Page implements HasTable
                                     throw ValidationException::withMessages(['proof_file' => 'Tagihan atau foto bukti pembayaran tidak tersedia. Silakan coba kembali.']);
                                 }
 
-                                $payment = $proofService->submit($invoice, $user, $proofFile, now()->toDateTimeString());
+                                $method = CompetitionQris::active() instanceof CompetitionQris
+                                    ? CompetitionPaymentMethod::Qris
+                                    : CompetitionPaymentMethod::BankTransfer;
+
+                                $payment = $proofService->submit($invoice, $user, $proofFile, now()->toDateTimeString(), method: $method);
                             });
                         } catch (Throwable $exception) {
                             if ($payment !== null && filled($payment->proof_path)) {
@@ -275,8 +287,25 @@ class AvailableCompetitions extends Page implements HasTable
 
     private static function selectedCategoryHasRegistrationFee(mixed $categoryId): bool
     {
+        return self::selectedCategoryFee($categoryId) > 0;
+    }
+
+    private static function selectedCategoryFee(mixed $categoryId): int
+    {
         return filled($categoryId)
-            && (int) CompetitionCategory::query()->whereKey($categoryId)->value('registration_fee') > 0;
+            ? (int) CompetitionCategory::query()->whereKey($categoryId)->value('registration_fee')
+            : 0;
+    }
+
+    private static function qrisPreviewHtml(int $amount): HtmlString
+    {
+        $qris = CompetitionQris::active();
+
+        return new HtmlString(view('filament.components.competition-qris-preview', [
+            'qris' => $qris,
+            'photoUrl' => $qris?->photoUrl(),
+            'amount' => $amount,
+        ])->render());
     }
 
     private static function registerableCategories(Competition $competition): HasMany
@@ -319,15 +348,18 @@ class AvailableCompetitions extends Page implements HasTable
         }
 
         return TournamentTeam::query()
-            ->with('squad.ageClass')
+            ->with(['ageClass', 'squad.ageClass'])
             ->where('tenant_id', $user->tenant_id)
-            ->whereNotNull('squad_id')
-            ->whereHas('squad.ageClass', fn (Builder $query): Builder => $query->where('age', $age))
+            ->where(function (Builder $query) use ($age): void {
+                $query
+                    ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age))
+                    ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age));
+            })
             ->whereHas('rosters')
             ->orderBy('name')
             ->get()
             ->mapWithKeys(fn (TournamentTeam $team): array => [
-                $team->getKey() => $team->name . ' · ' . ($team->squad?->ageClass?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur'),
+                $team->getKey() => $team->name . ' · ' . ($team->resolvedAgeClass()?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur'),
             ])
             ->all();
     }

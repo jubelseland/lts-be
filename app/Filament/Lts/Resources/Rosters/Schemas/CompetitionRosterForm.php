@@ -10,6 +10,8 @@ use App\Models\CompetitionEntry;
 use App\Models\CompetitionRoster;
 use App\Models\Student;
 use App\Services\CompetitionRosterEligibilityService;
+use App\Support\StudentAge;
+use App\Support\TenantTimezone;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -124,29 +126,41 @@ class CompetitionRosterForm
     private static function candidateStudents(Get $get, string $search): array
     {
         $entry = filled($get('competition_entry_id'))
-            ? CompetitionEntry::query()->with(['category.competition', 'tournamentTeam'])->whereKey((string) $get('competition_entry_id'))->first()
+            ? CompetitionEntry::query()->with(['category.competition', 'tenant.settings', 'tournamentTeam.ageClass', 'tournamentTeam.squad.ageClass'])->whereKey((string) $get('competition_entry_id'))->first()
             : null;
 
-        if (! $entry?->tournamentTeam || $entry->tenant_id === null || $entry->tournamentTeam->squad_id === null) {
+        $team = $entry?->tournamentTeam;
+        $ageClass = $team?->resolvedAgeClass();
+
+        if (! $team || $entry->tenant_id === null || ($team->squad_id === null && $ageClass === null)) {
             return [];
         }
 
-        $referenceDate = $entry->category->competition->starts_on?->toDateString() ?? today()->toDateString();
+        $today = TenantTimezone::todayForTenant($entry->tenant);
+        $referenceDate = $entry->category->competition->starts_on?->toDateString() ?? $today->toDateString();
         $rosteredStudentIds = CompetitionRoster::query()
             ->whereHas('entry', fn ($query) => $query->whereKey($entry->getKey()))
             ->whereIn('status', [CompetitionRosterStatus::Pending, CompetitionRosterStatus::Verified])
             ->pluck('student_id');
 
-        return Student::query()
+        $query = Student::query()
             ->where('tenant_id', $entry->tenant_id)
             ->where('registration_status', 'accepted')
             ->where('player_status', 'active')
             ->whereNotIn('id', $rosteredStudentIds)
-            ->whereHas('tournamentRosters', fn ($query) => $query->where('tournament_team_id', $entry->tournament_team_id))
-            ->whereHas('squadMemberships', fn ($query) => $query->active()
-                ->where('squad_id', $entry->tournamentTeam->squad_id)
+            ->whereHas('tournamentRosters', fn ($query) => $query->where('tournament_team_id', $entry->tournament_team_id));
+
+        if ($team->squad_id !== null) {
+            $query->whereHas('squadMemberships', fn ($query) => $query->active()
+                ->where('squad_id', $team->squad_id)
                 ->whereDate('starts_at', '<=', $referenceDate)
-                ->where(fn ($membershipQuery) => $membershipQuery->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate)))
+                ->where(fn ($membershipQuery) => $membershipQuery->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate)));
+        } elseif ($ageClass !== null) {
+            $birthDateRange = StudentAge::birthDateRangeForAge($ageClass->age, $today);
+            $query->whereBetween('birth_date', [$birthDateRange['from'], $birthDateRange['to']]);
+        }
+
+        return $query
             ->where(fn ($query) => $query
                 ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
                 ->orWhere('student_code', 'like', '%' . addcslashes($search, '%_') . '%'))

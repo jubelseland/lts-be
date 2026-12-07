@@ -44,7 +44,7 @@ class CompetitionStandings extends Page implements HasTable
 
     protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
 
-    protected static ?int $navigationSort = 9;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $title = 'Klasemen';
 

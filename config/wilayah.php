@@ -61,8 +61,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'cache' => [
-        'enabled' => true,
-        'store' => 'lts_wilayah',
+        'enabled' => filter_var(env('WILAYAH_CACHE_ENABLED', true), FILTER_VALIDATE_BOOL),
+        'store' => env('WILAYAH_CACHE_STORE', 'lts_wilayah'),
         'prefix' => 'lts_wilayah',
         'ttl' => [
             'default' => 1440,  // menit — 24 jam untuk data statis

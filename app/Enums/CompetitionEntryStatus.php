@@ -42,7 +42,7 @@ enum CompetitionEntryStatus: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Draft => [self::Submitted, self::Withdrawn],
-            self::Submitted => [self::UnderReview, self::Withdrawn],
+            self::Submitted => [self::UnderReview, self::Approved, self::Rejected, self::Withdrawn],
             self::UnderReview => [self::Approved, self::Rejected, self::Withdrawn],
             self::Approved => [self::Withdrawn],
             self::Rejected, self::Withdrawn => [],
