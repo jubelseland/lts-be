@@ -4,7 +4,9 @@ namespace App\Actions\TenantApplications;
 
 use App\Models\LtsUser;
 use App\Models\TenantApplication;
+use App\Notifications\TenantApplicationApprovedNotification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 class ReviewTenantApplication
@@ -35,6 +37,13 @@ class ReviewTenantApplication
                 'reviewed_by' => $reviewer->getKey(),
                 'reviewed_at' => now(),
             ])->save();
+
+            if ($status === TenantApplication::STATUS_APPROVED) {
+                Notification::sendNow(
+                    Notification::route('mail', $lockedApplication->email),
+                    new TenantApplicationApprovedNotification($lockedApplication->contact_name, $lockedApplication->academy_name),
+                );
+            }
 
             return $lockedApplication->refresh();
         });

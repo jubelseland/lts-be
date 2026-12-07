@@ -5,9 +5,16 @@ use Aliziodev\Wilayah\Services\CacheService;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\TenantApplication;
+use App\Models\User;
+use App\Notifications\TenantApplicationApprovedNotification;
 use App\Services\LtsAuthorizationSynchronizer;
+use Database\Seeders\PermissionSeeder;
+use Filament\Auth\Notifications\ResetPassword;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
 function tenantApplicationSuperAdmin(): LtsUser
@@ -39,6 +46,20 @@ function validTenantApplicationPayload(array $overrides = []): array
     ], $overrides);
 }
 
+function makeTenantApplication(array $overrides = []): TenantApplication
+{
+    $data = validTenantApplicationPayload([
+        'province' => 'Jawa Barat',
+        'city' => 'Kota Bandung',
+        'status' => TenantApplication::STATUS_PENDING,
+        ...$overrides,
+    ]);
+    unset($data['privacy_consent']);
+    $data['privacy_consent_at'] = now();
+
+    return TenantApplication::query()->create($data);
+}
+
 function seedTenantApplicationRegionData(): void
 {
     app(WilayahSeeder::class)->run(['province' => '32']);
@@ -50,6 +71,13 @@ test('landing page links to the SSB partnership application form', function (): 
         ->assertOk()
         ->assertSee('Mari bergabung sebagai SSB')
         ->assertSee(route('tenant-applications.create'), false);
+});
+
+test('submitted SSB application page explains the review and email follow-up', function (): void {
+    $this->get(route('tenant-applications.submitted'))
+        ->assertOk()
+        ->assertSee('Pengajuan Anda sedang ditinjau oleh tim LigaTopSkor.')
+        ->assertSee('Jika disetujui, kami akan mengirimkan kabar ke email yang Anda daftarkan.');
 });
 
 test('public SSB application can be submitted and is stored as pending review', function (): void {
@@ -173,6 +201,7 @@ test('only LTS admins can review SSB applications', function (): void {
 });
 
 test('LTS admin can approve and reject applications with a review note', function (): void {
+    Notification::fake();
     $user = tenantApplicationSuperAdmin();
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
@@ -216,4 +245,61 @@ test('LTS admin can approve and reject applications with a review note', functio
     expect($rejected->fresh()->status)->toBe(TenantApplication::STATUS_REJECTED)
         ->and($rejected->fresh()->review_note)->toBe('Mohon lengkapi dokumen legalitas akademi.')
         ->and($rejected->fresh()->reviewed_by)->toBe($user->getKey());
+});
+
+test('approving an SSB application emails its registered contact', function (): void {
+    Notification::fake();
+    $reviewer = tenantApplicationSuperAdmin();
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    $application = makeTenantApplication(['subdomain' => 'garuda-muda']);
+
+    Livewire::actingAs($reviewer, 'lts')
+        ->test(ListTenantApplications::class)
+        ->callTableAction('approve', $application)
+        ->assertNotified('Pengajuan SSB disetujui');
+
+    Notification::assertSentOnDemand(
+        TenantApplicationApprovedNotification::class,
+        fn ($notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === $application->email,
+    );
+});
+
+test('approved SSB application can provision one admin account and send a password setup link', function (): void {
+    Notification::fake();
+    $this->seed(PermissionSeeder::class);
+    $reviewer = tenantApplicationSuperAdmin();
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    $application = makeTenantApplication([
+        'subdomain' => 'garuda-muda',
+        'status' => TenantApplication::STATUS_APPROVED,
+        'reviewed_by' => $reviewer->getKey(),
+        'reviewed_at' => now(),
+    ]);
+
+    Livewire::actingAs($reviewer, 'lts')
+        ->test(ListTenantApplications::class)
+        ->assertTableActionVisible('createAccount', $application)
+        ->callTableAction('createAccount', $application, data: [
+            'name' => 'Budi Santoso',
+            'email' => $application->email,
+        ])
+        ->assertHasNoFormErrors()
+        ->assertNotified('Akun admin SSB berhasil dibuat');
+
+    $tenant = Tenant::query()->where('subdomain', 'garuda-muda')->firstOrFail();
+    $admin = User::query()->where('tenant_id', $tenant->getKey())->where('email', $application->email)->firstOrFail();
+    $adminRole = Role::query()->where('tenant_id', $tenant->getKey())->where('code', 'admin')->firstOrFail();
+
+    expect($application->fresh()->tenant_id)->toBe($tenant->getKey())
+        ->and($tenant->name)->toBe('SSB Garuda Muda')
+        ->and($admin->employee?->full_name)->toBe('Budi Santoso')
+        ->and($admin->is_active)->toBeTrue()
+        ->and($admin->roles()->whereKey($adminRole->getKey())->exists())->toBeTrue()
+        ->and($adminRole->permissions()->count())->toBeGreaterThan(0);
+
+    Notification::assertSentTo($admin, ResetPassword::class);
+
+    Livewire::actingAs($reviewer, 'lts')
+        ->test(ListTenantApplications::class)
+        ->assertTableActionHidden('createAccount', $application->fresh());
 });

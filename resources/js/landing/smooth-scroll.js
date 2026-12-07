@@ -9,9 +9,7 @@ export function mountSmoothScroll() {
     const lenis = new Lenis({
         autoRaf: true,
         lerp: 0.085,
-        anchors: {
-            offset: -112,
-        },
+        anchors: true,
         respectReducedMotion: true,
     })
 

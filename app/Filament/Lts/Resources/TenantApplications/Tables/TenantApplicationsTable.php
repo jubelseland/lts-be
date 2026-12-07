@@ -2,15 +2,19 @@
 
 namespace App\Filament\Lts\Resources\TenantApplications\Tables;
 
+use App\Actions\TenantApplications\ProvisionTenantAccount;
 use App\Actions\TenantApplications\ReviewTenantApplication;
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
 use App\Models\LtsUser;
 use App\Models\TenantApplication;
+use App\Models\User;
+use App\Support\EmailNormalizer;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
@@ -18,6 +22,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
 
 class TenantApplicationsTable
 {
@@ -77,6 +82,44 @@ class TenantApplicationsTable
             ->filtersLayout(FiltersLayout::AboveContent)
             ->recordActions([
                 ViewAction::make()->label('Detail'),
+                Action::make('createAccount')
+                    ->label('Buat akun SSB')
+                    ->icon('heroicon-o-user-plus')
+                    ->color('primary')
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Nama admin SSB')
+                            ->default(fn (TenantApplication $record): string => $record->contact_name)
+                            ->required()
+                            ->maxLength(150),
+                        TextInput::make('email')
+                            ->label('Email akun admin')
+                            ->email()
+                            ->default(fn (TenantApplication $record): string => $record->email)
+                            ->required()
+                            ->maxLength(150)
+                            ->helperText('Tautan pengaturan kata sandi dikirim ke email ini. Email harus belum digunakan akun SSB lain.')
+                            ->rules([Rule::unique(User::class, 'email')])
+                            ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
+                            ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state)),
+                    ])
+                    ->modalHeading('Buat akun admin SSB')
+                    ->modalDescription('Tenant SSB dan akun admin akan dibuat. Tautan untuk mengatur kata sandi dikirim melalui email.')
+                    ->modalSubmitActionLabel('Buat akun dan kirim tautan')
+                    ->action(function (array $data, TenantApplication $record): void {
+                        abort_unless(TenantApplicationResource::canEdit($record), 403);
+
+                        app(ProvisionTenantAccount::class)($record, $data);
+
+                        Notification::make()
+                            ->title('Akun admin SSB berhasil dibuat')
+                            ->body('Tautan pengaturan kata sandi telah dikirim ke email admin.')
+                            ->success()
+                            ->send();
+                    })
+                    ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_APPROVED
+                        && $record->tenant_id === null
+                        && TenantApplicationResource::canEdit($record)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->icon('heroicon-o-check')

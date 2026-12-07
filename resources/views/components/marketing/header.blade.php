@@ -9,10 +9,12 @@
     };
     $loginUrl = $platformPath('/app/login');
     $isHome = request()->routeIs('home');
-    $links = $isHome ? [
-        ['id' => 'fitur', 'href' => '#fitur', 'label' => 'Fitur', 'active' => false],
-        ['id' => 'temukan-ssb', 'href' => '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
-    ] : [];
+    $homeUrl = $platformRoute('home');
+    $links = [
+        ['id' => 'beranda', 'href' => $isHome ? '#main-content' : $homeUrl . '#main-content', 'label' => 'Beranda', 'active' => false],
+        ['id' => 'fitur', 'href' => $isHome ? '#fitur' : $homeUrl . '#fitur', 'label' => 'Fitur', 'active' => false],
+        ['id' => 'temukan-ssb', 'href' => $isHome ? '#temukan-ssb' : $homeUrl . '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
+    ];
     $links = array_merge($links, [
         ['id' => 'join-ssb', 'href' => $platformRoute('tenant-applications.create'), 'label' => 'Daftar SSB', 'active' => request()->routeIs('tenant-applications.*')],
         ['id' => 'competitions', 'href' => $platformRoute('public.competitions.index'), 'label' => 'Kompetisi', 'active' => request()->routeIs('public.competitions.*')],
@@ -24,7 +26,30 @@
 <header
     x-data="{
         open: false,
-        activeTab: 'fitur'
+        activeTab: '',
+        scrollFrame: null,
+        init() {
+            if (document.querySelectorAll('[data-nav-section]').length === 0) {
+                return
+            }
+
+            this.updateActiveTab()
+            this.scrollListener = () => {
+                if (this.scrollFrame !== null) {
+                    cancelAnimationFrame(this.scrollFrame)
+                }
+
+                this.scrollFrame = requestAnimationFrame(() => this.updateActiveTab())
+            }
+
+            window.addEventListener('scroll', this.scrollListener, { passive: true })
+        },
+        updateActiveTab() {
+            const sections = Array.from(document.querySelectorAll('[data-nav-section]'))
+            const activeSection = sections.reverse().find((section) => section.getBoundingClientRect().top <= 160)
+
+            this.activeTab = activeSection?.dataset.navSection ?? 'beranda'
+        }
     }"
     {{ $attributes->merge(['class' => 'pointer-events-none fixed inset-x-0 top-0 z-50 p-4 md:py-5 md:px-8']) }}
 >

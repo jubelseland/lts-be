@@ -135,6 +135,7 @@
 
 <section
     id="fitur"
+    data-nav-section="fitur"
     class="landing-reveal scroll-mt-28 relative bg-white pt-12 pb-20 sm:pt-14 sm:pb-28 md:pt-16 overflow-hidden"
     data-landing-reveal
     x-data="{

@@ -125,6 +125,7 @@
             id="temukan-ssb"
             class="landing-reveal relative scroll-mt-28 overflow-hidden bg-[#F8FAFC]/80 py-16 md:py-24"
             data-landing-reveal
+            data-nav-section="temukan-ssb"
             x-data="{
                 search: '',
                 selectedCity: '',
@@ -217,7 +218,7 @@
                 </div>
 
                 {{-- Unified Modern Search & Filter Capsule --}}
-                <div class="reveal-content mx-auto w-full max-w-4xl">
+                <div class="reveal-content relative z-20 mx-auto w-full max-w-4xl">
                     <div class="relative flex flex-col md:flex-row items-stretch md:items-center rounded-2xl md:rounded-full bg-white p-2 shadow-lg shadow-slate-200/60 border border-slate-200/90 transition-all focus-within:border-[#293B91]/50 focus-within:ring-4 focus-within:ring-[#293B91]/10">
                         
                         {{-- 1. Input Pencarian --}}
