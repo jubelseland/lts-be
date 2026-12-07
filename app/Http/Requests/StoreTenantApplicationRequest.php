@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\TenantApplication;
+use App\Rules\ValidTenantApplicationPhoneNumber;
+use App\Services\PhoneNumberNormalizer;
 use App\Services\TenantSubdomainRegistry;
 use App\Support\EmailNormalizer;
 use Closure;
@@ -17,6 +19,7 @@ class StoreTenantApplicationRequest extends FormRequest
         return true;
     }
 
+    /** @return array<string, list<mixed>> */
     public function rules(): array
     {
         return [
@@ -43,7 +46,12 @@ class StoreTenantApplicationRequest extends FormRequest
                         TenantApplication::STATUS_APPROVED,
                     ])),
             ],
-            'phone' => ['required', 'string', 'max:30'],
+            'phone' => [
+                'required',
+                'string',
+                'max:20',
+                new ValidTenantApplicationPhoneNumber(app(PhoneNumberNormalizer::class)),
+            ],
             'province_code' => ['required', 'string', 'size:2'],
             'regency_code' => ['required', 'string', 'size:5'],
             'district_code' => ['nullable', 'string', 'size:8'],
@@ -59,7 +67,17 @@ class StoreTenantApplicationRequest extends FormRequest
     {
         $this->merge([
             'email' => EmailNormalizer::normalize($this->input('email')),
+            'phone' => trim((string) $this->input('phone', '')),
             'subdomain' => app(TenantSubdomainRegistry::class)->normalize((string) $this->input('subdomain', '')),
         ]);
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'phone.required' => 'Nomor WhatsApp wajib diisi.',
+            'phone.max' => 'Nomor WhatsApp maksimal 20 karakter.',
+        ];
     }
 }

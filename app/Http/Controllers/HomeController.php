@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\AdministrativeRegionProvider;
 use App\Enums\CmsPublicationStatus;
 use App\Models\Banner;
 use App\Models\NewsArticle;
@@ -23,7 +24,7 @@ class HomeController extends Controller
     /**
      * Display the landing page with football images for the Image Stream Hero.
      */
-    public function index(): View
+    public function index(AdministrativeRegionProvider $regions): View
     {
         $images = [
             [
@@ -90,6 +91,7 @@ class HomeController extends Controller
                 'slug' => 'bina-banua',
                 'external_url' => 'https://binnabanuafc.com/',
                 'name' => 'Bina Banua FC',
+                'regency_code' => '31.74',
                 'city' => 'Jakarta Selatan',
                 'province' => 'DKI Jakarta',
                 'homebase' => 'Lapangan Blok S Jakarta Selatan',
@@ -114,6 +116,7 @@ class HomeController extends Controller
                 'id' => '2',
                 'slug' => 'young-tigers',
                 'name' => 'Young Tigers Football Club',
+                'regency_code' => '36.74',
                 'city' => 'Tangerang Selatan',
                 'province' => 'Banten',
                 'homebase' => 'Sport Center BSD City',
@@ -138,6 +141,7 @@ class HomeController extends Controller
                 'id' => '3',
                 'slug' => 'bina-taruna',
                 'name' => 'Bina Taruna Football Academy',
+                'regency_code' => '31.75',
                 'city' => 'Jakarta Timur',
                 'province' => 'DKI Jakarta',
                 'homebase' => 'Stadion Bea Cukai Rawamangun',
@@ -161,7 +165,20 @@ class HomeController extends Controller
         ];
 
         $ssbList = $defaultSsbList;
-        $cities = $defaultCities;
+        $cities = array_map(
+            static fn (string $name): array => ['code' => '', 'name' => $name],
+            $defaultCities,
+        );
+
+        try {
+            $wilayahCities = $regions->allRegencies();
+
+            if ($wilayahCities !== []) {
+                $cities = $wilayahCities;
+            }
+        } catch (Throwable) {
+            // fallback gracefully to default city list when wilayah table is unavailable
+        }
 
         try {
             $tenants = Tenant::query()
@@ -202,8 +219,13 @@ class HomeController extends Controller
                         'slug' => $tenant->slug,
                         'portal_url' => route('tenant-portal.show', ['subdomain' => $tenant->subdomain]),
                         'name' => $tenant->name,
-                        'city' => $location?->city ?? $tenant->main_city ?? 'Indonesia',
-                        'province' => $location?->province ?? $tenant->main_province ?? 'Indonesia',
+                        'regency_code' => filled($tenant->main_regency_code) ? trim((string) $tenant->main_regency_code) : null,
+                        'city' => filled($tenant->main_regency_code) && filled($tenant->main_city)
+                            ? trim((string) $tenant->main_city)
+                            : ($location?->city ?? $tenant->main_city ?? 'Indonesia'),
+                        'province' => filled($tenant->main_province_code) && filled($tenant->main_province)
+                            ? trim((string) $tenant->main_province)
+                            : ($location?->province ?? $tenant->main_province ?? 'Indonesia'),
                         'homebase' => $location?->name ?? $location?->address ?? $tenant->main_address ?? $tenant->address ?? 'Informasi lokasi belum tersedia',
                         'ku' => 'Kelompok usia pemain',
                         'head_coach' => 'Informasi pelatih tersedia di profil',

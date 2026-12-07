@@ -163,3 +163,48 @@ test('unified login rejects inactive accounts across all guards and wrong creden
         ->and(auth('lts')->check())->toBeFalse()
         ->and(auth('platform')->check())->toBeFalse();
 });
+
+test('marketing header shows Dashboard button targeting the active session panel and Masuk for guests', function (): void {
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('SSB Resmi Terverifikasi')
+        ->assertSee('href="' . url('/app/login') . '"', false)
+        ->assertSee('Masuk');
+
+    $tenant = Tenant::factory()->create();
+    $ssbUser = User::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'is_active' => true,
+    ]);
+    $adminRole = Role::query()->create([
+        'tenant_id' => $tenant->getKey(),
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $ssbUser->roles()->attach($adminRole->getKey());
+
+    $this->actingAs($ssbUser, 'web')
+        ->get('/')
+        ->assertOk()
+        ->assertSee('href="' . url('/app') . '"', false)
+        ->assertSee('Dashboard');
+
+    auth('web')->logout();
+
+    $ltsUser = LtsUser::factory()->create(['is_active' => true]);
+    $this->actingAs($ltsUser, 'lts')
+        ->get('/')
+        ->assertOk()
+        ->assertSee('href="' . url('/lts') . '"', false)
+        ->assertSee('Dashboard');
+
+    auth('lts')->logout();
+
+    $platformUser = PlatformUser::factory()->create(['is_active' => true]);
+    $this->actingAs($platformUser, 'platform')
+        ->get('/')
+        ->assertOk()
+        ->assertSee('href="' . url('/platform') . '"', false)
+        ->assertSee('Dashboard');
+});

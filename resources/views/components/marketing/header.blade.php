@@ -8,12 +8,28 @@
         return $isTenantPortal ? $platformOrigin . '/' . ltrim($path, '/') : url($path);
     };
     $loginUrl = $platformPath('/app/login');
+    $dashboardUrl = null;
+    $webUser = auth('web')->user();
+    $ltsUser = auth('lts')->user();
+    $platformUser = auth('platform')->user();
+
+    if ($webUser instanceof \App\Models\User && $webUser->canAccessPanel(\Filament\Facades\Filament::getPanel('ssb'))) {
+        $dashboardUrl = $platformPath('/app');
+    } elseif ($ltsUser instanceof \App\Models\LtsUser && $ltsUser->canAccessPanel(\Filament\Facades\Filament::getPanel('lts'))) {
+        $dashboardUrl = $platformPath('/lts');
+    } elseif ($platformUser instanceof \App\Models\PlatformUser && $platformUser->canAccessPanel(\Filament\Facades\Filament::getPanel('platform'))) {
+        $dashboardUrl = $platformPath('/platform');
+    }
+
+    $hasDashboardSession = $dashboardUrl !== null;
+    $authActionUrl = $dashboardUrl ?? $loginUrl;
+    $authActionLabel = $hasDashboardSession ? 'Dashboard' : 'Masuk';
     $isHome = request()->routeIs('home');
     $homeUrl = $platformRoute('home');
     $links = [
         ['id' => 'beranda', 'href' => $isHome ? '#main-content' : $homeUrl . '#main-content', 'label' => 'Beranda', 'active' => false],
-        ['id' => 'fitur', 'href' => $isHome ? '#fitur' : $homeUrl . '#fitur', 'label' => 'Fitur', 'active' => false],
         ['id' => 'temukan-ssb', 'href' => $isHome ? '#temukan-ssb' : $homeUrl . '#temukan-ssb', 'label' => 'Temukan SSB', 'active' => false],
+        ['id' => 'fitur', 'href' => $isHome ? '#fitur' : $homeUrl . '#fitur', 'label' => 'Fitur', 'active' => false],
     ];
     $links = array_merge($links, [
         ['id' => 'join-ssb', 'href' => $platformRoute('tenant-applications.create'), 'label' => 'Daftar SSB', 'active' => request()->routeIs('tenant-applications.*')],
@@ -43,6 +59,7 @@
             }
 
             window.addEventListener('scroll', this.scrollListener, { passive: true })
+            window.addEventListener('hashchange', this.scrollListener, { passive: true })
         },
         updateActiveTab() {
             const sections = Array.from(document.querySelectorAll('[data-nav-section]'))
@@ -94,11 +111,20 @@
         {{-- Right CTA / Action Button --}}
         <div class="pointer-events-auto flex items-center gap-3">
             <a
-                href="{{ $loginUrl }}"
-                rel="prefetch"
-                class="hidden h-10 items-center justify-center rounded-full bg-[#C91D2E] px-7 text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all duration-200 hover:bg-[#a81524] hover:shadow-lg hover:shadow-red-900/20 active:scale-95 md:inline-flex"
+                href="{{ $authActionUrl }}"
+                @if (! $hasDashboardSession) rel="prefetch" @endif
+                @class([
+                    'hidden h-10 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:shadow-lg active:scale-95 md:inline-flex',
+                    'bg-[#293B91] shadow-blue-900/15 hover:bg-[#1f2d70] hover:shadow-blue-900/20' => $hasDashboardSession,
+                    'bg-[#C91D2E] px-7 shadow-red-900/15 hover:bg-[#a81524] hover:shadow-red-900/20' => ! $hasDashboardSession,
+                ])
             >
-                Masuk
+                @if ($hasDashboardSession)
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+                    </svg>
+                @endif
+                <span>{{ $authActionLabel }}</span>
             </a>
 
             {{-- Mobile Menu Trigger --}}
@@ -158,11 +184,15 @@
 
             <div class="mt-auto border-t border-slate-100 p-4">
                 <a
-                    href="{{ $loginUrl }}"
-                    rel="prefetch"
-                    class="flex h-11 w-full items-center justify-center rounded-full bg-[#C91D2E] text-sm font-semibold text-white shadow-md shadow-red-900/15 transition-all hover:bg-[#a81524]"
+                    href="{{ $authActionUrl }}"
+                    @if (! $hasDashboardSession) rel="prefetch" @endif
+                    @class([
+                        'flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-white shadow-md transition-all',
+                        'bg-[#293B91] shadow-blue-900/15 hover:bg-[#1f2d70]' => $hasDashboardSession,
+                        'bg-[#C91D2E] shadow-red-900/15 hover:bg-[#a81524]' => ! $hasDashboardSession,
+                    ])
                 >
-                    Masuk
+                    <span>{{ $authActionLabel }}</span>
                 </a>
             </div>
         </div>

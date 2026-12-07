@@ -8,6 +8,9 @@ interface AdministrativeRegionProvider
     public function provinces(): array;
 
     /** @return list<array{code: string, name: string}> */
+    public function allRegencies(): array;
+
+    /** @return list<array{code: string, name: string}> */
     public function regencies(string $provinceCode): array;
 
     /** @return list<array{code: string, name: string}> */

@@ -181,6 +181,68 @@ test('a pending SSB request with the same contact email cannot be submitted twic
     $this->assertDatabaseCount('tenant_applications', 1);
 });
 
+test('SSB application WhatsApp field blocks text input, validates Indonesian phone format, and enforces database uniqueness', function (): void {
+    seedTenantApplicationRegionData();
+
+    $this->get(route('tenant-applications.create'))
+        ->assertOk()
+        ->assertSee('data-whatsapp-input', false)
+        ->assertSee('pattern="^\+?[0-9]{8,16}$"', false);
+
+    // Rejects alphabetic text and malformed/short phone strings
+    foreach (['cscssscs', '0812abc3456', '12345'] as $invalidPhone) {
+        $this->from(route('tenant-applications.create'))
+            ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+                'phone' => $invalidPhone,
+            ]))
+            ->assertSessionHasErrors(['phone']);
+    }
+
+    expect(TenantApplication::query()->count())->toBe(0);
+
+    // Existing active SSB tenant phone (stored with hyphens) blocks duplicate registration across format variants
+    Tenant::factory()->create([
+        'phone' => '0812-9988-7766',
+        'status' => 'active',
+    ]);
+
+    $this->from(route('tenant-applications.create'))
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+            'phone' => '+6281299887766',
+        ]))
+        ->assertSessionHasErrors(['phone']);
+
+    // Rejected application does NOT block re-applying with the same WhatsApp number
+    makeTenantApplication([
+        'email' => 'rejected@example.test',
+        'subdomain' => 'ssb-ditolak',
+        'phone' => '+6281377776666',
+        'status' => TenantApplication::STATUS_REJECTED,
+    ]);
+
+    // Valid local format normalizes to E.164 when stored
+    $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
+        'email' => 'baru@garudamuda.example',
+        'subdomain' => 'garuda-baru',
+        'phone' => '081377776666',
+    ]))->assertRedirect(route('tenant-applications.submitted'));
+
+    $this->assertDatabaseHas('tenant_applications', [
+        'subdomain' => 'garuda-baru',
+        'phone' => '+6281377776666',
+        'status' => TenantApplication::STATUS_PENDING,
+    ]);
+
+    // Duplicate against an existing pending/approved application (08 vs +62) is blocked
+    $this->from(route('tenant-applications.create'))
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+            'email' => 'lain@garudamuda.example',
+            'subdomain' => 'garuda-lain',
+            'phone' => '+6281377776666',
+        ]))
+        ->assertSessionHasErrors(['phone']);
+});
+
 test('only LTS admins can review SSB applications', function (): void {
     $this->get(route('tenant-applications.create'))->assertOk();
     $this->get('/lts/tenant-applications')->assertRedirect();
