@@ -7,6 +7,7 @@ use App\Enums\CompetitionRosterStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
+use App\Enums\MatchEventType;
 use App\Filament\Lts\Pages\CompetitionBracket as CompetitionBracketPage;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages\ViewCompetitionMatchOperations;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\RelationManagers\MatchEventsRelationManager;
@@ -645,4 +646,124 @@ test('updating other fields or unfeaturing does not change the featured competit
 test('competition featured flag defaults to false and persists when set', function (): void {
     expect(Competition::factory()->create(['is_featured' => true])->refresh()->is_featured)->toBeTrue()
         ->and(Competition::factory()->create()->refresh()->is_featured)->toBeFalse();
+});
+
+function addAwayBenchPlayer(CompetitionRoster $awayRoster): CompetitionRoster
+{
+    $student = Student::factory()->create(['tenant_id' => $awayRoster->entry->tenant_id, 'name' => 'Garuda Bench']);
+    $bench = CompetitionRoster::factory()->create(['competition_entry_id' => $awayRoster->competition_entry_id, 'student_id' => $student->getKey()]);
+    CompetitionRoster::query()->whereKey($bench->getKey())->update(['status' => CompetitionRosterStatus::Verified->value]);
+
+    return $bench->refresh();
+}
+
+function putInLineup(CompetitionMatch $match, CompetitionRoster $roster, string $role): void
+{
+    $lineup = new MatchLineup(['competition_roster_id' => $roster->getKey(), 'role' => $role, 'is_captain' => false, 'sort_order' => 1]);
+    $lineup->competition_match_id = $match->getKey();
+    $lineup->authorizeMutation();
+    $lineup->save();
+}
+
+test('result form records a full chronology: cards and substitutions, not only goals', function (): void {
+    [$actor, $match, , $awayRoster] = cupMatchAwaitingResult();
+    $bench = addAwayBenchPlayer($awayRoster);
+    putInLineup($match, $awayRoster, 'starter');
+    putInLineup($match, $bench, 'substitute');
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $times = [
+        'actual_started_at' => $match->actual_started_at->format('Y-m-d H:i:s'),
+        'actual_ended_at' => $match->actual_ended_at->format('Y-m-d H:i:s'),
+    ];
+    $awayEntryId = $awayRoster->competition_entry_id;
+
+    Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('saveResultDraft', [
+            ...$times,
+            'goals' => [
+                ['type' => 'yellow_card', 'competition_entry_id' => $awayEntryId, 'competition_roster_id' => $awayRoster->getKey(), 'period' => 'regular_time', 'minute' => 30],
+                ['type' => 'substitution', 'competition_entry_id' => $awayEntryId, 'competition_roster_id' => $awayRoster->getKey(), 'secondary_competition_roster_id' => $bench->getKey(), 'period' => 'regular_time', 'minute' => 60],
+            ],
+        ])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Draf hasil disimpan');
+
+    $events = MatchEvent::query()->where('competition_match_id', $match->getKey())->orderBy('minute')->get();
+    $substitution = $events->firstWhere('type.value', 'substitution');
+
+    expect($events->pluck('type.value')->all())->toBe(['goal', 'yellow_card', 'substitution'])
+        ->and((string) $substitution->primary_competition_roster_id)->toBe((string) $awayRoster->getKey())
+        ->and((string) $substitution->secondary_competition_roster_id)->toBe((string) $bench->getKey());
+
+    $draft = MatchResult::query()->where('competition_match_id', $match->getKey())->firstOrFail();
+
+    expect($draft->home_score)->toBe(1)->and($draft->away_score)->toBe(0);
+});
+
+test('result form rejects a substitution when the players are not in the match lineup', function (): void {
+    [$actor, $match, , $awayRoster] = cupMatchAwaitingResult();
+    $bench = addAwayBenchPlayer($awayRoster);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('saveResultDraft', [
+            'actual_started_at' => $match->actual_started_at->format('Y-m-d H:i:s'),
+            'actual_ended_at' => $match->actual_ended_at->format('Y-m-d H:i:s'),
+            'goals' => [
+                ['type' => 'substitution', 'competition_entry_id' => $awayRoster->competition_entry_id, 'competition_roster_id' => $awayRoster->getKey(), 'secondary_competition_roster_id' => $bench->getKey(), 'period' => 'regular_time', 'minute' => 60],
+            ],
+        ])
+        ->assertNotified('Gagal menyimpan draf hasil');
+
+    expect(MatchEvent::query()->where('competition_match_id', $match->getKey())->count())->toBe(1);
+});
+
+test('the result form chronology offers every event type', function (): void {
+    [$actor, $match] = cupMatchAwaitingResult();
+
+    $this->actingAs($actor, 'lts');
+
+    $repeater = MatchResultFormSupport::goalsRepeater($match);
+    $type = collect($repeater->getDefaultChildComponents())->first(fn ($component) => $component->getName() === 'type');
+
+    expect($repeater->getLabel())->toBe('Kronologi yang belum tercatat')
+        ->and(array_keys($type->getOptions()))->toEqualCanonicalizing(array_map(fn (MatchEventType $case): string => $case->value, MatchEventType::cases()));
+});
+
+test('the live bracket form uses the same full chronology: cards and substitutions are recorded with the result', function (): void {
+    [$actor, $match, , $awayRoster] = cupMatchAwaitingResult();
+    $bench = addAwayBenchPlayer($awayRoster);
+    putInLineup($match, $awayRoster, 'starter');
+    putInLineup($match, $bench, 'substitute');
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Live->value]);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $awayEntryId = $awayRoster->competition_entry_id;
+
+    Livewire::test(CompetitionBracketPage::class)
+        ->set('categoryId', $match->competition_category_id)
+        ->callAction('liveMatchInput', [
+            'events' => [
+                ['type' => 'yellow_card', 'competition_entry_id' => $awayEntryId, 'competition_roster_id' => $awayRoster->getKey(), 'period' => 'regular_time', 'minute' => 30],
+                ['type' => 'substitution', 'competition_entry_id' => $awayEntryId, 'competition_roster_id' => $awayRoster->getKey(), 'secondary_competition_roster_id' => $bench->getKey(), 'period' => 'regular_time', 'minute' => 60],
+            ],
+            'penalties_played' => false,
+        ], ['matchId' => $match->getKey()])
+        ->assertHasNoActionErrors();
+
+    $types = MatchEvent::query()->where('competition_match_id', $match->getKey())->orderBy('minute')->pluck('type')->map(fn ($type) => $type->value)->all();
+
+    expect($types)->toBe(['goal', 'yellow_card', 'substitution'])
+        ->and($match->fresh()->status)->toBe(CompetitionMatchStatus::Completed);
+
+    $repeater = MatchResultFormSupport::eventsRepeater($match);
+
+    expect($repeater->getLabel())->toBe('Kejadian pertandingan');
 });

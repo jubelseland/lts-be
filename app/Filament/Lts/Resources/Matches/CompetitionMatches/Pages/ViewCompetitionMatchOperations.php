@@ -122,7 +122,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->color('success')
                 ->requiresConfirmation()
                 ->modalHeading('Konfirmasi hasil resmi')
-                ->modalDescription('Skor dihitung otomatis dari kronologi gol dan akan menjadi hasil resmi yang mengisi slot pemenang/kalah pada bagan. Tambahkan gol yang belum tercatat dan isi adu penalti jika seri di babak gugur.')
+                ->modalDescription('Skor dihitung otomatis dari kronologi gol dan akan menjadi hasil resmi yang mengisi slot pemenang/kalah pada bagan. Lengkapi kronologi (gol, kartu, pergantian pemain) yang belum tercatat dan isi adu penalti jika seri di babak gugur.')
                 ->modalSubmitActionLabel('Konfirmasi Hasil')
                 ->modalCancelActionLabel('Batal')
                 ->schema(fn (CompetitionMatch $record): array => self::resultSchema($record))

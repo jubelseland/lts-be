@@ -42,12 +42,13 @@ class MatchEventService
     }
 
     /**
-     * Mencatat gol yang belum tercatat saat pencatat hasil mengisi hasil akhir (status Menunggu Hasil).
+     * Mencatat kejadian (gol, kartu, pergantian pemain) yang belum tercatat saat pencatat hasil
+     * mengisi hasil akhir (status Menunggu Hasil). Seluruh kronologi divalidasi ulang setelahnya.
      *
      * @param  list<array{type: string, competition_entry_id: string, primary_competition_roster_id: string|null, secondary_competition_roster_id: string|null, minute: int|string, stoppage_minute: int|string|null, notes: string|null}>  $goals
      * @return list<MatchEvent>
      */
-    public function createGoalsForResult(CompetitionMatch $match, array $goals, LtsUser $actor): array
+    public function createEventsForResult(CompetitionMatch $match, array $goals, LtsUser $actor): array
     {
         $this->authorize($actor);
 
@@ -55,16 +56,12 @@ class MatchEventService
             $lockedMatch = $this->lockMatchWithStatus(
                 $match,
                 CompetitionMatchStatus::AwaitingResult,
-                'Gol hanya dapat ditambahkan saat pertandingan menunggu hasil.',
+                'Kejadian hanya dapat ditambahkan saat pertandingan menunggu hasil.',
             );
             $sequence = (int) $lockedMatch->events()->max('sequence_number');
             $created = [];
 
             foreach ($goals as $goal) {
-                if (! in_array($goal['type'], [MatchEventType::Goal->value, MatchEventType::OwnGoal->value], true)) {
-                    throw ValidationException::withMessages(['goals' => 'Hanya gol dan gol bunuh diri yang dapat ditambahkan saat mengisi hasil.']);
-                }
-
                 $event = new MatchEvent($this->normalizePayload($lockedMatch, $goal));
                 $event->forceFill([
                     'competition_match_id' => $lockedMatch->getKey(),

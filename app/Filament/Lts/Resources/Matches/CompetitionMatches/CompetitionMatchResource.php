@@ -33,20 +33,15 @@ class CompetitionMatchResource extends LtsResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Kompetisi';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 4;
 
-    protected static ?string $navigationLabel = 'Pertandingan';
+    protected static ?string $navigationLabel = 'Match Monitor';
 
     protected static ?string $modelLabel = 'pertandingan';
 
     protected static ?string $pluralModelLabel = 'pertandingan';
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedTrophy;
-
-    public static function shouldRegisterNavigation(): bool
-    {
-        return false;
-    }
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRadio;
 
     public static function form(Schema $schema): Schema
     {

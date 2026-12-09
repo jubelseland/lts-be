@@ -13,6 +13,7 @@ use App\Models\MatchEvent;
 use App\Models\MatchResult;
 use App\Support\TenantLogoStorage;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 class MatchLiveSnapshotService
@@ -59,7 +60,18 @@ class MatchLiveSnapshotService
             ->orderBy('match_number')
             ->limit(60);
 
-        $matches = $query->get();
+        return array_values($this->forMatches($query->get()));
+    }
+
+    /**
+     * Menyusun snapshot sekaligus (batch) untuk sekumpulan pertandingan, mis. halaman tabel Match Monitor.
+     *
+     * @param  EloquentCollection<int, CompetitionMatch>  $matches
+     * @return array<string, array<string, mixed>> snapshot per id pertandingan
+     */
+    public function forMatches(EloquentCollection $matches): array
+    {
+        $matches->loadMissing(['category.competition', 'group', 'round', 'homeEntry.tenant', 'awayEntry.tenant', 'venue', 'result']);
         $provisionalMatches = $matches->filter(fn (CompetitionMatch $match): bool => in_array(
             $match->status,
             [CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult],
@@ -74,11 +86,11 @@ class MatchLiveSnapshotService
         $this->loadTimelines($timelineMatches);
 
         return $matches
-            ->map(fn (CompetitionMatch $match): array => $this->present($match, $scores[(string) $match->getKey()] ?? [
+            ->mapWithKeys(fn (CompetitionMatch $match): array => [(string) $match->getKey() => $this->present($match, $scores[(string) $match->getKey()] ?? [
                 'home_goals' => 0,
                 'away_goals' => 0,
                 'label' => 'Skor sementara',
-            ]))
+            ])])
             ->all();
     }
 

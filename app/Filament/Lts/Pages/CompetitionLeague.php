@@ -6,13 +6,11 @@ use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
-use App\Enums\MatchEventType;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
-use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\CompetitionGroupService;
@@ -27,7 +25,6 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -530,7 +527,7 @@ class CompetitionLeague extends Page
 
                 if ($match->status === CompetitionMatchStatus::Scheduled) {
                     $matchService->start($match, $actor);
-                    Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol dan kartu di formulir ini.')->send();
+                    Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol, kartu, dan pergantian pemain di formulir ini.')->send();
                     $this->replaceMountedAction('liveMatchInput', ['matchId' => (string) $match->getKey()]);
 
                     return;
@@ -573,7 +570,7 @@ class CompetitionLeague extends Page
                                 'type' => $event['type'],
                                 'competition_entry_id' => $event['competition_entry_id'],
                                 'primary_competition_roster_id' => $event['competition_roster_id'],
-                                'secondary_competition_roster_id' => null,
+                                'secondary_competition_roster_id' => filled($event['secondary_competition_roster_id'] ?? null) ? $event['secondary_competition_roster_id'] : null,
                                 'minute' => $minute,
                                 'stoppage_minute' => $stoppageMinute,
                                 'notes' => null,
@@ -647,55 +644,7 @@ class CompetitionLeague extends Page
 
         if ($match->status === CompetitionMatchStatus::Live) {
             return [
-                Repeater::make('events')->label('Kejadian pertandingan')
-                    ->helperText('Tambahkan satu baris untuk setiap gol atau kartu, lalu tentukan tim, pemain, dan menit kejadian.')
-                    ->schema([
-                        Select::make('type')->label('Kejadian')->options([
-                            MatchEventType::Goal->value => 'Gol',
-                            MatchEventType::OwnGoal->value => 'Gol bunuh diri',
-                            MatchEventType::YellowCard->value => 'Kartu kuning',
-                            MatchEventType::RedCard->value => 'Kartu merah',
-                        ])->required()->default(MatchEventType::Goal->value)->live()
-                            ->afterStateUpdated(function (Set $set): void {
-                                $set('competition_entry_id', null);
-                                $set('competition_roster_id', null);
-                            }),
-                        Select::make('competition_entry_id')->label(fn (Get $get): string => $get('type') === MatchEventType::OwnGoal->value
-                            ? 'Tim yang mendapat gol'
-                            : 'Tim')->options([
-                                (string) $match->home_entry_id => $match->homeEntry?->participantLabel() ?? 'Tim kandang',
-                                (string) $match->away_entry_id => $match->awayEntry?->participantLabel() ?? 'Tim tandang',
-                            ])->required()->live()->afterStateUpdated(fn (Set $set): mixed => $set('competition_roster_id', null)),
-                        Select::make('competition_roster_id')->label(fn (Get $get): string => $get('type') === MatchEventType::Goal->value
-                            ? 'Pencetak gol'
-                            : ($get('type') === MatchEventType::OwnGoal->value ? 'Pemain pencetak gol bunuh diri' : 'Pemain penerima kartu'))
-                            ->searchable()->required()->live()->disabled(fn (Get $get): bool => blank($get('competition_entry_id')))
-                            ->options(fn (Get $get): array => $this->goalScorerOptions(
-                                $match,
-                                $this->eventPlayerEntryId($match, $get('type'), $get('competition_entry_id')),
-                                '',
-                                4,
-                            ))
-                            ->getSearchResultsUsing(fn (Get $get, string $search): array => $this->goalScorerOptions(
-                                $match,
-                                $this->eventPlayerEntryId($match, $get('type'), $get('competition_entry_id')),
-                                $search,
-                                50,
-                            ))
-                            ->getOptionLabelUsing(fn (Get $get, $value): ?string => $this->goalScorerLabel(
-                                $match,
-                                $this->eventPlayerEntryId($match, $get('type'), $get('competition_entry_id')),
-                                $value,
-                            )),
-                        Select::make('period')->label('Babak')->options([
-                            'regular_time' => 'Waktu normal (1–90 menit)',
-                            'extra_time_first' => 'Perpanjangan 1 (15 menit)',
-                            'extra_time_second' => 'Perpanjangan 2 (15 menit)',
-                        ])->required()->default('regular_time'),
-                        TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->required()->live(onBlur: true),
-                        TextInput::make('stoppage_minute')->label('Tambahan menit (opsional)')
-                            ->numeric()->integer()->minValue(1)->maxValue(10)->live(onBlur: true),
-                    ])->live()->defaultItems(0)->addActionLabel('Tambah gol atau kartu')->columns(2)->reorderable(false),
+                MatchResultFormSupport::eventsRepeater($match),
                 MatchResultFormSupport::liveEventsPreview($match),
                 Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 Toggle::make('penalties_played')->label('Ada adu penalti')->default(false)->live()
@@ -827,7 +776,7 @@ class CompetitionLeague extends Page
             CompetitionMatchStatus::Draft => 'Atur jadwal pertandingan ini.',
             CompetitionMatchStatus::Postponed => 'Pilih jadwal pengganti untuk pertandingan yang ditunda.',
             CompetitionMatchStatus::Scheduled => 'Mulai pertandingan kapan saja. Waktu jadwal tidak membatasi waktu mulai.',
-            CompetitionMatchStatus::Live => 'Catat gol dan kartu. Waktu selesai dihitung otomatis dari durasi pertandingan.',
+            CompetitionMatchStatus::Live => 'Catat gol, kartu, dan pergantian pemain. Waktu selesai dihitung otomatis dari durasi pertandingan.',
             CompetitionMatchStatus::AwaitingResult => 'Isi dan konfirmasi hasil pertandingan.',
             default => 'Pertandingan ini tidak dapat diubah.',
         };
@@ -841,47 +790,6 @@ class CompetitionLeague extends Page
             CompetitionMatchStatus::Scheduled => 'Mulai pertandingan',
             CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult => 'Konfirmasi hasil',
             default => 'Tutup',
-        };
-    }
-
-    /** @return array<string, string> */
-    private function goalScorerOptions(CompetitionMatch $match, mixed $entryId, string $search, int $limit): array
-    {
-        if (! is_string($entryId) || ! in_array($entryId, [(string) $match->home_entry_id, (string) $match->away_entry_id], true)) {
-            return [];
-        }
-
-        $rosters = CompetitionRoster::query()->verified()->where('competition_entry_id', $entryId);
-
-        if (filled($search)) {
-            $rosters->whereHas('student', fn (Builder $query): Builder => $query
-                ->whereRaw('LOWER(name) LIKE ?', ['%' . mb_strtolower(addcslashes($search, '%_\\')) . '%']));
-        }
-
-        return $rosters->with('student')->orderBy('student_id')->limit($limit)->get()
-            ->mapWithKeys(fn (CompetitionRoster $roster): array => [$roster->getKey() => $roster->studentName()])->all();
-    }
-
-    private function goalScorerLabel(CompetitionMatch $match, mixed $entryId, mixed $rosterId): ?string
-    {
-        if (! is_string($entryId) || ! is_string($rosterId)) {
-            return null;
-        }
-
-        return CompetitionRoster::query()->verified()->whereKey($rosterId)->where('competition_entry_id', $entryId)
-            ->with('student')->first()?->studentName();
-    }
-
-    private function eventPlayerEntryId(CompetitionMatch $match, mixed $type, mixed $entryId): mixed
-    {
-        if ($type !== MatchEventType::OwnGoal->value || ! is_string($entryId)) {
-            return $entryId;
-        }
-
-        return match ($entryId) {
-            (string) $match->home_entry_id => (string) $match->away_entry_id,
-            (string) $match->away_entry_id => (string) $match->home_entry_id,
-            default => null,
         };
     }
 

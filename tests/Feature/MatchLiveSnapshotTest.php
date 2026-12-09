@@ -148,7 +148,7 @@ it('denies the internal monitor to LTS users without matches.view', function ():
 
     $this->actingAs($unauthorized, 'lts');
     Filament::setCurrentPanel(Filament::getPanel('lts'));
-    $this->get('/lts/match-monitor')->assertForbidden();
+    $this->get('/lts/matches?tampilan=kartu')->assertForbidden();
 });
 
 it('allows matches.view users to read the monitor without mutation controls', function (): void {
@@ -162,7 +162,7 @@ it('allows matches.view users to read the monitor without mutation controls', fu
 
     $this->actingAs($viewer, 'lts');
     Filament::setCurrentPanel(Filament::getPanel('lts'));
-    $this->get('/lts/match-monitor')
+    $this->get('/lts/matches?tampilan=kartu')
         ->assertOk()
         ->assertSee('Match Monitor')
         ->assertSee('Skor sementara')

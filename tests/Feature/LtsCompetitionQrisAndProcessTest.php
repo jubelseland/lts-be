@@ -10,7 +10,6 @@ use App\Filament\App\Resources\CompetitionRegistrations\Pages\ManageCompetitionR
 use App\Filament\Lts\Pages\CompetitionBracket;
 use App\Filament\Lts\Pages\CompetitionLeague;
 use App\Filament\Lts\Pages\CompetitionStandings;
-use App\Filament\Lts\Pages\MatchMonitor;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
 use App\Filament\Lts\Resources\Competitions\CompetitionResource;
 use App\Filament\Lts\Resources\Competitions\Qris\CompetitionQrisResource;
@@ -19,6 +18,7 @@ use App\Filament\Lts\Resources\CompetitionTemplates\CompetitionTemplateResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages\ListCompetitionEntries;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
+use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Filament\Lts\Resources\Rosters\CompetitionRosterResource;
 use App\Livewire\Lts\CompetitionEntryReviewRoster;
 use App\Models\AgeClass;
@@ -654,8 +654,8 @@ test('LTS sidebar splits competition items across Master Data Kompetisi, Kompeti
         ->and(CompetitionLeague::getNavigationSort())->toBe(2)
         ->and(CompetitionStandings::getNavigationGroup())->toBe('Kompetisi')
         ->and(CompetitionStandings::getNavigationSort())->toBe(3)
-        ->and(MatchMonitor::getNavigationGroup())->toBe('Kompetisi')
-        ->and(MatchMonitor::getNavigationSort())->toBe(4)
+        ->and(CompetitionMatchResource::getNavigationGroup())->toBe('Kompetisi')
+        ->and(CompetitionMatchResource::getNavigationSort())->toBe(4)
         ->and(CompetitionEntryResource::getNavigationGroup())->toBe('Keuangan Kompetisi')
         ->and(CompetitionQrisResource::getNavigationGroup())->toBe('Keuangan Kompetisi')
         ->and(CompetitionQrisResource::getNavigationSort())->toBe(4);

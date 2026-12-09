@@ -18,6 +18,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,6 +66,10 @@ class MatchEventsRelationManager extends RelationManager
             ->recordActions([
                 Action::make('editEvent')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->color('primary')
+                    ->iconButton()
+                    ->tooltip('Koreksi peristiwa')
                     ->schema($this->eventSchema())
                     ->fillForm(fn (MatchEvent $record): array => [
                         'type' => $record->type->value,
@@ -83,7 +88,10 @@ class MatchEventsRelationManager extends RelationManager
                     )),
                 Action::make('deleteEvent')
                     ->label('Hapus peristiwa')
+                    ->icon(Heroicon::OutlinedTrash)
                     ->color('danger')
+                    ->iconButton()
+                    ->tooltip('Hapus peristiwa')
                     ->requiresConfirmation()
                     ->modalDescription('Kronologi akan dihitung ulang. Penghapusan ditolak bila membuat peristiwa berikutnya tidak valid.')
                     ->visible(fn (): bool => $this->canManageEvents())

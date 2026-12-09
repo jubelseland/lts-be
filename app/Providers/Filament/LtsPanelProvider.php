@@ -7,7 +7,6 @@ use App\Filament\Lts\Pages\CompetitionLeague;
 use App\Filament\Lts\Pages\CompetitionStandings;
 use App\Filament\Lts\Pages\CompetitionStatistics;
 use App\Filament\Lts\Pages\FriendlyMatches;
-use App\Filament\Lts\Pages\MatchMonitor;
 use App\Filament\Lts\Pages\Overview;
 use App\Filament\Lts\Resources\Cms\Banners\BannerResource;
 use App\Filament\Lts\Resources\Cms\NewsArticles\NewsArticleResource;
@@ -146,7 +145,6 @@ class LtsPanelProvider extends PanelProvider
             ])
             ->pages([
                 Overview::class,
-                MatchMonitor::class,
                 CompetitionStandings::class,
                 CompetitionStatistics::class,
                 CompetitionBracket::class,

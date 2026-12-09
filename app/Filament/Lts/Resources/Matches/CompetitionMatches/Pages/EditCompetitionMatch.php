@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages;
 
 use App\Enums\CompetitionMatchStatus;
+use App\Filament\Lts\Resources\Matches\CompetitionMatches\Actions\CompetitionMatchLifecycleActions;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionGroup;
@@ -11,14 +12,35 @@ use App\Models\CompetitionRound;
 use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\CompetitionMatchService;
-use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 class EditCompetitionMatch extends EditRecord
 {
     protected static string $resource = CompetitionMatchResource::class;
+
+    /**
+     * Setelah draf dijadwalkan atau dibatalkan, request Livewire susulan dari halaman yang sama
+     * tidak boleh dijawab 403; perubahan sudah tersimpan dan penyimpanan form tetap ditolak.
+     */
+    public function hydrate(): void
+    {
+        if ($this->record instanceof CompetitionMatch && $this->hasLeftDraft($this->record)) {
+            return;
+        }
+
+        parent::hydrate();
+    }
+
+    private function hasLeftDraft(Model $record): bool
+    {
+        return $record instanceof CompetitionMatch
+            && $record->status !== CompetitionMatchStatus::Draft
+            && CompetitionMatchResource::canView($record);
+    }
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
@@ -72,17 +94,26 @@ class EditCompetitionMatch extends EditRecord
             : [];
     }
 
+    public function getSubheading(): ?string
+    {
+        if (! $this->record instanceof CompetitionMatch) {
+            return null;
+        }
+
+        return 'Pertandingan #' . $this->record->match_number . ' · Status: ' . $this->record->status->getLabel()
+            . '. Simpan perubahan dahulu sebelum menjadwalkan atau mengubah status.';
+    }
+
     protected function getHeaderActions(): array
     {
+        $toOperations = fn (): mixed => $this->redirect(CompetitionMatchResource::getUrl('operations', ['record' => $this->record]));
+
         return [
-            Action::make('deleteDraft')->label('Hapus draf')->color('danger')->requiresConfirmation()
-                ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::Draft && CompetitionMatchResource::canCreate())
-                ->action(function (CompetitionMatch $record, CompetitionMatchService $service): void {
-                    $actor = auth('lts')->user();
-                    abort_unless($actor instanceof LtsUser, 403);
-                    $service->deleteDraft($record, $actor);
-                    $this->redirect(CompetitionMatchResource::getUrl('index'));
-                }),
+            CompetitionMatchLifecycleActions::schedule(iconOnly: false, afterSuccess: $toOperations),
+            ActionGroup::make([
+                CompetitionMatchLifecycleActions::changeStatus(afterSuccess: $toOperations),
+                CompetitionMatchLifecycleActions::deleteDraft(iconOnly: false, afterSuccess: fn (): mixed => $this->redirect(CompetitionMatchResource::getUrl('index'))),
+            ])->label('Aksi lainnya')->icon(Heroicon::OutlinedEllipsisVertical)->button()->color('gray'),
         ];
     }
 

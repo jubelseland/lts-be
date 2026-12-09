@@ -98,6 +98,7 @@ Route::get('firebase-messaging-sw.js', FirebaseMessagingServiceWorkerController:
 
 Route::redirect('/login', '/app/login')->name('login');
 Route::redirect('/login-redirect', '/app/login')->name('login-redirect');
+Route::redirect('/lts/match-monitor', '/lts/matches');
 
 Route::get('/lts/player-documents/{document}/download', LtsPlayerDocumentDownloadController::class)
     ->middleware('auth:lts')
