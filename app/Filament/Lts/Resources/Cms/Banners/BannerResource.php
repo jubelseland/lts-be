@@ -57,7 +57,7 @@ class BannerResource extends CmsResource
             TextInput::make('alt_text')->label('Teks alternatif')->required()->maxLength(255),
             TextInput::make('cta_label')->label('Teks tombol')->maxLength(120), TextInput::make('cta_url')->label('URL tombol')->rules([new SafeCmsUrl(allowRelative: true)])->maxLength(2048),
             Toggle::make('is_active')->label('Aktif')->default(true), DateTimePicker::make('starts_at')->label('Mulai tayang')->seconds(false),
-            DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'), TextInput::make('sort_order')->numeric()->default(0)->minValue(0),
+            DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'), TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0)->minValue(0),
         ])->columns(2)]);
     }
 

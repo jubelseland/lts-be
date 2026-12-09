@@ -56,7 +56,7 @@ class MatchPlayerStateService
         $participantIds = [(string) $match->home_entry_id, (string) $match->away_entry_id];
 
         if (! in_array($entryId, $participantIds, true)) {
-            $this->invalidTimeline('Event team is not a participant in the match.');
+            $this->invalidTimeline('Tim pada kejadian ini bukan peserta pertandingan.');
         }
 
         $primaryId = $event->primary_competition_roster_id === null ? null : (string) $event->primary_competition_roster_id;
@@ -87,7 +87,7 @@ class MatchPlayerStateService
             $expectedTeamId = $this->oppositeParticipantId($match, (string) $scorer->competition_entry_id);
 
             if ($entryId !== $expectedTeamId) {
-                $this->invalidTimeline('The own-goal scoring side must be opposite the player team.');
+                $this->invalidTimeline('Tim yang dicatat mencetak gol bunuh diri harus lawan dari tim pemain.');
             }
 
             return $states;
@@ -98,7 +98,7 @@ class MatchPlayerStateService
 
             if ($cardedRoster === null || $cardedRoster->status !== CompetitionRosterStatus::Verified
                 || $secondary !== null || (string) $cardedRoster->competition_entry_id !== $entryId) {
-                $this->invalidTimeline('Card events require one verified player from the event team.');
+                $this->invalidTimeline('Kejadian kartu membutuhkan satu pemain terverifikasi dari tim pada kejadian tersebut.');
             }
 
             if ($primary === null) {
@@ -106,7 +106,7 @@ class MatchPlayerStateService
             }
 
             if (! $this->isEligiblePlayer($primary)) {
-                $this->invalidTimeline('Card events require one verified player from the event team.');
+                $this->invalidTimeline('Kejadian kartu membutuhkan satu pemain terverifikasi dari tim pada kejadian tersebut.');
             }
 
             if ($this->isDismissed($states, $primaryId)) {
@@ -128,12 +128,12 @@ class MatchPlayerStateService
             || ! $this->isEligiblePlayer($primary) || ! $this->isEligiblePlayer($secondary)
             || (string) $primary->roster->competition_entry_id !== $entryId
             || (string) $secondary->roster->competition_entry_id !== $entryId) {
-            $this->invalidTimeline('Substitutions require two different lineup players from the same event team.');
+            $this->invalidTimeline('Pergantian pemain membutuhkan dua pemain berbeda dari susunan pemain tim yang sama.');
         }
 
         if (! $this->isOnField($states, $primaryId) || $this->isDismissed($states, $primaryId)
             || $this->isOnField($states, $secondaryId) || $this->isDismissed($states, $secondaryId)) {
-            $this->invalidTimeline('The player going out must be on field and the player entering must be available off field.');
+            $this->invalidTimeline('Pemain yang keluar harus sedang berada di lapangan dan pemain yang masuk harus tersedia di luar lapangan.');
         }
 
         $states[$primaryId] = [
@@ -177,7 +177,7 @@ class MatchPlayerStateService
             return (string) $match->home_entry_id;
         }
 
-        $this->invalidTimeline('An own-goal actor must belong to a match participant.');
+        $this->invalidTimeline('Pelaku gol bunuh diri harus berasal dari peserta pertandingan.');
     }
 
     private function invalidTimeline(string $message): never

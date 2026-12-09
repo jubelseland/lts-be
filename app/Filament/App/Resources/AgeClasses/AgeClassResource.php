@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\AgeClasses;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
+use App\Models\User;
 use App\Services\NameCodeGenerator;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -22,6 +23,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class AgeClassResource extends TenantResource
@@ -98,6 +101,57 @@ class AgeClassResource extends TenantResource
                         ->validationMessages(['unique' => 'Kode kelompok usia sudah digunakan.']),
                 ]),
         ]);
+    }
+
+    /**
+     * Compact fields used to add an age group from another form's select.
+     *
+     * @return array<int, TextInput>
+     */
+    public static function quickCreateFormComponents(): array
+    {
+        return [
+            TextInput::make('name')
+                ->label('Nama Kelompok Usia')
+                ->placeholder('Contoh: Usia 12')
+                ->required()
+                ->maxLength(100),
+            TextInput::make('age')
+                ->label('Usia')
+                ->numeric()
+                ->integer()
+                ->minValue(1)
+                ->required()
+                ->unique(
+                    AgeClass::class,
+                    'age',
+                    modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth()->user()?->tenant_id),
+                )
+                ->validationMessages(['unique' => 'Kelompok usia dengan umur tersebut sudah digunakan.']),
+        ];
+    }
+
+    /**
+     * Creates an active age group for the current academy and returns its key.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function createFromQuickForm(array $data): string
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || ! static::canCreate()) {
+            throw ValidationException::withMessages(['name' => 'Anda tidak memiliki izin membuat kelompok usia.']);
+        }
+
+        $ageClass = AgeClass::query()->create([
+            'tenant_id' => $user->tenant_id,
+            'name' => trim((string) $data['name']),
+            'age' => (int) $data['age'],
+            'is_active' => true,
+        ]);
+
+        return (string) $ageClass->getKey();
     }
 
     public static function codeFromName(?string $name): string

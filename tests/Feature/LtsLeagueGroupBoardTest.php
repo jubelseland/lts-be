@@ -177,6 +177,38 @@ test('league board auto-generates groups, supports moving teams between groups, 
         ->toThrow(ValidationException::class);
 });
 
+test('league schedule generation and group removal confirm through Filament modals', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $livewire = Livewire::actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->call('selectCategory', (string) $category->getKey())
+        ->callAction('generateGroups', data: ['group_count' => '2', 'shuffle' => true]);
+
+    $livewire->mountAction('clearGroups')
+        ->assertActionMounted('clearGroups');
+
+    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('Semua grup akan dihapus');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(2);
+
+    $livewire->callMountedAction()->assertNotified('Grup dihapus');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(0);
+
+    $livewire->mountAction('generateSchedule')
+        ->assertActionMounted('generateSchedule');
+
+    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('tidak dapat digenerate ulang');
+
+    expect($category->matches()->count())->toBe(0);
+
+    $livewire->callMountedAction()->assertNotified('Jadwal Liga berhasil dibuat');
+
+    expect($category->matches()->count())->toBeGreaterThan(0);
+});
+
 test('auto-generating groups rejects counts that cannot place at least two teams in every group', function (): void {
     [$actor, , $category] = makeLeagueWithApprovedTeams(5);
 

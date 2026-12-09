@@ -78,6 +78,9 @@
                     @if ($isDraw)
                         <span class="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-600">Seri</span>
                     @endif
+                    @if ($match->result->is_walkover)
+                        <span class="mt-1 inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-rose-700">Menang WO</span>
+                    @endif
                 @elseif ($needsOfficialResult)
                     <span class="block text-xs font-bold leading-tight text-slate-500">Hasil<br>menunggu</span>
                 @else

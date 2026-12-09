@@ -47,7 +47,7 @@ test('partial database uniqueness permits terminal retries and stores no duplica
     ])))->toThrow(QueryException::class)
         ->and(Schema::hasColumn('competition_entries', 'competition_id'))->toBeFalse()
         ->and(Schema::hasColumn('competition_entries', 'normalized_display_name'))->toBeTrue()
-        ->and(CompetitionEntryStatus::cases())->toHaveCount(6);
+        ->and(CompetitionEntryStatus::cases())->toHaveCount(7);
 
     $entries = app(CompetitionEntryLifecycleService::class);
     $actor = LtsUser::factory()->create();

@@ -211,6 +211,7 @@ class MarketplaceProductResource extends TenantResource
                 ->description('Tambahkan varian hanya bila produk punya pilihan berbeda, misalnya Home/Away atau warna tertentu. Foto, ukuran, dan stok tiap varian dapat diatur sendiri.')
                 ->schema([
                     Repeater::make('variants')
+                        ->label('Varian produk')
                         ->relationship()
                         ->defaultItems(0)
                         ->schema(fn (Get $get): array => self::variantFormComponents(

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\CompetitionPaymentFeeQuoter;
 use App\Services\CompetitionPaymentProofService;
 use App\Services\TenantCompetitionRegistrationService;
+use App\Support\NotificationBody;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -210,6 +211,7 @@ class AvailableCompetitions extends Page implements HasTable
                             ->columnSpanFull(),
                     ])
                     ->action(function (
+                        Action $action,
                         Competition $record,
                         array $data,
                         TenantCompetitionRegistrationService $service,
@@ -257,6 +259,17 @@ class AvailableCompetitions extends Page implements HasTable
                         } catch (Throwable $exception) {
                             if ($payment !== null && filled($payment->proof_path)) {
                                 Storage::disk('s3')->delete($payment->proof_path);
+                            }
+
+                            if ($exception instanceof ValidationException) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Pendaftaran belum dapat dikirim')
+                                    ->body(NotificationBody::fromText(collect($exception->errors())->flatten()->unique()->implode("\n")))
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
                             }
 
                             throw $exception;

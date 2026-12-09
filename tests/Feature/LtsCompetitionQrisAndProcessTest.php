@@ -269,6 +269,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->assertMountedActionModalSee('Terima')
         ->assertMountedActionModalSee('Tolak')
         ->assertMountedActionModalDontSee('Mulai tinjau')
+        ->assertMountedActionModalDontSee('Tarik pendaftaran')
         ->callAction('accept')
         ->assertHasNoActionErrors();
 
@@ -279,6 +280,11 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->and($entryA->review_started_at)->not->toBeNull()
         ->and($entryA->reviewed_at)->not->toBeNull()
         ->and($paymentA->status)->toBe(CompetitionPaymentStatus::Verified);
+
+    Livewire::actingAs($ltsAdmin, 'lts')
+        ->test(ListCompetitionEntries::class)
+        ->mountAction(TestAction::make('review')->table($entryA))
+        ->assertMountedActionModalSee('Tarik pendaftaran');
 
     Livewire::actingAs($ltsAdmin, 'lts')
         ->test(ListCompetitionEntries::class)

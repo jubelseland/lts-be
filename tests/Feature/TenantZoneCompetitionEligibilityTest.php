@@ -246,3 +246,47 @@ test('updating LTS zone coverage automatically syncs matching tenants', function
 
     expect($tenant->fresh()->lts_zone_id)->toBeNull();
 });
+
+test('registering a team whose roster contains a student who left the squad explains why instead of staying silent', function (): void {
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12', 'is_active' => true]);
+    $competition = Competition::factory()->create([
+        'type' => CompetitionType::League,
+        'lts_region_id' => null,
+        'lts_zone_id' => null,
+    ]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $category = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'is_active' => true,
+        'registration_fee' => 0,
+    ]);
+
+    $tenant = Tenant::factory()->create(['name' => 'SSB Garuda', 'phone' => null]);
+    $admin = makeTenantAdminUserForZoneEligibility($tenant);
+    $team = makeEligibleTournamentTeam($tenant, $admin, 12);
+    StudentSquadMembership::query()->where('tenant_id', $tenant->getKey())->update([
+        'ends_at' => now()->subDay()->toDateString(),
+        'status' => StudentSquadMembership::STATUS_ENDED,
+    ]);
+
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    Livewire::test(AvailableCompetitions::class)
+        ->callAction(TestAction::make('register')->table($competition), [
+            'competition_category_id' => $category->getKey(),
+            'tournament_team_id' => $team->getKey(),
+        ])
+        ->assertNotified('Pendaftaran belum dapat dikirim');
+
+    $student = $team->rosters()->with('student')->firstOrFail()->student;
+
+    expect(fn () => app(TenantCompetitionRegistrationService::class)->register($tenant, [
+        'competition_id' => $competition->getKey(),
+        'competition_category_id' => $category->getKey(),
+        'tournament_team_id' => $team->getKey(),
+    ]))->toThrow(ValidationException::class, $student->name . ': tidak lagi tergabung di skuad')
+        ->and($team->competitionEntries()->count())->toBe(0);
+});

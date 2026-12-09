@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionRosterStatus;
@@ -510,6 +511,30 @@ test('locking the bracket starts a competition that is still in registration', f
         ->assertNotified('Bagan dikunci dan kompetisi kini Berjalan');
 
     expect($competition->fresh()->status)->toBe(CompetitionStatus::Active);
+});
+
+test('locking and reopening the bracket asks for confirmation through a Filament modal', function (): void {
+    [$actor, $match] = cupMatchAwaitingResult();
+    $category = $match->category;
+
+    CompetitionBracket::query()->where('competition_category_id', $category->getKey())->update(['status' => 'generated']);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::test(CompetitionBracketPage::class, ['categoryId' => (string) $category->getKey()]);
+
+    $page->mountAction('lockBracket')
+        ->assertActionMounted('lockBracket')
+        ->assertNotNotified();
+
+    expect($page->instance()->getMountedAction()->getModalDescription())->toBe('Setelah dikunci, tim tidak dapat dipindah.');
+
+    expect(CompetitionBracket::query()->where('competition_category_id', $category->getKey())->value('status'))->toBe(CompetitionBracketStatus::Generated);
+
+    $page->callMountedAction()->assertNotified();
+
+    expect(CompetitionBracket::query()->where('competition_category_id', $category->getKey())->value('status'))->not->toBe(CompetitionBracketStatus::Generated);
 });
 
 test('bracket page lists quick-pick categories and selects one with progress summary', function (): void {

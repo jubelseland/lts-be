@@ -20,7 +20,7 @@
                     @endif
 
                     @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage') && ! $groups->contains(fn ($g): bool => $g->groupEntries->where('entry.status', \App\Enums\CompetitionEntryStatus::Approved)->count() < 2) && $unassignedApprovedEntries->isEmpty())
-                        <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                        <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
                             Generate jadwal otomatis
                         </x-filament::button>
                     @endif
@@ -160,7 +160,7 @@
                             @endif
 
                             @if ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
-                                <x-filament::button wire:click="generateSchedule" wire:confirm="Buat jadwal Liga untuk semua tim yang disetujui? Jadwal yang dibuat tidak dapat digenerate ulang." icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                                <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
                                     Generate jadwal otomatis
                                 </x-filament::button>
                             @endif

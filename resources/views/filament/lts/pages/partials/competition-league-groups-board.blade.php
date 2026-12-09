@@ -60,8 +60,7 @@
                     color="danger"
                     outlined
                     icon="heroicon-o-trash"
-                    wire:click="clearGroups"
-                    wire:confirm="Hapus semua grup dan kembalikan ke 1 klasemen Liga tanpa grup?"
+                    wire:click="mountAction('clearGroups')"
                     wire:loading.attr="disabled"
                 >
                     Hapus grup (1 klasemen)
@@ -72,8 +71,7 @@
                 <x-filament::button
                     type="button"
                     icon="heroicon-o-sparkles"
-                    wire:click="generateSchedule"
-                    wire:confirm="Buat jadwal Liga untuk semua grup sesuai susunan saat ini? Susunan grup dan jadwal tidak dapat digenerate ulang setelah dibuat."
+                    wire:click="mountAction('generateSchedule', { scope: 'groups' })"
                     wire:loading.attr="disabled"
                     :disabled="$hasIncompleteGroup || $unassignedApprovedEntries->isNotEmpty()"
                 >

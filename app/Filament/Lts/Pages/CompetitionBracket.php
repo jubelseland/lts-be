@@ -208,6 +208,32 @@ class CompetitionBracket extends Page
         Notification::make()->warning()->title('Bagan dibuka kembali')->send();
     }
 
+    public function lockBracketAction(): Action
+    {
+        return Action::make('lockBracket')
+            ->label('Kunci bagan')
+            ->color('success')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->requiresConfirmation()
+            ->modalHeading('Kunci susunan bagan?')
+            ->modalDescription('Setelah dikunci, tim tidak dapat dipindah.')
+            ->modalSubmitActionLabel('Ya, kunci bagan')
+            ->action(fn () => $this->lock(app(CompetitionBracketService::class), app(CompetitionLifecycleService::class)));
+    }
+
+    public function reopenBracketAction(): Action
+    {
+        return Action::make('reopenBracket')
+            ->label('Buka kunci bagan')
+            ->color('warning')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->requiresConfirmation()
+            ->modalHeading('Buka kembali bagan?')
+            ->modalDescription('Bagan dibuka kembali agar susunan dapat diubah.')
+            ->modalSubmitActionLabel('Ya, buka kembali')
+            ->action(fn () => $this->reopen(app(CompetitionBracketService::class)));
+    }
+
     public function matchInputAction(): Action
     {
         return $this->buildMatchInputAction('matchInput');

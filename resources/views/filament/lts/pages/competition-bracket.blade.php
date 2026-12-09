@@ -62,11 +62,11 @@
                 </div>
                 @if (auth('lts')->user()?->hasPermission('competitions.manage'))
                     @if ($bracket->status->value === 'generated')
-                        <x-filament::button color="success" wire:click="lock" wire:confirm="Kunci susunan bagan ini? Setelah dikunci, tim tidak dapat dipindah.">
+                        <x-filament::button color="success" wire:click="mountAction('lockBracket')">
                             Kunci bagan
                         </x-filament::button>
                     @elseif (! $bracket->ties()->whereHas('matches.result')->exists())
-                        <x-filament::button color="warning" wire:click="reopen" wire:confirm="Buka kembali bagan agar susunan dapat diubah?">
+                        <x-filament::button color="warning" wire:click="mountAction('reopenBracket')">
                             Buka kunci bagan
                         </x-filament::button>
                     @endif

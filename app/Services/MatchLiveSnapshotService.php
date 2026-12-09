@@ -177,6 +177,7 @@ class MatchLiveSnapshotService
             'score_state' => $scoreState,
             'winner' => $officialResult ? $this->winnerSide($match->result) : null,
             'score_label' => $scoreLabel,
+            'walkover' => $officialResult && $match->result->is_walkover ? $this->walkoverLabel($match) : null,
             'awaiting_official_result' => $awaitingOfficialResult,
             'penalties' => $officialResult && $match->result->decision_method->value === 'penalties'
                 ? ['home' => $match->result->home_penalty_score, 'away' => $match->result->away_penalty_score]
@@ -192,6 +193,13 @@ class MatchLiveSnapshotService
                 ->max()
                 ?->toIso8601String(),
         ];
+    }
+
+    private function walkoverLabel(CompetitionMatch $match): string
+    {
+        $loser = $match->result->outcome() === MatchResultOutcome::HomeWin ? $match->awayEntry : $match->homeEntry;
+
+        return 'Menang WO · ' . ($loser?->display_name ?? 'Lawan') . ' didiskualifikasi';
     }
 
     /** @return 'home'|'away'|'draw' */

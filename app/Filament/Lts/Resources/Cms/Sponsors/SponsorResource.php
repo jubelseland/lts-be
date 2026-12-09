@@ -54,13 +54,13 @@ class SponsorResource extends CmsResource
                 ->collection('logo')
                 ->required(),
             TextInput::make('alt_text')->label('Teks alternatif')->maxLength(255), TextInput::make('website_url')->label('Website')->rules([new SafeCmsUrl])->maxLength(2048),
-            Textarea::make('description')->rows(3)->maxLength(2000), Toggle::make('is_active')->label('Aktif')->default(true),
+            Textarea::make('description')->label('Deskripsi')->rows(3)->maxLength(2000), Toggle::make('is_active')->label('Aktif')->default(true),
             Toggle::make('show_in_ecosystem_strip')->label('Tampilkan di mitra utama')->default(false)
                 ->helperText('Logo tampil pada strip tepat di bawah judul ekosistem sepak bola Indonesia.'),
             Toggle::make('show_in_sponsors_section')->label('Tampilkan di bagian sponsor')->default(true)
                 ->helperText('Logo tampil pada bagian sponsor di bawah halaman utama.'),
             DateTimePicker::make('starts_at')->label('Mulai tayang')->seconds(false), DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'),
-            TextInput::make('sort_order')->numeric()->default(0)->minValue(0),
+            TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0)->minValue(0),
         ])->columns(2)]);
     }
 

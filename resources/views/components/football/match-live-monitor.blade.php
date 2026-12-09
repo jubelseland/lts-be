@@ -102,6 +102,7 @@
 
         <div class="mt-4 text-center">
             <p x-show="snapshot.score_label" @style(['display: none' => ! $snapshot['score_label']]) class="text-sm font-bold" :class="snapshot.score_state === 'official' ? 'text-emerald-800' : 'text-amber-800'" x-text="snapshot.score_label">{{ $snapshot['score_label'] }}</p>
+            <p x-show="snapshot.walkover" @style(['display: none' => empty($snapshot['walkover'])]) class="mx-auto mt-2 inline-flex rounded-full bg-rose-50 px-4 py-1.5 text-sm font-bold text-rose-800" x-text="snapshot.walkover">{{ $snapshot['walkover'] ?? '' }}</p>
             <p x-show="snapshot.penalties" @style(['display: none' => ! $snapshot['penalties']]) class="mx-auto mt-2 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full bg-slate-100 px-4 py-1.5 text-sm font-semibold text-slate-700">
                 {!! $iconGoalNet !!}
                 <span x-show="snapshot.winner === 'home' || snapshot.winner === 'away'" @style(['display: none' => ! in_array($winner, ['home', 'away'], true)])><span class="font-bold text-emerald-800" x-text="snapshot.winner === 'home' ? snapshot.home.name : snapshot.away.name">{{ $winner === 'home' ? $snapshot['home']['name'] : $snapshot['away']['name'] }}</span> menang adu penalti</span>

@@ -45,8 +45,8 @@ class NewsCategoryResource extends CmsResource
         return $schema->components([Section::make('Kategori')->schema([
             TextInput::make('name')->label('Nama kategori')->required()->maxLength(150)->live(onBlur: true)
                 ->afterStateUpdated(fn (Set $set, ?string $state, ?NewsCategory $record) => $record === null ? $set('slug', app(CmsSlugGenerator::class)->generateUnique(new NewsCategory, $state ?? '')) : null),
-            TextInput::make('slug')->required()->maxLength(220)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true),
-            Textarea::make('description')->rows(3)->maxLength(2000),
+            TextInput::make('slug')->label('Slug')->required()->maxLength(220)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true),
+            Textarea::make('description')->label('Deskripsi')->rows(3)->maxLength(2000),
             Toggle::make('is_active')->label('Aktif')->default(true),
         ])->columns(2)]);
     }

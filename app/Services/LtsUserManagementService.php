@@ -73,7 +73,7 @@ class LtsUserManagementService
         $found = LtsRole::query()->whereKey($ids)->pluck('id')->map('strval')->all();
 
         if (count($found) !== count($ids)) {
-            throw ValidationException::withMessages(['role_ids' => 'One or more selected LTS roles are invalid.']);
+            throw ValidationException::withMessages(['role_ids' => 'Satu atau lebih peran LTS yang dipilih tidak valid.']);
         }
 
         return $ids;
@@ -85,7 +85,7 @@ class LtsUserManagementService
         $superAdminRoleId = LtsRole::query()->where('key', 'superadmin')->value('id');
 
         if ($superAdminRoleId !== null && in_array((string) $superAdminRoleId, $roleIds, true) && ! $actor->hasRole('superadmin')) {
-            throw ValidationException::withMessages(['role_ids' => 'Only an active Super Admin may assign the protected Super Admin role.']);
+            throw ValidationException::withMessages(['role_ids' => 'Hanya Super Admin aktif yang dapat memberikan peran Super Admin yang dilindungi.']);
         }
     }
 
@@ -108,7 +108,7 @@ class LtsUserManagementService
         $remainsSuperAdmin = $isActive && in_array((string) $superAdminRole->getKey(), $roleIds, true);
 
         if (! $remainsSuperAdmin && $this->activeSuperAdminCount() <= 1) {
-            throw ValidationException::withMessages(['role_ids' => 'The last active LTS Super Admin cannot be deactivated or unassigned.']);
+            throw ValidationException::withMessages(['role_ids' => 'Super Admin LTS aktif terakhir tidak dapat dinonaktifkan atau dicabut perannya.']);
         }
     }
 

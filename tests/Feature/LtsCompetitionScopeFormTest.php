@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
@@ -464,7 +465,9 @@ test('assign SSB modal preloads all eligible SSBs and teams while keeping search
     };
 
     [$firstTenant, $firstTeam] = $createEligibleTenantTeam('SSB Nusantara Muda', 'Nusantara U14');
-    [$secondTenant] = $createEligibleTenantTeam('SSB Garuda Sakti', 'Garuda U14');
+    [$secondTenant, $secondTeam] = $createEligibleTenantTeam('SSB Garuda Sakti', 'Garuda U14');
+    $createEligibleTenantTeam('SSB Tanpa Roster Cocok', 'Cadangan U14');
+    TournamentRoster::query()->where('tournament_team_id', TournamentTeam::query()->where('name', 'Cadangan U14')->value('id'))->delete();
 
     $manager = Livewire::actingAs($user, 'lts')
         ->test(CompetitionEntriesRelationManager::class, [
@@ -477,25 +480,181 @@ test('assign SSB modal preloads all eligible SSBs and teams while keeping search
     $partialHtml = implode("\n", $manager->effects['partials'] ?? []) . "\n" . $manager->html();
     expect($partialHtml)
         ->toContain('SSB Nusantara Muda')
-        ->toContain('SSB Garuda Sakti');
+        ->toContain('SSB Garuda Sakti')
+        ->toContain('Nusantara U14')
+        ->toContain('Garuda U14')
+        ->not->toContain('Cadangan U14');
 
     $manager
-        ->set('mountedActions.0.data.tenant_id', $firstTenant->getKey());
-
-    $teamPartialHtml = implode("\n", $manager->effects['partials'] ?? []) . "\n" . $manager->html();
-    expect($teamPartialHtml)
-        ->toContain('Nusantara U14');
-
-    $manager
-        ->set('mountedActions.0.data.tournament_team_id', $firstTeam->getKey())
+        ->set('mountedActions.0.data.tournament_team_ids', [$firstTeam->getKey(), $secondTeam->getKey()])
         ->callMountedTableAction()
-        ->assertHasNoTableActionErrors();
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('2 SSB berhasil didaftarkan ke kategori');
 
     expect(CompetitionEntry::query()
         ->where('competition_category_id', $category->getKey())
-        ->where('tenant_id', $firstTenant->getKey())
-        ->where('tournament_team_id', $firstTeam->getKey())
-        ->exists())->toBeTrue();
+        ->whereIn('tenant_id', [$firstTenant->getKey(), $secondTenant->getKey()])
+        ->whereIn('tournament_team_id', [$firstTeam->getKey(), $secondTeam->getKey()])
+        ->count())->toBe(2);
+});
+
+test('assign SSB can select every eligible SSB at once but never beyond the category quota', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create(['type' => CompetitionType::League, 'lts_zone_id' => null, 'lts_region_id' => null]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+    $category = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'code' => 'U14',
+        'is_active' => true,
+        'registration_fee' => 0,
+        'team_limit' => 2,
+    ]);
+
+    $teams = collect(['Alfa', 'Bravo', 'Charlie'])->map(function (string $name) use ($ageGroup): TournamentTeam {
+        $tenant = Tenant::factory()->create(['name' => 'SSB ' . $name, 'status' => 'active']);
+        $ageClass = AgeClass::query()->create(['tenant_id' => $tenant->getKey(), 'code' => 'U14', 'name' => 'U14', 'age' => $ageGroup->age, 'is_active' => true]);
+        $team = TournamentTeam::factory()->create(['tenant_id' => $tenant->getKey(), 'age_class_id' => $ageClass->getKey(), 'name' => $name . ' U14']);
+        $student = Student::factory()->create(['tenant_id' => $tenant->getKey(), 'birth_date' => now()->subYears(14)->toDateString(), 'registration_status' => 'accepted', 'player_status' => 'active']);
+        TournamentRoster::query()->create([
+            'tenant_id' => $tenant->getKey(),
+            'tournament_team_id' => $team->getKey(),
+            'student_id' => $student->getKey(),
+            'assigned_by' => User::factory()->create(['tenant_id' => $tenant->getKey()])->getKey(),
+            'assigned_at' => now(),
+        ]);
+
+        return $team;
+    });
+
+    $manager = Livewire::actingAs($user, 'lts')
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->mountTableAction('assignSsb')
+        ->set('mountedActions.0.data.competition_category_id', $category->getKey())
+        ->set('mountedActions.0.data.select_all', true);
+
+    expect($manager->get('mountedActions.0.data.tournament_team_ids'))->toHaveCount(2);
+
+    $manager
+        ->set('mountedActions.0.data.tournament_team_ids', $teams->pluck('id')->all())
+        ->callMountedTableAction()
+        ->assertHasTableActionErrors(['tournament_team_ids']);
+
+    expect(CompetitionEntry::query()->where('competition_category_id', $category->getKey())->count())->toBe(0);
+});
+
+test('assign SSB shows the category quota and blocks a stale selection that exceeds the remaining quota', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create(['type' => CompetitionType::League, 'lts_zone_id' => null, 'lts_region_id' => null]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+    $category = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'code' => 'U14',
+        'is_active' => true,
+        'registration_fee' => 0,
+        'team_limit' => 2,
+    ]);
+
+    $teams = collect(['Alfa', 'Bravo', 'Charlie'])->map(function (string $name) use ($ageGroup): TournamentTeam {
+        $tenant = Tenant::factory()->create(['name' => 'SSB ' . $name, 'status' => 'active']);
+        $ageClass = AgeClass::query()->create(['tenant_id' => $tenant->getKey(), 'code' => 'U14', 'name' => 'U14', 'age' => $ageGroup->age, 'is_active' => true]);
+        $team = TournamentTeam::factory()->create(['tenant_id' => $tenant->getKey(), 'age_class_id' => $ageClass->getKey(), 'name' => $name . ' U14']);
+        $student = Student::factory()->create(['tenant_id' => $tenant->getKey(), 'birth_date' => now()->subYears(14)->toDateString(), 'registration_status' => 'accepted', 'player_status' => 'active']);
+        TournamentRoster::query()->create([
+            'tenant_id' => $tenant->getKey(),
+            'tournament_team_id' => $team->getKey(),
+            'student_id' => $student->getKey(),
+            'assigned_by' => User::factory()->create(['tenant_id' => $tenant->getKey()])->getKey(),
+            'assigned_at' => now(),
+        ]);
+
+        return $team;
+    });
+
+    $manager = Livewire::actingAs($user, 'lts')
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->mountTableAction('assignSsb')
+        ->set('mountedActions.0.data.competition_category_id', $category->getKey())
+        ->assertMountedActionModalSee('Batas kategori 2 SSB: terdaftar 0, sisa 2.')
+        ->set('mountedActions.0.data.tournament_team_ids', $teams->take(2)->pluck('id')->all());
+
+    $otherTenant = Tenant::factory()->create(['status' => 'active']);
+    CompetitionEntry::factory()->create([
+        'competition_category_id' => $category->getKey(),
+        'tenant_id' => $otherTenant->getKey(),
+        'tournament_team_id' => TournamentTeam::factory()->create(['tenant_id' => $otherTenant->getKey()])->getKey(),
+    ]);
+
+    $manager->callMountedTableAction()->assertHasTableActionErrors(['tournament_team_ids']);
+
+    expect(CompetitionEntry::query()->where('competition_category_id', $category->getKey())->count())->toBe(1);
+});
+
+test('assign SSB registers the valid teams and reports the ones that fail', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create(['type' => CompetitionType::League, 'lts_zone_id' => null, 'lts_region_id' => null]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+    $category = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'code' => 'U14',
+        'is_active' => true,
+        'registration_fee' => 0,
+    ]);
+
+    $makeTeam = function (string $name, bool $matchingStudent) use ($ageGroup): TournamentTeam {
+        $tenant = Tenant::factory()->create(['name' => 'SSB ' . $name, 'status' => 'active']);
+        $ageClass = AgeClass::query()->create(['tenant_id' => $tenant->getKey(), 'code' => 'U14', 'name' => 'U14', 'age' => $ageGroup->age, 'is_active' => true]);
+        $team = TournamentTeam::factory()->create(['tenant_id' => $tenant->getKey(), 'age_class_id' => $ageClass->getKey(), 'name' => $name . ' U14']);
+        $student = Student::factory()->create([
+            'tenant_id' => $tenant->getKey(),
+            'birth_date' => now()->subYears($matchingStudent ? 14 : 9)->toDateString(),
+            'registration_status' => 'accepted',
+            'player_status' => 'active',
+        ]);
+        TournamentRoster::query()->create([
+            'tenant_id' => $tenant->getKey(),
+            'tournament_team_id' => $team->getKey(),
+            'student_id' => $student->getKey(),
+            'assigned_by' => User::factory()->create(['tenant_id' => $tenant->getKey()])->getKey(),
+            'assigned_at' => now(),
+        ]);
+
+        return $team;
+    };
+
+    $good = $makeTeam('Baik', true);
+    $bad = $makeTeam('Salah Usia', false);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->mountTableAction('assignSsb')
+        ->set('mountedActions.0.data.competition_category_id', $category->getKey())
+        ->set('mountedActions.0.data.tournament_team_ids', [$good->getKey(), $bad->getKey()])
+        ->callMountedTableAction()
+        ->assertNotified('1 SSB berhasil didaftarkan, 1 gagal');
+
+    expect(CompetitionEntry::query()->where('competition_category_id', $category->getKey())->pluck('tournament_team_id')->all())
+        ->toBe([$good->getKey()]);
 });
 
 test('competition age groups use modal actions and inactive age groups are excluded from category dropdowns', function (): void {
@@ -586,4 +745,74 @@ test('example', function () {
     $response = $this->get('/');
 
     $response->assertStatus(200);
+});
+
+test('assign SSB is only offered for free categories and can accept the entries right away', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create(['type' => CompetitionType::League, 'lts_zone_id' => null, 'lts_region_id' => null]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $paidAgeGroup = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12', 'is_active' => true]);
+    $freeAgeGroup = CompetitionAgeGroup::factory()->create(['age' => 14, 'name' => 'U14', 'is_active' => true]);
+    $paid = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $paidAgeGroup->getKey(), 'code' => 'U12', 'is_active' => true, 'registration_fee' => 250000, 'team_limit' => null,
+    ]);
+    $free = CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $freeAgeGroup->getKey(), 'code' => 'U14', 'is_active' => true, 'registration_fee' => 0, 'team_limit' => null,
+    ]);
+
+    $tenant = Tenant::factory()->create(['name' => 'SSB Delta', 'status' => 'active']);
+    $ageClass = AgeClass::query()->create(['tenant_id' => $tenant->getKey(), 'code' => 'U14', 'name' => 'U14', 'age' => 14, 'is_active' => true]);
+    $team = TournamentTeam::factory()->create(['tenant_id' => $tenant->getKey(), 'age_class_id' => $ageClass->getKey(), 'name' => 'Delta U14']);
+    $student = Student::factory()->create(['tenant_id' => $tenant->getKey(), 'birth_date' => now()->subYears(14)->toDateString(), 'registration_status' => 'accepted', 'player_status' => 'active']);
+    TournamentRoster::query()->create([
+        'tenant_id' => $tenant->getKey(),
+        'tournament_team_id' => $team->getKey(),
+        'student_id' => $student->getKey(),
+        'assigned_by' => User::factory()->create(['tenant_id' => $tenant->getKey()])->getKey(),
+        'assigned_at' => now(),
+    ]);
+
+    $manager = Livewire::actingAs($user, 'lts')
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->assertTableActionVisible('assignSsb')
+        ->mountTableAction('assignSsb')
+        ->assertSet('mountedActions.0.data.auto_approve', true)
+        ->fillForm(['competition_category_id' => $paid->getKey(), 'tournament_team_ids' => [$team->getKey()]])
+        ->callMountedTableAction()
+        ->assertHasTableActionErrors(['competition_category_id']);
+
+    expect(CompetitionEntry::query()->count())->toBe(0);
+
+    $manager
+        ->fillForm(['competition_category_id' => $free->getKey(), 'tournament_team_ids' => [$team->getKey()]])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    expect(CompetitionEntry::query()->where('tournament_team_id', $team->getKey())->firstOrFail()->status)->toBe(CompetitionEntryStatus::Approved);
+});
+
+test('assign SSB is hidden for a competition whose categories are all paid', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $competition = Competition::factory()->create(['type' => CompetitionType::League, 'lts_zone_id' => null, 'lts_region_id' => null]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+    $ageGroup = CompetitionAgeGroup::factory()->create(['age' => 12, 'name' => 'U12', 'is_active' => true]);
+    CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(), 'code' => 'U12', 'is_active' => true, 'registration_fee' => 250000, 'team_limit' => null,
+    ]);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->assertTableActionHidden('assignSsb');
 });

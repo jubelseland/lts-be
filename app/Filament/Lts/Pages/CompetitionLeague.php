@@ -343,6 +343,35 @@ class CompetitionLeague extends Page
         }
     }
 
+    public function generateScheduleAction(): Action
+    {
+        return Action::make('generateSchedule')
+            ->label('Generate jadwal otomatis')
+            ->icon('heroicon-o-sparkles')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('matches.manage') === true)
+            ->requiresConfirmation()
+            ->modalHeading('Generate jadwal Liga?')
+            ->modalDescription(fn (array $arguments): string => ($arguments['scope'] ?? null) === 'groups'
+                ? 'Buat jadwal Liga untuk semua grup sesuai susunan saat ini? Susunan grup dan jadwal tidak dapat digenerate ulang setelah dibuat.'
+                : 'Buat jadwal Liga untuk semua tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang.')
+            ->modalSubmitActionLabel('Ya, buat jadwal')
+            ->action(fn () => $this->generateSchedule(app(CompetitionLeagueScheduleService::class)));
+    }
+
+    public function clearGroupsAction(): Action
+    {
+        return Action::make('clearGroups')
+            ->label('Hapus grup (1 klasemen)')
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->requiresConfirmation()
+            ->modalHeading('Hapus semua grup?')
+            ->modalDescription('Semua grup akan dihapus dan kategori dikembalikan ke 1 klasemen Liga tanpa grup.')
+            ->modalSubmitActionLabel('Ya, hapus grup')
+            ->action(fn () => $this->clearGroups(app(CompetitionGroupService::class)));
+    }
+
     public function generateGroupsAction(): Action
     {
         return Action::make('generateGroups')

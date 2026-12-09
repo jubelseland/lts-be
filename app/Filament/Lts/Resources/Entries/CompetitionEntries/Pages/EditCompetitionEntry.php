@@ -6,6 +6,7 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionPaymentStatus;
 use App\Enums\CompetitionStatus;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\Tables\CompetitionEntriesTable;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -15,7 +16,9 @@ use App\Models\TournamentTeam;
 use App\Services\CompetitionEntryLifecycleService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -66,7 +69,8 @@ class EditCompetitionEntry extends EditRecord
                 ->modalHeading('Ajukan pendaftaran ini?')
                 ->modalDescription('Tim turnamen beserta roster siswa akan dikirim untuk ditinjau.')
                 ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record) && $record->status === CompetitionEntryStatus::Draft)
-                ->action(fn (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->submit($record, $this->ltsActor())),
+                ->after(fn () => $this->refreshAfterLifecycleChange('Pendaftaran diajukan'))
+                ->action(fn (Action $action, CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): ?CompetitionEntry => CompetitionEntriesTable::guardLifecycle($action, fn (): CompetitionEntry => $lifecycle->submit($record, $this->ltsActor()))),
             Action::make('accept')
                 ->label('Terima')
                 ->color('success')
@@ -74,14 +78,15 @@ class EditCompetitionEntry extends EditRecord
                 ->modalHeading('Terima pendaftaran ini?')
                 ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
                     && in_array($record->status, [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview], true))
-                ->action(function (CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry {
+                ->after(fn () => $this->refreshAfterLifecycleChange('Pendaftaran diterima'))
+                ->action(function (Action $action, CompetitionEntry $record, CompetitionEntryLifecycleService $lifecycle): ?CompetitionEntry {
                     $hasPendingProof = $record->invoice?->payments?->contains(
                         fn (CompetitionPayment $payment): bool => $payment->status === CompetitionPaymentStatus::PendingVerification,
                     ) ?? false;
 
-                    return $hasPendingProof
+                    return CompetitionEntriesTable::guardLifecycle($action, fn (): CompetitionEntry => $hasPendingProof
                         ? $lifecycle->approveWithPaymentProof($record, $this->ltsActor())
-                        : $lifecycle->approve($record, $this->ltsActor());
+                        : $lifecycle->approve($record, $this->ltsActor()));
                 }),
             Action::make('reject')
                 ->label('Tolak')
@@ -91,7 +96,8 @@ class EditCompetitionEntry extends EditRecord
                 ])
                 ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
                     && in_array($record->status, [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview], true))
-                ->action(fn (CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->reject($record, $this->ltsActor(), $data['reason'])),
+                ->after(fn () => $this->refreshAfterLifecycleChange('Pendaftaran ditolak'))
+                ->action(fn (Action $action, CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): ?CompetitionEntry => CompetitionEntriesTable::guardLifecycle($action, fn (): CompetitionEntry => $lifecycle->reject($record, $this->ltsActor(), $data['reason']))),
             Action::make('withdraw')
                 ->label('Tarik pendaftaran')
                 ->color('gray')
@@ -99,10 +105,33 @@ class EditCompetitionEntry extends EditRecord
                     Textarea::make('reason')->label('Alasan penarikan')->required()->maxLength(10000),
                 ])
                 ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
-                    && $record->status->canTransitionTo(CompetitionEntryStatus::Withdrawn)
-                    && ($record->status !== CompetitionEntryStatus::Approved || $record->competition->status === CompetitionStatus::Registration))
-                ->action(fn (CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): CompetitionEntry => $lifecycle->withdraw($record, $this->ltsActor(), $data['reason'])),
+                    && $record->status === CompetitionEntryStatus::Approved
+                    && $record->competition->status === CompetitionStatus::Registration
+                    && ! app(CompetitionEntryLifecycleService::class)->canBeDisqualified($record))
+                ->after(fn () => $this->refreshAfterLifecycleChange('Pendaftaran ditarik'))
+                ->action(fn (Action $action, CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): ?CompetitionEntry => CompetitionEntriesTable::guardLifecycle($action, fn (): CompetitionEntry => $lifecycle->withdraw($record, $this->ltsActor(), $data['reason']))),
+            Action::make('disqualify')
+                ->label('Diskualifikasi')
+                ->color('danger')
+                ->outlined()
+                ->icon(Heroicon::OutlinedNoSymbol)
+                ->modalHeading('Diskualifikasi peserta ini?')
+                ->modalDescription('Peserta akan dikeluarkan dari kompetisi. Pertandingan yang belum dimainkan dimenangkan lawan (WO 3-0) dan lawan di bagan otomatis lolos ke babak berikutnya. Hasil pertandingan yang sudah selesai tetap tercatat, namun klasemen liga tidak lagi menghitung peserta ini. Tindakan ini tidak dapat dibatalkan.')
+                ->schema([
+                    Textarea::make('reason')->label('Alasan diskualifikasi')->required()->maxLength(10000),
+                ])
+                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
+                    && app(CompetitionEntryLifecycleService::class)->canBeDisqualified($record))
+                ->after(fn () => $this->refreshAfterLifecycleChange('Peserta didiskualifikasi'))
+                ->action(fn (Action $action, CompetitionEntry $record, array $data, CompetitionEntryLifecycleService $lifecycle): ?CompetitionEntry => CompetitionEntriesTable::guardLifecycle($action, fn (): CompetitionEntry => $lifecycle->disqualify($record, $this->ltsActor(), $data['reason']))),
         ];
+    }
+
+    private function refreshAfterLifecycleChange(string $title): void
+    {
+        Notification::make()->success()->title($title)->send();
+
+        $this->redirect(CompetitionEntryResource::getUrl('edit', ['record' => $this->getRecord()]), navigate: true);
     }
 
     private function ltsActor(): LtsUser
