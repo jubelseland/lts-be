@@ -7,7 +7,9 @@ use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsTenantImpersonationService;
+use App\Services\LtsTenantService;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
@@ -207,6 +209,36 @@ class TenantsTable
                         }
 
                         return $impersonation->start(request(), $operator, $record, $target);
+                    }),
+                DeleteAction::make()
+                    ->label('Hapus SSB')
+                    ->iconButton()
+                    ->tooltip('Hapus SSB (hanya jika belum ada data operasional)')
+                    ->modalHeading(fn (Tenant $record): string => "Hapus {$record->name}?")
+                    ->modalDescription('SSB hanya dapat dihapus jika belum memiliki data siswa, tim, kompetisi, atau transaksi.')
+                    ->visible(fn (Tenant $record): bool => TenantResource::canDelete($record))
+                    ->action(function (Tenant $record, LtsTenantService $tenantService, LivewireComponent $livewire): void {
+                        $operator = auth('lts')->user();
+                        abort_unless($operator instanceof LtsUser && TenantResource::canDelete($record), 403);
+
+                        $error = $tenantService->delete($record, $operator);
+
+                        if ($error !== null) {
+                            Notification::make()
+                                ->danger()
+                                ->title('SSB tidak dapat dihapus')
+                                ->body($error)
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('SSB berhasil dihapus')
+                            ->send();
+
+                        $livewire->dispatch('tenant-summary-updated');
                     }),
             ])
             ->defaultSort('name')

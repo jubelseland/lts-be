@@ -332,6 +332,36 @@ class CompetitionFinanceService
         ];
     }
 
+    /**
+     * Gross transfers, QRIS MDR, platform fee owed by LTS and net funds from verified, unvoided payments.
+     *
+     * @return array{gross_received: int, mdr_total: int, platform_fee_due: int, net_received: int}
+     */
+    public function feeSummary(Competition $competition): array
+    {
+        $entryIds = CompetitionEntry::query()->whereHas('category', fn ($query) => $query->where('competition_id', $competition->getKey()))
+            ->select('competition_entries.id');
+        $invoiceIds = CompetitionInvoice::query()->whereIn('competition_entry_id', $entryIds)->whereNull('cancelled_at')
+            ->select('competition_invoices.id');
+
+        $totals = CompetitionPayment::query()
+            ->whereIn('competition_invoice_id', $invoiceIds)
+            ->where('status', CompetitionPaymentStatus::Verified)
+            ->whereNull('voided_at')
+            ->selectRaw('COALESCE(SUM(amount + payer_fee_amount), 0) as gross_received')
+            ->selectRaw('COALESCE(SUM(mdr_amount), 0) as mdr_total')
+            ->selectRaw('COALESCE(SUM(platform_fee_amount), 0) as platform_fee_due')
+            ->selectRaw('COALESCE(SUM(COALESCE(receiver_net_amount, amount)), 0) as net_received')
+            ->first();
+
+        return [
+            'gross_received' => (int) ($totals?->gross_received ?? 0),
+            'mdr_total' => (int) ($totals?->mdr_total ?? 0),
+            'platform_fee_due' => (int) ($totals?->platform_fee_due ?? 0),
+            'net_received' => (int) ($totals?->net_received ?? 0),
+        ];
+    }
+
     /** @return array{amount: int, paid: int, outstanding: int, status: string} */
     public function invoiceSummary(CompetitionInvoice $invoice): array
     {

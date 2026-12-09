@@ -45,11 +45,13 @@ class LtsRegionResource extends LtsResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Informasi Wilayah LTS')->schema([
-                TextInput::make('name')->label('Nama wilayah')->required()->maxLength(150)->unique(ignoreRecord: true),
-                Textarea::make('description')->label('Deskripsi')->rows(3)->maxLength(2000),
-                Toggle::make('is_active')->label('Wilayah aktif')->default(true),
-            ]),
+            Section::make('Informasi Wilayah LTS')
+                ->columnSpanFull()
+                ->schema([
+                    TextInput::make('name')->label('Nama wilayah')->required()->maxLength(150)->unique(ignoreRecord: true),
+                    Textarea::make('description')->label('Deskripsi')->rows(3)->maxLength(2000),
+                    Toggle::make('is_active')->label('Wilayah aktif')->default(true),
+                ]),
         ]);
     }
 

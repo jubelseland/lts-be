@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <div class="space-y-6">
-        <x-filament::section class="lts-competition-selector">
+        <x-filament::section class="lts-competition-selector lts-competition-selector--compact">
             <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                 <div class="min-w-0">
                     {{ $this->form }}
@@ -38,6 +38,33 @@
                         <span class="rounded-lg bg-amber-50 px-3 py-1.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Jadwal belum dibuat</span>
                     @endif
                 </div>
+            @elseif ($categories->isNotEmpty())
+                <div class="mt-5 space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-950 dark:text-white">Pilih cepat</h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Klik salah satu kelompok usia untuk melihat klasemen dan jadwal pertandingan Liga.</p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($categories as $category)
+                            <button type="button" wire:key="league-category-{{ $category->getKey() }}" wire:click="selectCategory('{{ $category->getKey() }}')" wire:loading.attr="disabled"
+                                class="group flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-left transition hover:border-primary-300 hover:bg-white hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-wait disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800/50 dark:hover:border-primary-700 dark:hover:bg-gray-800">
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $category->competition->name }}</span>
+                                    <span class="mt-0.5 block truncate text-sm text-gray-500 dark:text-gray-400">{{ $category->ageGroup->name }}</span>
+                                </span>
+                                <span class="flex flex-wrap items-center gap-2 text-xs">
+                                    <x-filament::badge :color="$category->competition->status->getColor()">{{ $category->competition->status->getLabel() }}</x-filament::badge>
+                                    <span class="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">{{ $category->approved_entries_count }} tim disetujui</span>
+                                    <span @class([
+                                        'rounded-md px-2 py-0.5 font-medium',
+                                        'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $category->matches_count > 0,
+                                        'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400' => $category->matches_count === 0,
+                                    ])>{{ $category->matches_count > 0 ? $category->matches_count . ' pertandingan' : 'Jadwal belum dibuat' }}</span>
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
             @endif
         </x-filament::section>
 
@@ -47,13 +74,7 @@
                 heading="Belum ada kompetisi Liga"
                 description="Buat kompetisi dengan jenis Liga, lalu pilih template Liga pada kelompok usianya."
             />
-        @elseif (! $selectedCategory)
-            <x-filament::section
-                icon="heroicon-o-table-cells"
-                heading="Pilih kompetisi untuk melihat jadwal"
-                description="Bagan Liga menampilkan klasemen dan pertandingan berdasarkan grup pada kelompok usia yang dipilih."
-            />
-        @else
+        @elseif ($selectedCategory)
             <header class="space-y-1">
                 <h2 class="text-xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $selectedCategory->competition->name }} · {{ $selectedCategory->ageGroup->name }}</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal dibuat dari tim yang disetujui. Klasemen dihitung otomatis setelah hasil pertandingan dikonfirmasi.</p>

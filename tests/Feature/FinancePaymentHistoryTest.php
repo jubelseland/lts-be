@@ -21,7 +21,6 @@ use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
-use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Collection;
@@ -189,7 +188,7 @@ test('payment verification navigation badge counts only pending attempts in the 
         ->toBe('warning');
 });
 
-test('payment verification sidebar lists attempts and can approve them', function (): void {
+test('payment history page only monitors attempts and offers no approval', function (): void {
     $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -209,22 +208,15 @@ test('payment verification sidebar lists attempts and can approve them', functio
         ->assertTableFilterExists('status')
         ->assertCanSeeTableRecords([$attempt])
         ->assertTableActionVisible('view', $attempt)
-        ->assertTableActionVisible('approve', $attempt)
-        ->callAction(TestAction::make('approve')->table($attempt))
-        ->assertNotified();
+        ->assertTableActionDoesNotExist('approve');
 
-    $attempt->refresh();
-    $bill->refresh();
-
-    expect($attempt->status)->toBe('paid')
-        ->and($bill->status)->toBe('partially_paid')
-        ->and(FinancePaymentAttemptResource::getNavigationBadge())->toBeNull()
+    expect($attempt->refresh()->status)->toBe('pending')
+        ->and($bill->refresh()->status)->toBe('issued')
         ->and(FinancePaymentResource::shouldRegisterNavigation())->toBeFalse()
-        ->and(FinancePaymentAttemptResource::getNavigationLabel())->toBe('Riwayat & Verifikasi Pembayaran')
+        ->and(FinancePaymentAttemptResource::getNavigationLabel())->toBe('Riwayat Pembayaran')
         ->and($component->instance()->getTable()->getRecordActions())->not->toBeEmpty();
 
-    expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeTrue();
-    expect($studentUser->notifications()->where('type', 'finance_payment_settled')->exists())->toBeTrue();
+    expect(FinancePayment::query()->where('payment_attempt_id', $attempt->id)->exists())->toBeFalse();
 });
 
 test('BTN payment approval is disabled in verification and bill detail modules', function (): void {
@@ -244,8 +236,7 @@ test('BTN payment approval is disabled in verification and bill detail modules',
     Livewire::actingAs($this->admin)
         ->test(ManageFinancePaymentAttempts::class)
         ->assertCanSeeTableRecords([$attempt])
-        ->assertTableActionVisible('approve', $attempt)
-        ->assertTableActionDisabled('approve', $attempt);
+        ->assertTableActionDoesNotExist('approve');
 
     Livewire::actingAs($this->admin)
         ->test(PaymentAttemptsRelationManager::class, [
@@ -395,6 +386,8 @@ test('payment verification page shows operational summary cards', function (): v
 });
 
 test('new payment attempts notify users who can review finance payments', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $reviewer = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $reviewerRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'finance_reviewer']);
     $reviewerRole->permissions()->attach(Permission::query()->where('code', 'finance_payment.view')->value('id'));

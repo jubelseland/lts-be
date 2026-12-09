@@ -21,6 +21,7 @@ use App\Services\CompetitionMatchService;
 use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
+use App\Support\MatchResultFormSupport;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -140,11 +141,29 @@ class CompetitionLeague extends Page
         $this->weekFilter = null;
     }
 
+    public function selectCategory(string $categoryId): void
+    {
+        abort_unless(CompetitionCategory::query()
+            ->whereKey($categoryId)
+            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
+            ->exists(), 404);
+
+        $this->categoryId = $categoryId;
+        $this->weekFilter = null;
+        $this->teamFilter = null;
+        $this->teamFilterData = ['teamFilter' => null];
+        $this->form->fill(['categoryId' => $categoryId]);
+    }
+
     public function getViewData(): array
     {
         $categories = CompetitionCategory::query()
             ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
             ->with(['competition', 'ageGroup', 'competitionTemplate'])
+            ->withCount([
+                'entries as approved_entries_count' => fn (Builder $query): Builder => $query->approved(),
+                'matches as matches_count',
+            ])
             ->orderBy('competition_id')->orderBy('sort_order')->get();
         $category = $categories->firstWhere('id', $this->categoryId);
         $groups = $category?->groups()
@@ -621,7 +640,7 @@ class CompetitionLeague extends Page
                         Select::make('competition_roster_id')->label(fn (Get $get): string => $get('type') === MatchEventType::Goal->value
                             ? 'Pencetak gol'
                             : ($get('type') === MatchEventType::OwnGoal->value ? 'Pemain pencetak gol bunuh diri' : 'Pemain penerima kartu'))
-                            ->searchable()->required()->disabled(fn (Get $get): bool => blank($get('competition_entry_id')))
+                            ->searchable()->required()->live()->disabled(fn (Get $get): bool => blank($get('competition_entry_id')))
                             ->options(fn (Get $get): array => $this->goalScorerOptions(
                                 $match,
                                 $this->eventPlayerEntryId($match, $get('type'), $get('competition_entry_id')),
@@ -644,14 +663,14 @@ class CompetitionLeague extends Page
                             'extra_time_first' => 'Perpanjangan 1 (15 menit)',
                             'extra_time_second' => 'Perpanjangan 2 (15 menit)',
                         ])->required()->default('regular_time'),
-                        TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->required(),
+                        TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->required()->live(onBlur: true),
                         TextInput::make('stoppage_minute')->label('Tambahan menit (opsional)')
-                            ->numeric()->integer()->minValue(1)->maxValue(10),
-                    ])->defaultItems(0)->addActionLabel('Tambah gol atau kartu')->columns(2)->reorderable(false),
-                Placeholder::make('score_source')->label('Skor akhir')
-                    ->content('Skor gol dihitung otomatis dari daftar pencetak gol.'),
+                            ->numeric()->integer()->minValue(1)->maxValue(10)->live(onBlur: true),
+                    ])->live()->defaultItems(0)->addActionLabel('Tambah gol atau kartu')->columns(2)->reorderable(false),
+                MatchResultFormSupport::liveEventsPreview($match),
                 Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 Toggle::make('penalties_played')->label('Ada adu penalti')->default(false)->live()
+                    ->visible(fn (Get $get): bool => MatchResultFormSupport::penaltiesApplicable($match, $get, 'events'))
                     ->afterStateUpdated(function (Get $get, Set $set): void {
                         if (! $get('penalties_played')) {
                             $set('home_penalty_score', null);
@@ -660,10 +679,10 @@ class CompetitionLeague extends Page
                     }),
                 TextInput::make('home_penalty_score')->label('Skor penalti kandang')->numeric()->integer()->minValue(0)
                     ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                    ->visible(fn (Get $get): bool => (bool) $get('penalties_played')),
+                    ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($match, $get, 'events')),
                 TextInput::make('away_penalty_score')->label('Skor penalti tandang')->numeric()->integer()->minValue(0)
                     ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                    ->visible(fn (Get $get): bool => (bool) $get('penalties_played')),
+                    ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($match, $get, 'events')),
                 FileUpload::make('evidence_path')->label('Foto bukti skor')->image()->disk('lts-private')
                     ->directory('competition-match-evidence')->visibility('private')
                     ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240),

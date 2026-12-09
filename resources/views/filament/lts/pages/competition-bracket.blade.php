@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <div class="space-y-6">
-        <x-filament::section class="lts-competition-selector">
+        <x-filament::section class="lts-competition-selector lts-competition-selector--compact">
             <div class="min-w-0">
                 {{ $this->form }}
             </div>
@@ -16,7 +16,37 @@
                             'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $bracket->status->value === 'locked',
                             'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' => $bracket->status->value === 'generated',
                         ])>{{ $bracket->status->value === 'locked' ? 'Bagan dikunci' : 'Draf bagan' }}</span>
+                        <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $rounds->count() }} babak</span>
+                        <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $tieProgress['completed'] }} dari {{ $tieProgress['total'] }} pertandingan selesai</span>
                     @endif
+                </div>
+            @elseif ($categories->isNotEmpty())
+                <div class="mt-5 space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-950 dark:text-white">Pilih cepat</h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Klik salah satu kelompok usia untuk melihat atau membuat bagan CUP.</p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($categories as $category)
+                            <button type="button" wire:key="bracket-category-{{ $category->getKey() }}" wire:click="selectCategory('{{ $category->getKey() }}')" wire:loading.attr="disabled"
+                                class="group flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 text-left transition hover:border-primary-300 hover:bg-white hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-wait disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800/50 dark:hover:border-primary-700 dark:hover:bg-gray-800">
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $category->competition->name }}</span>
+                                    <span class="mt-0.5 block truncate text-sm text-gray-500 dark:text-gray-400">{{ $category->ageGroup->name }}</span>
+                                </span>
+                                <span class="flex flex-wrap items-center gap-2 text-xs">
+                                    <x-filament::badge :color="$category->competition->status->getColor()">{{ $category->competition->status->getLabel() }}</x-filament::badge>
+                                    <span class="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">{{ $category->approved_entries_count }} tim disetujui</span>
+                                    <span @class([
+                                        'rounded-md px-2 py-0.5 font-medium',
+                                        'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $category->bracket?->status->value === 'locked',
+                                        'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' => $category->bracket?->status->value === 'generated',
+                                        'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400' => $category->bracket === null,
+                                    ])>{{ match ($category->bracket?->status->value) { 'locked' => 'Bagan dikunci', 'generated' => 'Draf bagan', default => 'Belum ada bagan' } }}</span>
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
                 </div>
             @endif
         </x-filament::section>
@@ -42,6 +72,18 @@
                     @endif
                 @endif
             </div>
+
+            @if ($champion)
+                <div class="flex items-center gap-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 dark:border-amber-900 dark:from-amber-950/40 dark:to-gray-900">
+                    <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/60 dark:text-amber-300">
+                        <x-filament::icon icon="heroicon-o-trophy" class="size-6" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Juara</p>
+                        <p class="truncate text-lg font-bold text-gray-950 dark:text-white">{{ $champion->display_name }}</p>
+                    </div>
+                </div>
+            @endif
 
             @php
                 $slotCount = max(2, count($openingPositions));
@@ -223,11 +265,11 @@
                     </x-slot>
                 @endif
             </x-filament::section>
-        @else
+        @elseif ($categories->isEmpty())
             <x-filament::section
                 icon="heroicon-o-trophy"
-                heading="{{ $categories->isEmpty() ? 'Belum ada kompetisi CUP' : 'Pilih kompetisi dan kelompok usia' }}"
-                description="{{ $categories->isEmpty() ? 'Buat kompetisi CUP dan kelompok usia terlebih dahulu.' : 'Pilih kelompok usia untuk melihat atau membuat bagan CUP.' }}"
+                heading="Belum ada kompetisi CUP"
+                description="Buat kompetisi CUP dan kelompok usia terlebih dahulu."
             />
         @endif
     </div>

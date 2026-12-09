@@ -12,6 +12,8 @@ class EditLtsRole extends EditRecord
 {
     protected static string $resource = LtsRoleResource::class;
 
+    public static bool $formActionsAreSticky = true;
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $record = $this->getRecord();

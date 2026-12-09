@@ -34,6 +34,16 @@ enum CompetitionStatus: string implements HasColor, HasLabel
         };
     }
 
+    public function nextStep(): ?self
+    {
+        return match ($this) {
+            self::Draft => self::Registration,
+            self::Registration => self::Active,
+            self::Active => self::Completed,
+            self::Completed, self::Cancelled => null,
+        };
+    }
+
     public function canTransitionTo(self $target): bool
     {
         return in_array($target, match ($this) {

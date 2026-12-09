@@ -16,7 +16,7 @@ enum CompetitionPaymentMethod: string implements HasLabel
         return match ($this) {
             self::Cash => 'Tunai',
             self::BankTransfer => 'Transfer bank',
-            self::Qris => 'QRIS Statis',
+            self::Qris => 'QRIS',
             self::Other => 'Lainnya',
         };
     }

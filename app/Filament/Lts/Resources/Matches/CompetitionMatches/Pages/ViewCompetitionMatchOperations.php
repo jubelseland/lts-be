@@ -9,11 +9,12 @@ use App\Models\CompetitionMatch;
 use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\CompetitionMatchService;
-use App\Services\MatchEventScoreProjection;
 use App\Services\MatchResultService;
+use App\Support\MatchResultFormSupport;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -22,10 +23,19 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ViewCompetitionMatchOperations extends ViewRecord
 {
     protected static string $resource = CompetitionMatchResource::class;
+
+    protected function refreshMatchRecord(): void
+    {
+        $this->record->refresh();
+        $this->record->unsetRelations();
+        $this->refreshFormData([]);
+    }
 
     protected function getHeaderActions(): array
     {
@@ -49,9 +59,14 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     && ($record->competition_bracket_tie_id === null || $record->bracketTie?->bracket?->status?->value === 'locked')
                     && auth('lts')->user()?->hasPermission('matches.manage') === true)
                 ->action(function (CompetitionMatch $record, array $data, CompetitionMatchService $service): void {
-                    $venue = filled($data['venue_id'] ?? null) ? Venue::query()->findOrFail($data['venue_id']) : null;
-                    $service->schedule($record, $data['kickoff_at'], $venue, isset($data['matchday']) ? (int) $data['matchday'] : null, $this->ltsActor());
-                    $this->refreshFormData(['status', 'kickoff_at', 'venue_id', 'matchday']);
+                    try {
+                        $venue = filled($data['venue_id'] ?? null) ? Venue::query()->findOrFail($data['venue_id']) : null;
+                        $service->schedule($record, $data['kickoff_at'], $venue, isset($data['matchday']) ? (int) $data['matchday'] : null, $this->ltsActor());
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Gagal menjadwalkan pertandingan');
+                    }
+
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Pertandingan berhasil dijadwalkan')->success()->send();
                 }),
             Action::make('startMatch')
@@ -63,7 +78,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     && auth('lts')->user()?->hasPermission('match-events.manage') === true)
                 ->action(function (CompetitionMatch $record, CompetitionMatchService $service): void {
                     $service->start($record, $this->ltsActor());
-                    $this->refreshFormData(['status', 'actual_started_at', 'actual_ended_at']);
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Pertandingan dimulai')->success()->send();
                 }),
             Action::make('endMatch')
@@ -75,19 +90,31 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     && auth('lts')->user()?->hasPermission('match-events.manage') === true)
                 ->action(function (CompetitionMatch $record, CompetitionMatchService $service): void {
                     $service->end($record, $this->ltsActor());
-                    $this->refreshFormData(['status', 'actual_started_at', 'actual_ended_at']);
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Pertandingan menunggu hasil resmi')->success()->send();
                 }),
             Action::make('saveResultDraft')
                 ->label('Simpan Draf Hasil')
                 ->color('gray')
+                ->modalHeading('Simpan draf hasil pertandingan')
+                ->modalSubmitActionLabel('Simpan Draf')
+                ->modalCancelActionLabel('Batal')
                 ->schema(fn (CompetitionMatch $record): array => self::resultSchema($record))
-                ->fillForm(fn (CompetitionMatch $record, MatchEventScoreProjection $projection): array => self::resultDefaults($record, $projection))
+                ->fillForm(fn (CompetitionMatch $record): array => self::resultDefaults($record))
                 ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::AwaitingResult
                     && auth('lts')->user()?->hasPermission('results.manage') === true)
                 ->action(function (CompetitionMatch $record, array $data, MatchResultService $service): void {
-                    $service->saveDraft($record, $data, $this->ltsActor());
-                    $this->refreshFormData(['status', 'result']);
+                    try {
+                        DB::transaction(function () use ($record, $data, $service): void {
+                            $actor = $this->ltsActor();
+                            $resultData = MatchResultFormSupport::recordGoalsAndDeriveScore($record, $data, $actor);
+                            $service->saveDraft($record->fresh(), $resultData, $actor);
+                        });
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Gagal menyimpan draf hasil');
+                    }
+
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Draf hasil disimpan')->success()->send();
                 }),
             Action::make('confirmResult')
@@ -95,101 +122,152 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->color('success')
                 ->requiresConfirmation()
                 ->modalHeading('Konfirmasi hasil resmi')
-                ->modalDescription('Skor ini akan menjadi hasil resmi dan dapat mengisi slot pemenang/kalah pada bagan. Pastikan hasil dan alasan perbedaan sudah benar.')
+                ->modalDescription('Skor dihitung otomatis dari kronologi gol dan akan menjadi hasil resmi yang mengisi slot pemenang/kalah pada bagan. Tambahkan gol yang belum tercatat dan isi adu penalti jika seri di babak gugur.')
+                ->modalSubmitActionLabel('Konfirmasi Hasil')
+                ->modalCancelActionLabel('Batal')
                 ->schema(fn (CompetitionMatch $record): array => self::resultSchema($record))
-                ->fillForm(fn (CompetitionMatch $record, MatchEventScoreProjection $projection): array => self::resultDefaults($record, $projection))
+                ->fillForm(fn (CompetitionMatch $record): array => self::resultDefaults($record))
                 ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::AwaitingResult
                     && auth('lts')->user()?->hasPermission('results.manage') === true)
                 ->action(function (CompetitionMatch $record, array $data, MatchResultService $service): void {
-                    $draft = $service->saveDraft($record, $data, $this->ltsActor());
-                    $service->confirm($draft, $this->ltsActor());
-                    $this->refreshFormData(['status', 'result']);
+                    try {
+                        DB::transaction(function () use ($record, $data, $service): void {
+                            $actor = $this->ltsActor();
+                            $resultData = MatchResultFormSupport::recordGoalsAndDeriveScore($record, $data, $actor);
+                            $draft = $service->saveDraft($record->fresh(), $resultData, $actor);
+                            $service->confirm($draft, $actor);
+                        });
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Gagal mengonfirmasi hasil resmi');
+                    }
+
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Hasil resmi dikonfirmasi')->success()->send();
                 }),
             Action::make('reopenResult')
                 ->label('Buka Kembali Hasil')
                 ->color('warning')
                 ->schema([
-                    Textarea::make('reason')->label('Alasan koreksi')->required()->minLength(3)->rows(3),
+                    Textarea::make('reason')->label('Alasan koreksi')->required()->minLength(3)->rows(3)
+                        ->validationMessages([
+                            'required' => 'Alasan koreksi wajib diisi.',
+                            'min' => 'Alasan koreksi minimal 3 karakter.',
+                        ]),
                 ])
                 ->requiresConfirmation()
                 ->modalHeading('Buka kembali hasil resmi')
                 ->modalDescription('Hasil akan kembali menjadi draf. Slot bagan yang aman akan dikosongkan; pertandingan turunan yang sudah memiliki operasi akan menghalangi koreksi.')
+                ->modalSubmitActionLabel('Buka Kembali')
+                ->modalCancelActionLabel('Batal')
                 ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::Completed
                     && auth('lts')->user()?->hasPermission('results.manage') === true)
                 ->action(function (CompetitionMatch $record, array $data, MatchResultService $service): void {
-                    $service->reopen($record->result()->firstOrFail(), $data['reason'], $this->ltsActor());
-                    $this->refreshFormData(['status', 'result']);
+                    try {
+                        $service->reopen($record->result()->firstOrFail(), $data['reason'], $this->ltsActor());
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Gagal membuka kembali hasil');
+                    }
+
+                    $this->refreshMatchRecord();
                     Notification::make()->title('Hasil dibuka kembali untuk koreksi')->warning()->send();
                 }),
         ];
     }
 
-    /** @return list<DateTimePicker|FileUpload|TextInput|Textarea|Toggle> */
+    /** @return list<DateTimePicker|FileUpload|Repeater|TextInput|Textarea|Toggle> */
     private static function resultSchema(CompetitionMatch $record): array
     {
         return [
-            DateTimePicker::make('actual_started_at')->label('Waktu mulai pertandingan')->seconds(false)->required(),
-            DateTimePicker::make('actual_ended_at')->label('Waktu selesai pertandingan')->seconds(false)->required()
-                ->rules(['after_or_equal:actual_started_at']),
-            TextInput::make('home_score')->label('Skor kandang')->numeric()->integer()->minValue(0)->required(),
-            TextInput::make('away_score')->label('Skor tandang')->numeric()->integer()->minValue(0)->required(),
-            Toggle::make('extra_time_played')->label('Ada perpanjangan waktu')->default(false),
-            Toggle::make('penalties_played')->label('Ada adu penalti')->default(false)->live()
+            DateTimePicker::make('actual_started_at')
+                ->label('Waktu mulai pertandingan')
+                ->seconds(false)
+                ->required()
+                ->validationMessages([
+                    'required' => 'Waktu mulai pertandingan wajib diisi.',
+                ]),
+            DateTimePicker::make('actual_ended_at')
+                ->label('Waktu selesai pertandingan')
+                ->seconds(false)
+                ->required()
+                ->rules(['after_or_equal:actual_started_at'])
+                ->validationMessages([
+                    'required' => 'Waktu selesai pertandingan wajib diisi.',
+                    'after_or_equal' => 'Waktu selesai pertandingan harus sama atau setelah waktu mulai.',
+                ]),
+            MatchResultFormSupport::scorePreview($record),
+            MatchResultFormSupport::goalsRepeater($record),
+            Toggle::make('extra_time_played')
+                ->label('Ada perpanjangan waktu')
+                ->default(false),
+            Toggle::make('penalties_played')
+                ->label('Ada adu penalti')
+                ->default(false)
+                ->live()
+                ->visible(fn (Get $get): bool => MatchResultFormSupport::penaltiesApplicable($record, $get))
+                ->helperText(fn (Get $get): string => MatchResultFormSupport::penaltiesHint($record, $get))
                 ->afterStateUpdated(function (Get $get, Set $set): void {
                     if (! $get('penalties_played')) {
                         $set('home_penalty_score', null);
                         $set('away_penalty_score', null);
                     }
                 }),
-            TextInput::make('home_penalty_score')->label('Skor penalti kandang')->numeric()->integer()->minValue(0)
+            TextInput::make('home_penalty_score')
+                ->label('Skor penalti kandang')
+                ->numeric()
+                ->integer()
+                ->minValue(0)
                 ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                ->visible(fn (Get $get): bool => (bool) $get('penalties_played')),
-            TextInput::make('away_penalty_score')->label('Skor penalti tandang')->numeric()->integer()->minValue(0)
+                ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($record, $get))
+                ->validationMessages([
+                    'required' => 'Skor penalti kandang wajib diisi saat adu penalti aktif.',
+                    'numeric' => 'Skor penalti kandang harus berupa angka.',
+                    'integer' => 'Skor penalti kandang harus berupa bilangan bulat.',
+                    'min' => 'Skor penalti kandang minimal 0.',
+                ]),
+            TextInput::make('away_penalty_score')
+                ->label('Skor penalti tandang')
+                ->numeric()
+                ->integer()
+                ->minValue(0)
+                ->different('home_penalty_score')
                 ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                ->visible(fn (Get $get): bool => (bool) $get('penalties_played')),
-            FileUpload::make('evidence_path')->label('Bukti foto skor')->image()
-                ->disk('lts-private')->directory('competition-match-evidence')->visibility('private')
-                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240)->columnSpanFull(),
-            Textarea::make('discrepancy_reason')->label('Alasan perbedaan skor')
-                ->helperText(fn (Get $get, CompetitionMatch $record): string => self::reconciliationHint($record, $get))
-                ->rows(2),
+                ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($record, $get))
+                ->validationMessages([
+                    'required' => 'Skor penalti tandang wajib diisi saat adu penalti aktif.',
+                    'numeric' => 'Skor penalti tandang harus berupa angka.',
+                    'integer' => 'Skor penalti tandang harus berupa bilangan bulat.',
+                    'min' => 'Skor penalti tandang minimal 0.',
+                    'different' => 'Skor penalti tandang tidak boleh sama dengan skor penalti kandang.',
+                ]),
+            FileUpload::make('evidence_path')
+                ->label('Bukti foto skor')
+                ->image()
+                ->disk('lts-private')
+                ->directory('competition-match-evidence')
+                ->visibility('private')
+                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                ->maxSize(10240)
+                ->helperText('Opsional. Format JPG, PNG, atau WebP maksimal 10 MB.')
+                ->columnSpanFull(),
             Textarea::make('notes')->label('Catatan hasil')->rows(2),
         ];
     }
 
     /** @return array<string, mixed> */
-    private static function resultDefaults(CompetitionMatch $record, MatchEventScoreProjection $projection): array
+    private static function resultDefaults(CompetitionMatch $record): array
     {
         $result = $record->result;
-        $score = $projection->forMatch($record);
 
         return [
             'actual_started_at' => $record->actual_started_at?->format('Y-m-d H:i:s'),
             'actual_ended_at' => $record->actual_ended_at?->format('Y-m-d H:i:s'),
-            'home_score' => $result->home_score ?? $score['home_goals'],
-            'away_score' => $result->away_score ?? $score['away_goals'],
             'extra_time_played' => $result?->extra_time_played ?? false,
             'penalties_played' => $result?->decision_method === MatchResultDecisionMethod::Penalties,
             'home_penalty_score' => $result?->home_penalty_score,
             'away_penalty_score' => $result?->away_penalty_score,
             'evidence_path' => $result?->evidence_path,
-            'discrepancy_reason' => $result?->discrepancy_reason,
             'notes' => $result?->notes,
         ];
-    }
-
-    private static function reconciliationHint(CompetitionMatch $record, Get $get): string
-    {
-        $score = app(MatchEventScoreProjection::class)->forMatch($record);
-        $home = $get('home_score') ?? $score['home_goals'];
-        $away = $get('away_score') ?? $score['away_goals'];
-
-        return 'Skor sementara dari event: ' . $score['home_goals'] . ' – ' . $score['away_goals']
-            . ' · Hasil resmi: ' . $home . ' – ' . $away
-            . (($score['home_goals'] !== (int) $home || $score['away_goals'] !== (int) $away)
-                ? '. Wajib jelaskan perbedaannya sebelum konfirmasi.'
-                : '. Tidak ada perbedaan skor event.');
     }
 
     private function ltsActor(): LtsUser

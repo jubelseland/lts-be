@@ -31,6 +31,18 @@ class PaymentsRelationManager extends RelationManager
         return $table->columns([
             TextColumn::make('paid_at')->label('Tanggal')->dateTime('d M Y H:i')->sortable(),
             TextColumn::make('amount')->label('Nominal')->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))->sortable(),
+            TextColumn::make('gross_amount')->label('Total dibayar SSB')
+                ->state(fn (CompetitionPayment $record): string => RupiahFormatter::format($record->grossAmount()))
+                ->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('mdr_amount')->label('MDR QRIS')
+                ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
+                ->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('platform_fee_amount')->label('Fee platform')
+                ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
+                ->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('net_amount')->label('Diterima bersih')
+                ->state(fn (CompetitionPayment $record): string => RupiahFormatter::format($record->netReceivedAmount()))
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('method')->label('Metode')->badge(),
             TextColumn::make('reference')->label('Referensi')->placeholder('—'),
             TextColumn::make('status')->label('Verifikasi')->badge()

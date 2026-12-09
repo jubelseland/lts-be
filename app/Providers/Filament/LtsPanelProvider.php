@@ -3,7 +3,6 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Lts\Pages\CompetitionBracket;
-use App\Filament\Lts\Pages\CompetitionFinanceSummary;
 use App\Filament\Lts\Pages\CompetitionLeague;
 use App\Filament\Lts\Pages\CompetitionStandings;
 use App\Filament\Lts\Pages\CompetitionStatistics;
@@ -150,7 +149,6 @@ class LtsPanelProvider extends PanelProvider
                 MatchMonitor::class,
                 CompetitionStandings::class,
                 CompetitionStatistics::class,
-                CompetitionFinanceSummary::class,
                 CompetitionBracket::class,
                 CompetitionLeague::class,
                 FriendlyMatches::class,

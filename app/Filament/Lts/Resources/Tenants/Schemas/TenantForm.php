@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Tenants\Schemas;
 
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\TenantSubdomainRegistry;
 use Closure;
 use Filament\Forms\Components\Select;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 
@@ -54,6 +56,7 @@ class TenantForm
                                 'suspended' => 'Ditangguhkan',
                                 'inactive' => 'Nonaktif',
                             ])
+                            ->default('active')
                             ->required()
                             ->native(false),
                         TextInput::make('academy_code')
@@ -107,6 +110,34 @@ class TenantForm
                 ])
                 ->columnSpanFull()
                 ->visible(fn (?Model $record): bool => $record instanceof Tenant),
+            Section::make('Akun Super Admin SSB Awal (Opsional)')
+                ->description('Isi jika ingin langsung membuat akun Super Admin untuk SSB ini. Anda juga bisa menambahkannya nanti di halaman Kelola SSB.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 3])->schema([
+                        TextInput::make('admin_name')
+                            ->label('Nama Super Admin')
+                            ->maxLength(150)
+                            ->required(fn (Get $get): bool => filled($get('admin_email')) || filled($get('admin_password'))),
+                        TextInput::make('admin_email')
+                            ->label('Email Super Admin')
+                            ->email()
+                            ->maxLength(150)
+                            ->unique(table: User::class, column: 'email')
+                            ->required(fn (Get $get): bool => filled($get('admin_name')) || filled($get('admin_password')))
+                            ->validationMessages([
+                                'unique' => 'Email ini sudah digunakan akun SSB lain.',
+                            ]),
+                        TextInput::make('admin_password')
+                            ->label('Kata sandi awal (opsional)')
+                            ->password()
+                            ->revealable()
+                            ->minLength(8)
+                            ->maxLength(255)
+                            ->helperText('Kosongkan untuk mengirim tautan atur kata sandi ke email admin.'),
+                    ]),
+                ])
+                ->columnSpanFull()
+                ->visible(fn (?Model $record): bool => ! $record instanceof Tenant),
         ]);
     }
 }

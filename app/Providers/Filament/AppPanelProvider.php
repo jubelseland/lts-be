@@ -56,6 +56,7 @@ class AppPanelProvider extends PanelProvider
             ->favicon(asset('favicon.ico'))
             ->font(null, null, null, [])
             ->viteTheme('resources/css/filament/ssb/theme.css')
+            ->renderHook(PanelsRenderHook::HEAD_START, fn (): View => view('filament.ssb.clipboard-fallback'))
             ->darkMode(false)
             ->defaultAvatarProvider(SsbAvatarProvider::class)
             ->topbar(false)
@@ -131,6 +132,9 @@ class AppPanelProvider extends PanelProvider
                 NavigationGroup::make('Keuangan')
                     ->icon(Heroicon::OutlinedBanknotes)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-keuangan']),
+                NavigationGroup::make('Dompet Digital')
+                    ->icon(Heroicon::OutlinedWallet)
+                    ->extraSidebarAttributes(['id' => 'ssb-tour-dompet-digital']),
                 NavigationGroup::make('Toko Merchandise')
                     ->icon(Heroicon::OutlinedShoppingBag)
                     ->extraSidebarAttributes(['id' => 'ssb-tour-toko-merchandise']),

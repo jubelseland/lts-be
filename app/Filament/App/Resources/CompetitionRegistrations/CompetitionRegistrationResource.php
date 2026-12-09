@@ -18,6 +18,7 @@ use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
 use App\Services\CompetitionFinanceService;
+use App\Services\CompetitionPaymentFeeQuoter;
 use App\Services\CompetitionPaymentProofService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -159,11 +160,21 @@ class CompetitionRegistrationResource extends TenantResource
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['category.competition', 'tournamentTeam', 'invoice.payments'])->whereNotNull('tournament_team_id'))
             ->recordActions([
+                Action::make('viewPaymentProof')
+                    ->label('Lihat bukti')
+                    ->icon(Heroicon::OutlinedPhoto)
+                    ->color('gray')
+                    ->url(fn (CompetitionEntry $record): ?string => ($payment = self::latestPaymentWithProof($record)) instanceof CompetitionPayment
+                        ? route('app.competition-payment-proofs.download', ['payment' => $payment, 'inline' => 1])
+                        : null)
+                    ->openUrlInNewTab()
+                    ->visible(fn (CompetitionEntry $record): bool => self::canRegister()
+                        && self::latestPaymentWithProof($record) instanceof CompetitionPayment),
                 Action::make('submitPaymentProof')
                     ->label('Kirim bukti pembayaran')
                     ->color('primary')
                     ->modalHeading('Pembayaran & Kirim Bukti Pembayaran')
-                    ->modalDescription('Pindai QRIS statis di bawah lalu unggah bukti pembayaran agar admin LTS dapat memproses pembayaran bersama pendaftaran tim.')
+                    ->modalDescription('Pindai QRIS di bawah lalu unggah bukti pembayaran agar admin LTS dapat memproses pembayaran bersama pendaftaran tim.')
                     ->modalSubmitActionLabel('Kirim bukti')
                     ->schema([
                         Placeholder::make('static_qris_preview')
@@ -178,6 +189,9 @@ class CompetitionRegistrationResource extends TenantResource
                                     'qris' => $qris,
                                     'photoUrl' => $qris?->photoUrl(),
                                     'amount' => $outstanding,
+                                    'breakdown' => $qris instanceof CompetitionQris
+                                        ? app(CompetitionPaymentFeeQuoter::class)->tryQuote($outstanding)?->breakdown
+                                        : null,
                                 ])->render());
                             }),
                         FileUpload::make('proof_file')->label('Bukti pembayaran')
@@ -258,6 +272,16 @@ class CompetitionRegistrationResource extends TenantResource
         return $summary['outstanding'] > 0
             && ! $entry->invoice->payments->contains(fn (CompetitionPayment $payment): bool => $payment->status === CompetitionPaymentStatus::PendingVerification)
             && (! $latestPayment instanceof CompetitionPayment || $latestPayment->status === CompetitionPaymentStatus::Rejected);
+    }
+
+    private static function latestPaymentWithProof(CompetitionEntry $entry): ?CompetitionPayment
+    {
+        $payment = $entry->invoice?->payments
+            ->filter(fn (CompetitionPayment $payment): bool => filled($payment->proof_path))
+            ->sortByDesc('created_at')
+            ->first();
+
+        return $payment instanceof CompetitionPayment ? $payment : null;
     }
 
     private static function paymentStatusLabel(CompetitionEntry $entry): string

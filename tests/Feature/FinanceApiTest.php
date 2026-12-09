@@ -253,6 +253,8 @@ test('manual bill form requires only the recipient selector for the chosen targe
 });
 
 test('student finance API exposes summary, bills, details, history and receipt download', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -628,6 +630,8 @@ test('finance bills dashboard exposes only the web receipt action for paid bills
 });
 
 test('student finance API rejects overpayment and hides receipts before settlement', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -654,6 +658,8 @@ test('student finance API rejects overpayment and hides receipts before settleme
 });
 
 test('student finance API rejects a second payment for a paid bill', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create([
         'tenant_id' => $this->tenant->id,

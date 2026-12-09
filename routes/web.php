@@ -10,9 +10,11 @@ use App\Http\Controllers\FinanceBillExportController;
 use App\Http\Controllers\FinanceBillReceiptController;
 use App\Http\Controllers\FinancePaymentAttemptExportController;
 use App\Http\Controllers\FinancePaymentExportController;
+use App\Http\Controllers\FinancePaymentProofDownloadController;
 use App\Http\Controllers\FirebaseMessagingServiceWorkerController;
 use App\Http\Controllers\GlobalSquadStudentImportTemplateController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ImportErrorReportController;
 use App\Http\Controllers\InjuryExportController;
 use App\Http\Controllers\LtsPlayerDocumentDownloadController;
 use App\Http\Controllers\LtsTenantImpersonationExitController;
@@ -32,11 +34,13 @@ use App\Http\Controllers\ScholarshipStudentExportController;
 use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
 use App\Http\Controllers\SquadStudentImportTemplateController;
+use App\Http\Controllers\SsbWithdrawalProofDownloadController;
 use App\Http\Controllers\StudentAttendanceExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use App\Http\Controllers\StudentLeaveExportController;
 use App\Http\Controllers\TenantReviewController;
+use App\Http\Controllers\WalletReconciliationExportController;
 use App\Http\Middleware\EnsureLtsTenantImpersonation;
 use App\Http\Middleware\RecordLtsTenantActions;
 use Illuminate\Support\Facades\Route;
@@ -103,6 +107,40 @@ Route::get('/lts/competition-payment-proofs/{payment}/download', CompetitionPaym
     ->middleware('auth:lts')
     ->name('lts.competition-payment-proofs.download');
 
+Route::get('/app/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
+    ->middleware('auth:web')
+    ->defaults('viewer', CompetitionPaymentProofDownloadController::VIEWER_SSB)
+    ->name('app.competition-payment-proofs.download');
+
+Route::get('/platform/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
+    ->middleware('auth:platform')
+    ->defaults('viewer', CompetitionPaymentProofDownloadController::VIEWER_PLATFORM)
+    ->name('platform.competition-payment-proofs.download');
+
+Route::get('/app/finance-payment-proofs/{attempt}/download', FinancePaymentProofDownloadController::class)
+    ->middleware('auth:web')
+    ->defaults('viewer', FinancePaymentProofDownloadController::VIEWER_SSB)
+    ->name('app.finance-payment-proofs.download');
+
+Route::get('/platform/finance-payment-proofs/{attempt}/download', FinancePaymentProofDownloadController::class)
+    ->middleware('auth:platform')
+    ->defaults('viewer', FinancePaymentProofDownloadController::VIEWER_PLATFORM)
+    ->name('platform.finance-payment-proofs.download');
+
+Route::get('/app/ssb-withdrawal-proofs/{withdrawal}/download', SsbWithdrawalProofDownloadController::class)
+    ->middleware('auth:web')
+    ->defaults('viewer', SsbWithdrawalProofDownloadController::VIEWER_SSB)
+    ->name('app.ssb-withdrawal-proofs.download');
+
+Route::get('/platform/ssb-withdrawal-proofs/{withdrawal}/download', SsbWithdrawalProofDownloadController::class)
+    ->middleware('auth:platform')
+    ->defaults('viewer', SsbWithdrawalProofDownloadController::VIEWER_PLATFORM)
+    ->name('platform.ssb-withdrawal-proofs.download');
+
+Route::get('/platform/wallet-reconciliation/export', WalletReconciliationExportController::class)
+    ->middleware('auth:platform')
+    ->name('platform.wallet-reconciliation.export');
+
 Route::post('/app/impersonation/exit', LtsTenantImpersonationExitController::class)
     ->middleware(['auth:lts', 'auth:web'])
     ->name('lts.impersonation.exit');
@@ -131,6 +169,7 @@ Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantA
     Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
     Route::post('app/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::get('app/students/export', StudentExportController::class)->name('students.export');
+    Route::get('app/import-error-reports/{token}', ImportErrorReportController::class)->name('imports.error-report');
     Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->name('employees.import-template');
     Route::get('app/employees/export', EmployeeExportController::class)->name('employees.export');
     Route::get('app/employee-attendances/export', EmployeeAttendanceExportController::class)->name('employee-attendances.export');

@@ -16,6 +16,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class MatchLineupsRelationManager extends RelationManager
 {
@@ -31,13 +32,26 @@ class MatchLineupsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->query(fn (): Builder => CompetitionRoster::query()
+                ->verified()
+                ->whereIn('competition_entry_id', $this->participantIds())
+                ->with([
+                    'student',
+                    'entry.tenant',
+                    'entry.tournamentTeam',
+                    'matchLineups' => fn ($query) => $query->where('competition_match_id', $this->ownerMatch()->getKey()),
+                ]))
             ->columns([
-                TextColumn::make('entry_name')->label('Tim - SSB')->state(fn (MatchLineup $record): string => $record->roster->entry->participantLabel())->wrap(),
-                TextColumn::make('roster.student.name')->label('Siswa')->state(fn (MatchLineup $record): string => $record->roster->studentName())->searchable(),
-                TextColumn::make('roster.jersey_number')->label('No. punggung')->placeholder('—'),
-                TextColumn::make('role')->label('Peran')->badge(),
-                IconColumn::make('is_captain')->label('Kapten')->boolean(),
-                TextColumn::make('sort_order')->label('Urutan')->sortable(),
+                TextColumn::make('entry_name')->label('Tim - SSB')->state(fn (CompetitionRoster $record): string => $record->entry->participantLabel())->wrap(),
+                TextColumn::make('student.name')->label('Siswa')->state(fn (CompetitionRoster $record): string => $record->studentName())->searchable(),
+                TextColumn::make('jersey_number')->label('No. punggung')->placeholder('—')->sortable(),
+                TextColumn::make('lineup_role')->label('Peran')->badge()
+                    ->state(fn (CompetitionRoster $record): string => self::lineupOf($record)?->role->getLabel() ?? 'Belum masuk susunan')
+                    ->color(fn (CompetitionRoster $record): string => self::lineupOf($record) === null ? 'gray' : 'success'),
+                IconColumn::make('lineup_captain')->label('Kapten')->boolean()
+                    ->state(fn (CompetitionRoster $record): bool => self::lineupOf($record)?->is_captain === true),
+                TextColumn::make('lineup_order')->label('Urutan')->placeholder('—')
+                    ->state(fn (CompetitionRoster $record): ?int => self::lineupOf($record)?->sort_order),
             ])
             ->headerActions([
                 Action::make('addPlayer')
@@ -56,6 +70,22 @@ class MatchLineupsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                Action::make('addToLineup')
+                    ->label('Masukkan ke susunan')
+                    ->schema([
+                        Select::make('role')->label('Peran')->options(MatchLineupRole::class)->required(),
+                        Select::make('is_captain')->label('Kapten')->options([true => 'Ya', false => 'Tidak'])->default(false)->required(),
+                        TextInput::make('sort_order')->label('Urutan')->numeric()->integer()->minValue(0)->default(0)->required(),
+                    ])
+                    ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) === null)
+                    ->action(fn (CompetitionRoster $record, array $data, MatchLineupService $service) => $service->add(
+                        $this->ownerMatch(),
+                        $record,
+                        $data['role'],
+                        self::isCaptain($data['is_captain'] ?? false),
+                        (int) $data['sort_order'],
+                        $this->ltsActor(),
+                    )),
                 Action::make('editPlayer')
                     ->label('Ubah susunan')
                     ->schema([
@@ -63,29 +93,37 @@ class MatchLineupsRelationManager extends RelationManager
                         Select::make('is_captain')->label('Kapten')->options([true => 'Ya', false => 'Tidak'])->required(),
                         TextInput::make('sort_order')->label('Urutan')->numeric()->integer()->minValue(0)->required(),
                     ])
-                    ->fillForm(fn (MatchLineup $record): array => [
-                        'role' => $record->role->value,
-                        'is_captain' => $record->is_captain,
-                        'sort_order' => $record->sort_order,
+                    ->fillForm(fn (CompetitionRoster $record): array => [
+                        'role' => self::lineupOf($record)?->role->value,
+                        'is_captain' => self::lineupOf($record)?->is_captain,
+                        'sort_order' => self::lineupOf($record)?->sort_order,
                     ])
-                    ->visible(fn (): bool => $this->canManageLineups())
-                    ->action(fn (MatchLineup $record, array $data, MatchLineupService $service) => $service->update(
-                        $record,
+                    ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) !== null)
+                    ->action(fn (CompetitionRoster $record, array $data, MatchLineupService $service) => $service->update(
+                        self::lineupOf($record) ?? abort(404),
                         $data['role'],
                         self::isCaptain($data['is_captain']),
                         (int) $data['sort_order'],
                         $this->ltsActor(),
                     )),
                 Action::make('removePlayer')
-                    ->label('Keluarkan')
+                    ->label('Keluarkan dari susunan')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->visible(fn (): bool => $this->canManageLineups())
-                    ->action(fn (MatchLineup $record, MatchLineupService $service) => $service->remove($record, $this->ltsActor())),
+                    ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) !== null)
+                    ->action(fn (CompetitionRoster $record, MatchLineupService $service) => $service->remove(
+                        self::lineupOf($record) ?? abort(404),
+                        $this->ltsActor(),
+                    )),
             ])
-            ->defaultSort('sort_order')
-            ->emptyStateHeading('Susunan pemain belum dibuat')
-            ->emptyStateDescription('Tambahkan pemain dari roster kompetisi kedua tim sebelum pertandingan dimulai.');
+            ->defaultSort('competition_entry_id')
+            ->emptyStateHeading('Roster terverifikasi belum tersedia')
+            ->emptyStateDescription('Pemain tampil dari roster terverifikasi kedua tim. Peran dan kapten diisi saat pertandingan berstatus Terjadwal.');
+    }
+
+    private static function lineupOf(CompetitionRoster $roster): ?MatchLineup
+    {
+        return $roster->matchLineups->first();
     }
 
     /** @return array<Select|TextInput> */

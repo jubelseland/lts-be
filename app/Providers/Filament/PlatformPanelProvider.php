@@ -9,6 +9,8 @@ use App\Filament\Platform\Pages\BtnProviderHistory;
 use App\Filament\Platform\Pages\DeploymentModeHistory;
 use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
+use App\Filament\Platform\Pages\PaymentFeeConfiguration;
+use App\Filament\Platform\Pages\WalletReconciliation;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
@@ -78,10 +80,13 @@ class PlatformPanelProvider extends PanelProvider
                 DeploymentModeHistory::class,
                 DeploymentModePreflight::class,
                 ApplicationLogs::class,
+                PaymentFeeConfiguration::class,
+                WalletReconciliation::class,
             ])
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
             ->navigationGroups([
                 NavigationGroup::make('Operasional Platform')->icon(Heroicon::OutlinedCog6Tooth),
+                NavigationGroup::make('Dompet & Pembayaran')->icon(Heroicon::OutlinedWallet),
             ])
             ->middleware([
                 EncryptCookies::class,

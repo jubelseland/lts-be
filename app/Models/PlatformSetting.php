@@ -10,7 +10,7 @@ class PlatformSetting extends Model
 {
     protected $table = 'platform_settings';
 
-    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled'];
+    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled', 'min_withdrawal_amount', 'reserve_amount'];
 
     protected function casts(): array
     {
@@ -18,6 +18,8 @@ class PlatformSetting extends Model
             'deployment_mode' => DeploymentMode::class,
             'version' => 'integer',
             'btn_provider_enabled' => 'boolean',
+            'min_withdrawal_amount' => 'integer',
+            'reserve_amount' => 'integer',
         ];
     }
 

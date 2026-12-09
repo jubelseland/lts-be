@@ -3,6 +3,8 @@
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
+use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
+use App\Filament\Lts\Resources\CompetitionAgeGroups\Pages\ListCompetitionAgeGroups;
 use App\Filament\Lts\Resources\Competitions\Pages\CreateCompetition;
 use App\Filament\Lts\Resources\Competitions\Pages\EditCompetition;
 use App\Filament\Lts\Resources\Competitions\RelationManagers\CategoriesRelationManager;
@@ -493,6 +495,90 @@ test('assign SSB modal preloads all eligible SSBs and teams while keeping search
         ->where('competition_category_id', $category->getKey())
         ->where('tenant_id', $firstTenant->getKey())
         ->where('tournament_team_id', $firstTeam->getKey())
+        ->exists())->toBeTrue();
+});
+
+test('competition age groups use modal actions and inactive age groups are excluded from category dropdowns', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+
+    $user = LtsUser::factory()->create();
+    $user->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    expect(array_keys(CompetitionAgeGroupResource::getPages()))->toBe(['index']);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(ListCompetitionAgeGroups::class)
+        ->callAction('create', data: [
+            'name' => 'U-18',
+            'age' => 18,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    $inactiveAgeGroup = CompetitionAgeGroup::query()->where('name', 'U-18')->firstOrFail();
+
+    Livewire::actingAs($user, 'lts')
+        ->test(ListCompetitionAgeGroups::class)
+        ->callTableAction('edit', record: $inactiveAgeGroup, data: [
+            'name' => 'U-18',
+            'age' => 18,
+            'is_active' => false,
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect($inactiveAgeGroup->fresh()->is_active)->toBeFalse();
+
+    $activeAgeGroup = CompetitionAgeGroup::factory()->create([
+        'name' => 'U-12',
+        'age' => 12,
+        'is_active' => true,
+    ]);
+
+    $competition = Competition::factory()->create([
+        'type' => CompetitionType::League,
+    ]);
+    $template = CompetitionTemplate::factory()->create([
+        'format' => CompetitionTemplateFormat::LeagueSingleRound,
+    ]);
+
+    $categoriesManager = Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->mountTableAction('create');
+
+    $modalHtml = implode("\n", $categoriesManager->effects['partials'] ?? []) . "\n" . $categoriesManager->html();
+    expect($modalHtml)
+        ->toContain('U-12')
+        ->not->toContain('U-18');
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->callTableAction('create', data: [
+            'competition_age_group_ids' => [$inactiveAgeGroup->getKey()],
+            'competition_template_id' => $template->getKey(),
+        ])
+        ->assertHasTableActionErrors(['competition_age_group_ids.0']);
+
+    Livewire::actingAs($user, 'lts')
+        ->test(CategoriesRelationManager::class, [
+            'ownerRecord' => $competition,
+            'pageClass' => EditCompetition::class,
+        ])
+        ->callTableAction('create', data: [
+            'competition_age_group_ids' => [$activeAgeGroup->getKey()],
+            'competition_template_id' => $template->getKey(),
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect(CompetitionCategory::query()
+        ->where('competition_id', $competition->getKey())
+        ->where('competition_age_group_id', $activeAgeGroup->getKey())
         ->exists())->toBeTrue();
 });
 

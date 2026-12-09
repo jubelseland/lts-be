@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\AgeClass;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\Tenant;
@@ -20,14 +21,38 @@ class CompetitionEntryFactory extends Factory
      */
     public function definition(): array
     {
-        $tenant = Tenant::factory();
-
         return [
             'competition_category_id' => CompetitionCategory::factory(),
-            'tenant_id' => $tenant,
-            'tournament_team_id' => TournamentTeam::factory()->for($tenant),
+            'tenant_id' => Tenant::factory(),
+            'tournament_team_id' => fn (array $attributes): string => (string) TournamentTeam::factory()
+                ->create([
+                    'tenant_id' => $attributes['tenant_id'],
+                    'age_class_id' => $this->ageClassIdMatchingCategory($attributes),
+                ])
+                ->getKey(),
             'display_name' => fake()->words(2, true),
             'admin_notes' => null,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function ageClassIdMatchingCategory(array $attributes): ?string
+    {
+        $age = CompetitionCategory::query()
+            ->with('ageGroup')
+            ->find($attributes['competition_category_id'])
+            ?->ageGroup
+            ?->age;
+
+        if ($age === null) {
+            return null;
+        }
+
+        return (string) AgeClass::query()->firstOrCreate(
+            ['tenant_id' => $attributes['tenant_id'], 'age' => $age],
+            ['code' => 'U' . $age, 'name' => 'Under ' . $age, 'is_active' => true],
+        )->getKey();
     }
 }

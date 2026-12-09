@@ -15,8 +15,8 @@ class ManageCompetitionQris extends ManageRecords
     {
         return [
             CreateAction::make()
-                ->label('Tambah QRIS Statis')
-                ->modalHeading('Tambah QRIS Statis')
+                ->label('Tambah QRIS')
+                ->modalHeading('Tambah QRIS')
                 ->modalWidth(Width::TwoExtraLarge)
                 ->modalSubmitActionLabel('Simpan QRIS')
                 ->createAnother(false)

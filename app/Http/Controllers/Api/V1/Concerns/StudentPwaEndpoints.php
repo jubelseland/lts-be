@@ -23,6 +23,7 @@ use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
 use App\Models\PaymentMethod;
+use App\Models\PlatformQris;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
 use App\Models\Student;
@@ -41,6 +42,7 @@ use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
 use App\Services\PrepareBtnStudentBillPaymentAttempt;
 use App\Services\StudentBillPaymentStatus;
+use App\Services\StudentBillQrisPaymentService;
 use App\Services\StudentDocumentService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
@@ -678,11 +680,114 @@ trait StudentPwaEndpoints
         $methods = PaymentMethod::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('is_active', true)
+            ->when(! config('finance.offline_payments_enabled'), fn (Builder $query): Builder => $query->whereNotIn('code', ['cash', 'transfer']))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
 
         return $this->success(PaymentMethodResource::collection($methods)->resolve($request));
+    }
+
+    public function studentBillQrisQuote(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $data = $request->validate(['amount' => ['nullable', 'integer', 'min:1']]);
+        $qris = PlatformQris::active();
+
+        if ($qris === null) {
+            throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);
+        }
+
+        $service = app(StudentBillQrisPaymentService::class);
+        $quote = $service->quote($billRecord, isset($data['amount']) ? (int) $data['amount'] : null);
+
+        return $this->success([
+            'bill_id' => (string) $billRecord->getKey(),
+            'currency' => 'IDR',
+            'outstanding_amount' => $service->outstanding($billRecord),
+            'principal_amount' => $quote->breakdown->principalAmount,
+            'payer_fee_amount' => $quote->breakdown->payerFeeAmount,
+            'total_amount' => $quote->breakdown->grossAmount,
+            'qris' => [
+                'name' => $qris->name,
+                'merchant_name' => $qris->merchant_name,
+                'image_url' => $qris->photoUrl(),
+                'instructions' => $qris->instructions,
+            ],
+        ]);
+    }
+
+    public function studentBillPaymentProofs(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $proofs = FinancePaymentAttempt::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('finance_bill_id', $billRecord->getKey())
+            ->where('provider', FinancePaymentAttempt::PROVIDER_PLATFORM_QRIS)
+            ->latest('created_at')
+            ->get();
+
+        return $this->success($proofs->map(fn (FinancePaymentAttempt $attempt): array => $this->studentPaymentProofPayload($attempt))->all());
+    }
+
+    public function storeStudentBillPaymentProof(Request $request, string $bill): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $data = $request->validate([
+            'proof_file' => ['required', 'file', 'max:' . ImageStorage::MAX_SIZE_KB, 'mimetypes:image/jpeg,image/png,image/webp'],
+            'paid_at' => ['required', 'date', 'before_or_equal:now'],
+            'amount' => ['nullable', 'integer', 'min:1'],
+            'reference' => ['nullable', 'string', 'max:180'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $attempt = app(StudentBillQrisPaymentService::class)->submit(
+            $user,
+            $billRecord,
+            $request->file('proof_file'),
+            (string) $data['paid_at'],
+            isset($data['amount']) ? (int) $data['amount'] : null,
+            $data['reference'] ?? null,
+            $data['notes'] ?? null,
+        );
+
+        return $this->success($this->studentPaymentProofPayload($attempt), 'Bukti pembayaran berhasil dikirim dan menunggu verifikasi', 201);
+    }
+
+    /** @return array<string, mixed> */
+    private function studentPaymentProofPayload(FinancePaymentAttempt $attempt): array
+    {
+        return [
+            'id' => (string) $attempt->getKey(),
+            'bill_id' => (string) $attempt->finance_bill_id,
+            'status' => $attempt->status,
+            'principal_amount' => $attempt->principalAmount(),
+            'payer_fee_amount' => (int) $attempt->payer_fee_amount,
+            'total_amount' => $attempt->grossAmount(),
+            'paid_at' => $attempt->paid_at?->toIso8601String(),
+            'reference' => $attempt->reference,
+            'rejection_reason' => $attempt->rejection_reason,
+            'submitted_at' => $attempt->created_at?->toIso8601String(),
+            'reviewed_at' => $attempt->reviewed_at?->toIso8601String(),
+        ];
     }
 
     public function studentBillsSummary(Request $request): JsonResponse

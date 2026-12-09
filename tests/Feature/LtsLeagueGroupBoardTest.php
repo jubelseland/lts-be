@@ -23,6 +23,7 @@ use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -181,4 +182,32 @@ test('auto-generating groups rejects counts that cannot place at least two teams
 
     expect(fn () => app(CompetitionGroupService::class)->autoGenerateGroups($category, 3, true, $actor))
         ->toThrow(ValidationException::class);
+});
+
+test('league page lists quick-pick categories and shows the full standings columns after selecting one', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->assertSee('Pilih cepat')
+        ->assertSee($category->competition->name)
+        ->assertSee('4 tim disetujui')
+        ->call('selectCategory', (string) $category->getKey())
+        ->assertSet('categoryId', (string) $category->getKey())
+        ->assertDontSee('Pilih cepat')
+        ->call('generateSchedule')
+        ->assertSee('Gol memasukkan')
+        ->assertSee('Selisih gol');
+});
+
+test('league page rejects selecting a category that is not a league category', function (): void {
+    [$actor] = makeLeagueWithApprovedTeams(2);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::actingAs($actor, 'lts')->test(CompetitionLeague::class);
+
+    $page->call('selectCategory', (string) Str::uuid())->assertNotFound();
+
+    expect($page->get('categoryId'))->toBeNull();
 });

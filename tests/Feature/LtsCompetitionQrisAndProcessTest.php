@@ -188,7 +188,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
     [$tenantA, $userA, $teamA] = setupSsbAdminWithTeam('SSB Rajawali', 14);
     [$tenantB, $userB, $teamB] = setupSsbAdminWithTeam('SSB Garuda', 14);
 
-    // SSB A registers via AvailableCompetitions modal showing QRIS Statis & uploads proof
+    // SSB A registers via AvailableCompetitions modal showing QRIS & uploads proof
     $this->actingAs($userA);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     Filament::setTenant($tenantA);
@@ -199,7 +199,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
             'competition_category_id' => $category->getKey(),
             'tournament_team_id' => $teamA->getKey(),
         ])
-        ->assertMountedActionModalSee('Pembayaran QRIS Statis')
+        ->assertMountedActionModalSee('Pembayaran QRIS')
         ->assertMountedActionModalSee('Liga TopSkor Indonesia')
         ->assertMountedActionModalSee('Rp 250.000')
         ->set('mountedActions.0.data.proof_file', UploadedFile::fake()->image('bukti-qris.png', 400, 400))
@@ -218,7 +218,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->and($entryA->invoice->payments->first()->method)->toBe(CompetitionPaymentMethod::Qris)
         ->and($entryA->invoice->payments->first()->status)->toBe(CompetitionPaymentStatus::PendingVerification);
 
-    // SSB B registers first without proof via service, then checks submitPaymentProof modal shows QRIS Statis
+    // SSB B registers first without proof via service, then checks submitPaymentProof modal shows QRIS
     $entryB = app(TenantCompetitionRegistrationService::class)->register($tenantB, [
         'competition_id' => $competition->getKey(),
         'competition_category_id' => $category->getKey(),
@@ -233,7 +233,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
 
     Livewire::test(ManageCompetitionRegistrations::class)
         ->mountTableAction('submitPaymentProof', $entryB)
-        ->assertMountedActionModalSee('Pembayaran QRIS Statis')
+        ->assertMountedActionModalSee('Pembayaran QRIS')
         ->assertMountedActionModalSee('Liga TopSkor Indonesia')
         ->assertMountedActionModalSee('Rp 250.000');
 
@@ -258,7 +258,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->assertSee('Proses');
 
     $entriesLivewire->mountTableAction('viewPaymentProof', $entryA)
-        ->assertMountedActionModalSee('QRIS Statis')
+        ->assertMountedActionModalSee('QRIS')
         ->assertMountedActionModalSee('Rp250.000')
         ->assertMountedActionModalSee('Unduh lampiran');
 

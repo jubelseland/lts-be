@@ -3,23 +3,28 @@
 namespace App\Imports;
 
 use App\Actions\Student\CreateStudentWithAccount;
+use App\Imports\Contracts\PreviewableImport;
 use App\Models\User;
 use App\Support\EmailNormalizer;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithValidation;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Throwable;
 
-final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
+final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
 {
     private int $importedRows = 0;
 
@@ -34,27 +39,45 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
 
         DB::transaction(function () use ($action, $rows): void {
             foreach ($rows as $row) {
-                $data = [
-                    'name' => $row['nama_lengkap'],
-                    'birth_date' => $row['tanggal_lahir'],
-                    'birth_place' => $row['tempat_lahir'] ?? null,
-                    'religion' => $this->normalizeReligion($row['agama'] ?? null),
-                    'nik' => $row['nik'] ?? null,
-                    'nisn' => $row['nisn'] ?? null,
-                    'gender' => $row['jenis_kelamin'] ?? null,
-                    'address' => $row['alamat'] ?? null,
-                    'phone' => $row['no_telp'] ?? null,
-                    'join_date' => $row['tanggal_bergabung'] ?? null,
-                    'registration_status' => 'accepted',
-                    'player_status' => 'active',
-                    'account_mode' => 'create',
-                    'account_email' => $row['email_akun'] ?? null,
-                ];
-
-                $action($this->actor, $data);
+                $action($this->actor, $this->attributesFromRow($row));
                 $this->importedRows++;
             }
         });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function importPreparedRows(array $rows): ImportResult
+    {
+        $action = app(CreateStudentWithAccount::class);
+        $imported = 0;
+        $failures = [];
+
+        foreach ($rows as $index => $row) {
+            try {
+                DB::transaction(fn () => $action($this->actor, $this->attributesFromRow($row)));
+                $imported++;
+            } catch (ValidationException $exception) {
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => collect($exception->errors())->flatten()->first() ?? 'Data siswa tidak dapat disimpan.',
+                ];
+            } catch (Throwable $exception) {
+                Log::error('Student import row failed.', ['row_number' => $index + 2, 'exception' => $exception]);
+
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => 'Data siswa tidak dapat disimpan. Silakan coba lagi.',
+                ];
+            }
+        }
+
+        $this->importedRows += $imported;
+
+        return new ImportResult($imported, $failures);
     }
 
     /** @return array<int, object> */
@@ -194,6 +217,36 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     public function importedRows(): int
     {
         return $this->importedRows;
+    }
+
+    public static function defaultPasswordFromBirthDate(string $birthDate): string
+    {
+        return Carbon::parse($birthDate)->format('dmy');
+    }
+
+    /**
+     * @param  Collection<string, mixed>|array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function attributesFromRow(Collection | array $row): array
+    {
+        return [
+            'name' => $row['nama_lengkap'],
+            'birth_date' => $row['tanggal_lahir'],
+            'birth_place' => $row['tempat_lahir'] ?? null,
+            'religion' => $this->normalizeReligion($row['agama'] ?? null),
+            'nik' => $row['nik'] ?? null,
+            'nisn' => $row['nisn'] ?? null,
+            'gender' => $row['jenis_kelamin'] ?? null,
+            'address' => $row['alamat'] ?? null,
+            'phone' => $row['no_telp'] ?? null,
+            'join_date' => $row['tanggal_bergabung'] ?? null,
+            'registration_status' => 'accepted',
+            'player_status' => 'active',
+            'account_mode' => 'create',
+            'account_email' => $row['email_akun'] ?? null,
+            'account_password' => self::defaultPasswordFromBirthDate((string) $row['tanggal_lahir']),
+        ];
     }
 
     private function normalizeDate(mixed $value): mixed

@@ -2,8 +2,10 @@
 
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
+use App\Enums\CompetitionType;
 use App\Models\Club;
 use App\Models\Competition;
+use App\Models\CompetitionAgeGroup;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
@@ -364,4 +366,46 @@ test('public match routes use UUIDs and no player profile route is added', funct
     $this->get('/players/' . Str::uuid())->assertNotFound();
     $this->get('/platform/competitions')->assertNotFound();
     $this->get('/app/competitions')->assertNotFound();
+});
+
+test('public competition detail renders sanitized rich-editor description and hides empty html', function (): void {
+    $competition = Competition::factory()->create([
+        'name' => 'Piala Presiden Deskripsi',
+        'type' => CompetitionType::League,
+        'description' => '<p>Ini <strong>Deskripsi</strong> Resmi</p><script>alert(1)</script>',
+    ]);
+    $competition->authorizeLifecycleTransition();
+    $competition->update(['status' => CompetitionStatus::Registration]);
+
+    $ageGroup = CompetitionAgeGroup::query()->firstOrCreate(
+        ['age' => 12],
+        ['name' => 'U12', 'is_active' => true],
+    );
+    CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => $ageGroup->getKey(),
+        'name' => 'U12',
+        'slug' => 'u12',
+        'is_active' => true,
+    ]);
+
+    $this->get('/competitions/' . $competition->slug)
+        ->assertOk()
+        ->assertSee('Tentang kompetisi')
+        ->assertSee('<p>Ini <strong>Deskripsi</strong> Resmi</p>', false)
+        ->assertDontSee('&lt;p&gt;', false)
+        ->assertDontSee('alert(1)', false);
+
+    $this->get('/competitions')
+        ->assertOk()
+        ->assertSee('Ini Deskripsi Resmi')
+        ->assertDontSee('<p>Ini', false);
+
+    $competition->update(['description' => '<p><br></p>']);
+
+    expect($competition->fresh()->description)->toBeNull();
+
+    $this->get('/competitions/' . $competition->slug)
+        ->assertOk()
+        ->assertDontSee('Tentang kompetisi')
+        ->assertDontSee('&lt;p&gt;', false);
 });

@@ -4,11 +4,14 @@ namespace App\Services;
 
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\MatchEventType;
+use App\Enums\MatchResultOutcome;
 use App\Enums\MatchResultStatus;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionMatch;
 use App\Models\MatchEvent;
+use App\Models\MatchResult;
+use App\Support\TenantLogoStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -103,7 +106,7 @@ class MatchLiveSnapshotService
     private function baseQuery(): Builder
     {
         return CompetitionMatch::query()->with([
-            'category.competition', 'group', 'round', 'homeEntry', 'awayEntry', 'venue',
+            'category.competition', 'group', 'round', 'homeEntry.tenant', 'awayEntry.tenant', 'venue',
             'result',
         ]);
     }
@@ -169,9 +172,10 @@ class MatchLiveSnapshotService
                 'category' => $match->category->name,
                 'stage' => $match->group?->name ?? $match->round?->name,
             ],
-            'home' => ['name' => $match->homeEntry?->display_name ?? 'Peserta belum ditentukan', 'score' => $homeScore],
-            'away' => ['name' => $match->awayEntry?->display_name ?? 'Peserta belum ditentukan', 'score' => $awayScore],
+            'home' => ['name' => $match->homeEntry?->display_name ?? 'Peserta belum ditentukan', 'score' => $homeScore, 'logo' => TenantLogoStorage::url($match->homeEntry?->tenant?->logo_path)],
+            'away' => ['name' => $match->awayEntry?->display_name ?? 'Peserta belum ditentukan', 'score' => $awayScore, 'logo' => TenantLogoStorage::url($match->awayEntry?->tenant?->logo_path)],
             'score_state' => $scoreState,
+            'winner' => $officialResult ? $this->winnerSide($match->result) : null,
             'score_label' => $scoreLabel,
             'awaiting_official_result' => $awaitingOfficialResult,
             'penalties' => $officialResult && $match->result->decision_method->value === 'penalties'
@@ -181,7 +185,7 @@ class MatchLiveSnapshotService
             'venue' => $match->venue?->name,
             'polling_required' => in_array($status, [CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult], true),
             'events' => $hasScore || $awaitingOfficialResult || $officialResult
-                ? $timelineEvents->map(fn ($event): array => $this->presentEvent($event))->all()
+                ? $timelineEvents->map(fn ($event): array => $this->presentEvent($event, $match))->all()
                 : [],
             'updated_at' => collect([$match->updated_at, $match->result?->updated_at, $timelineEvents->max('updated_at')])
                 ->filter()
@@ -190,8 +194,18 @@ class MatchLiveSnapshotService
         ];
     }
 
+    /** @return 'home'|'away'|'draw' */
+    private function winnerSide(MatchResult $result): string
+    {
+        return match ($result->outcome()) {
+            MatchResultOutcome::HomeWin => 'home',
+            MatchResultOutcome::AwayWin => 'away',
+            MatchResultOutcome::Draw => 'draw',
+        };
+    }
+
     /** @return array<string, mixed> */
-    private function presentEvent(MatchEvent $event): array
+    private function presentEvent(MatchEvent $event, CompetitionMatch $match): array
     {
         $type = $event->type;
         $playerName = $event->primaryRoster?->studentName();
@@ -203,6 +217,11 @@ class MatchLiveSnapshotService
             'sequence' => $event->sequence_number,
             'type' => $type->value,
             'type_label' => $type->getLabel(),
+            'side' => match ((string) $event->competition_entry_id) {
+                (string) $match->home_entry_id => 'home',
+                (string) $match->away_entry_id => 'away',
+                default => null,
+            },
             'team_name' => $event->entry?->display_name,
             'actor_team_name' => $event->primaryRoster?->entry?->display_name,
             'player_name' => $playerName,

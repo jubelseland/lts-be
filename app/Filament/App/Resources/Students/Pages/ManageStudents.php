@@ -2,31 +2,26 @@
 
 namespace App\Filament\App\Resources\Students\Pages;
 
+use App\Enums\ImportKind;
+use App\Filament\App\Resources\Pages\Concerns\HasImportWizard;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Filament\App\Resources\Students\StudentResource;
-use App\Imports\StudentImport;
-use App\Models\User;
+use App\Imports\ImportWizardConfig;
 use Filament\Actions\Action;
-use Filament\Forms\Components\FileUpload;
-use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
-use Filament\Schemas\Components\Actions as SchemaActions;
-use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\ValidationException as IlluminateValidationException;
-use Livewire\Component;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Maatwebsite\Excel\Facades\Excel;
-use Maatwebsite\Excel\Validators\Failure;
-use Maatwebsite\Excel\Validators\ValidationException;
-use Throwable;
 
 class ManageStudents extends ManageTenantRecords
 {
     use ExposesTableToWidgets;
+    use HasImportWizard;
 
     protected static string $resource = StudentResource::class;
+
+    protected function canRunImport(): bool
+    {
+        return StudentResource::canCreate();
+    }
 
     /** @return array<class-string> */
     protected function getHeaderWidgets(): array
@@ -53,103 +48,33 @@ class ManageStudents extends ManageTenantRecords
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->url(fn (): string => route('students.export', ['filters' => $this->getExportFilters()]), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => StudentResource::canViewAny()),
-            Action::make('importStudents')
-                ->label('Import Siswa')
-                ->icon(Heroicon::OutlinedArrowUpTray)
-                ->modalHeading('Import Data Siswa')
-                ->modalDescription('Unduh template, isi data siswa, lalu unggah file Excel. Kolom bertanda * wajib diisi. Import otomatis menetapkan status Diterima dan Aktif serta membuat akun siswa baru.')
-                ->modalWidth('3xl')
-                ->modalSubmitActionLabel('Import Siswa')
-                ->schema([
-                    Section::make('1. Unduh template')
-                        ->description('Gunakan sheet Data Siswa untuk mengisi data baru. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.')
-                        ->schema([
-                            SchemaActions::make([
-                                Action::make('downloadTemplate')
-                                    ->label('Unduh Template Excel')
-                                    ->icon(Heroicon::OutlinedArrowDownTray)
-                                    ->color('gray')
-                                    ->url(route('students.import-template'), shouldOpenInNewTab: true),
-                            ])->fullWidth(),
-                        ]),
-                    Section::make('2. Unggah file')
-                        ->description('Format yang didukung: XLSX, XLS, atau CSV. Ukuran maksimal 10 MB .')
-                        ->schema([
-                            FileUpload::make('file')
-                                ->label('File Excel siswa')
-                                ->acceptedFileTypes([
-                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                                    'application/vnd.ms-excel',
-                                    'text/csv',
-                                ])
-                                ->storeFiles(false)
-                                ->maxSize(10240)
-                                ->required()
-                                ->helperText('Unggah sheet pertama (Data Siswa) setelah diisi. Sheet contoh dan petunjuk tidak diproses. Format: XLSX, XLS, CSV. Ukuran maksimal 10 MB.'),
-                        ]),
-                ])
-                ->action(function (array $data, Component $livewire): void {
-                    $user = auth()->user();
-
-                    abort_unless($user instanceof User && StudentResource::canCreate(), 403);
-
-                    $file = $data['file'] ?? null;
-
-                    if (! $file instanceof TemporaryUploadedFile) {
-                        Notification::make()
-                            ->danger()
-                            ->title('File Excel tidak ditemukan')
-                            ->send();
-
-                        return;
-                    }
-
-                    $import = new StudentImport($user);
-
-                    try {
-                        Excel::import($import, $file);
-                    } catch (ValidationException $exception) {
-                        $details = collect($exception->failures())
-                            ->take(3)
-                            ->map(fn (Failure $failure): string => "Baris {$failure->row()}: " . implode(', ', $failure->errors()))
-                            ->implode(' | ');
-
-                        Notification::make()
-                            ->danger()
-                            ->title('Import siswa gagal')
-                            ->body($details ?: 'Periksa kembali format dan isi file Excel.')
-                            ->send();
-
-                        return;
-                    } catch (IlluminateValidationException $exception) {
-                        Notification::make()
-                            ->danger()
-                            ->title('Import siswa gagal')
-                            ->body(collect($exception->errors())->flatten()->take(3)->implode(' | '))
-                            ->send();
-
-                        return;
-                    } catch (Throwable $exception) {
-                        Log::error('Student import failed.', ['exception' => $exception]);
-
-                        Notification::make()
-                            ->danger()
-                            ->title('Import siswa gagal')
-                            ->body('Periksa kembali data pada file Excel lalu coba lagi.')
-                            ->send();
-
-                        return;
-                    }
-
-                    Notification::make()
-                        ->success()
-                        ->title('Import siswa berhasil')
-                        ->body("{$import->importedRows()} siswa berhasil ditambahkan.")
-                        ->send();
-
-                    $livewire->dispatch('student-summary-updated');
-                })
-                ->visible(fn (): bool => StudentResource::canCreate()),
+            $this->importWizardAction('importStudents', 'Import Siswa', new ImportWizardConfig(
+                kind: ImportKind::Student,
+                modalHeading: 'Import Data Siswa',
+                modalDescription: 'Unduh template, isi data siswa, lalu unggah file Excel. Periksa preview dan password sebelum mengimpor. Hanya baris yang valid yang diimpor; baris bermasalah dilewati dan bisa diimpor ulang setelah diperbaiki. Kolom bertanda * wajib diisi.',
+                templateUrl: route('students.import-template'),
+                templateDescription: 'Gunakan sheet Data Siswa untuk mengisi data. Sheet Contoh Data berisi contoh pengisian. Status siswa otomatis Diterima dan Aktif, lalu sistem membuat akun baru.',
+                uploadDescription: 'Unggah sheet pertama setelah selesai diisi. Format XLSX, XLS, atau CSV; ukuran maksimal 10 MB.',
+                fileLabel: 'File Excel siswa',
+                uploadHelper: 'Sheet contoh dan petunjuk tidak diproses.',
+                submitLabel: 'Import Siswa',
+                columns: [
+                    ['label' => 'Nama', 'key' => 'name', 'strong' => true],
+                    ['label' => 'Tanggal lahir', 'key' => 'birth_date'],
+                    ['label' => 'Tempat lahir', 'key' => 'birth_place'],
+                    ['label' => 'Agama', 'key' => 'religion'],
+                    ['label' => 'Jenis kelamin', 'key' => 'gender'],
+                    ['label' => 'Alamat', 'key' => 'address'],
+                    ['label' => 'No. telepon', 'key' => 'phone'],
+                    ['label' => 'NIK', 'key' => 'nik', 'mono' => true],
+                    ['label' => 'NISN', 'key' => 'nisn', 'mono' => true],
+                    ['label' => 'Tanggal bergabung', 'key' => 'join_date'],
+                    ['label' => 'Email akun', 'key' => 'email'],
+                    ['label' => 'Password awal', 'key' => 'password', 'mono' => true],
+                ],
+                previewHint: 'Password awal menggunakan tanggal lahir dengan format DDMMYY. Status pendaftaran menjadi Diterima dan status pemain menjadi Aktif.',
+                refreshEvent: 'student-summary-updated',
+            ))->visible(fn (): bool => $this->canRunImport()),
         ];
     }
 

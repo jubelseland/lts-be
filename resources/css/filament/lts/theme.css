@@ -271,6 +271,10 @@
     min-height: 16rem;
 }
 
+.fi-panel-lts .lts-competition-selector--compact .fi-section-content-ctn > .fi-section-content {
+    min-height: 0;
+}
+
 .fi-panel-lts .lts-competition-selector .fi-select-input-ctn > .fi-dropdown-panel,
 .fi-panel-lts .lts-competition-selector .fi-dropdown-panel.fi-scrollable {
     z-index: 70;

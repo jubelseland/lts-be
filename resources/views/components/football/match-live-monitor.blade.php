@@ -28,24 +28,120 @@
         >{{ $snapshot['match']['status_label'] }}</span>
     </div>
 
-    <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 py-6 sm:px-8 sm:py-8">
-        <p class="min-w-0 break-words text-right text-base font-bold leading-snug text-[#172033] sm:text-xl" x-text="snapshot.home.name">{{ $snapshot['home']['name'] }}</p>
-        <div class="min-w-16 text-center" aria-live="polite" aria-atomic="true">
-            <p x-show="snapshot.score_state" @style(['display: none' => ! $snapshot['score_state']]) class="text-3xl font-black tabular-nums text-[#172033] sm:text-4xl">
-                <span x-text="snapshot.home.score">{{ $snapshot['home']['score'] ?? '' }}</span>
-                <span class="px-1 text-slate-400">&ndash;</span>
-                <span x-text="snapshot.away.score">{{ $snapshot['away']['score'] ?? '' }}</span>
-            </p>
-            <p x-show="!snapshot.score_state" @style(['display: none' => (bool) $snapshot['score_state']]) class="text-sm font-bold uppercase tracking-wider text-slate-400">vs</p>
+
+    @php
+        $winner = $snapshot['winner'] ?? null;
+        $highlightTypes = ['goal', 'own_goal', 'yellow_card', 'red_card', 'second_yellow_red'];
+        $highlights = collect($snapshot['events'])
+            ->filter(fn ($event): bool => in_array($event['type'], $highlightTypes, true) && ! empty($event['side']))
+            ->groupBy(fn ($event): string => $event['side'] . '|' . $event['type'] . '|' . ($event['player_name'] ?? ''))
+            ->map(fn ($group): array => [
+                'side' => $group->first()['side'],
+                'type' => $group->first()['type'],
+                'player_name' => $group->first()['player_name'],
+                'is_own_goal' => $group->first()['is_own_goal'],
+                'label' => $group->map(fn ($event): string => $event['minute'] . "\u{2032}" . ($event['stoppage_minute'] ? '+' . $event['stoppage_minute'] : ''))->implode(', ') . ($group->first()['is_own_goal'] ? ' (b.d.)' : ''),
+            ])
+            ->values();
+        $iconBall = '<svg aria-hidden="true" viewBox="0 0 15 15" class="size-5"><circle cx="7.5" cy="7.5" r="7.2" fill="#fff"/><g fill="#0f172a" fill-opacity="0.92"><polygon points="7.5 5 9.87764129 6.72745751 8.96946313 9.52254249 6.03053687 9.52254249 5.12235871 6.72745751"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z"/><path d="M 1.731,12.285 L 3.5,11 L 5.877,12.727 L 5.312,14.467 A 7.5,7.5 0 0 1 1.731,12.285 Z"/><path d="M 13.300,12.307 L 11.5,11 L 9.122,12.727 L 9.750,14.639 A 7.5,7.5 0 0 0 13.300,12.307 Z"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z" transform="rotate(-80 7.5 7.5)"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z" transform="rotate(80 7.5 7.5)"/></g><circle cx="7.5" cy="7.5" r="7.2" fill="none" stroke="#0f172a" stroke-width=".5"/></svg>';
+        $iconYellow = '<svg aria-hidden="true" viewBox="0 0 24 24" class="size-5"><rect x="7" y="4" width="10" height="16" rx="1.8" fill="#FACC15" stroke="#A16207" stroke-width="1"/></svg>';
+        $iconRed = '<svg aria-hidden="true" viewBox="0 0 24 24" class="size-5"><rect x="7" y="4" width="10" height="16" rx="1.8" fill="#DC2626" stroke="#7F1D1D" stroke-width="1"/></svg>';
+        $iconSecondYellow = '<svg aria-hidden="true" viewBox="0 0 24 24" class="size-5"><rect x="4.5" y="5" width="9" height="14" rx="1.6" fill="#FACC15" stroke="#A16207" stroke-width="1"/><rect x="10.5" y="4" width="9" height="14" rx="1.6" fill="#DC2626" stroke="#7F1D1D" stroke-width="1"/></svg>';
+        $iconGoalNet = '<svg aria-hidden="true" viewBox="0 0 24 24" class="size-5"><path d="M3 20V7h18v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 11h18M3 15h18M8 7v13M13 7v13M18 7v13" stroke="currentColor" stroke-width=".7" opacity=".45" fill="none"/><circle cx="12" cy="17" r="2.2" fill="#fff" stroke="currentColor" stroke-width="1.2"/></svg>';
+        $eventIcon = fn (string $type): string => match ($type) {
+            'yellow_card' => $iconYellow,
+            'red_card' => $iconRed,
+            'second_yellow_red' => $iconSecondYellow,
+            default => $iconBall,
+        };
+        $eventTitle = fn (string $type): string => match ($type) {
+            'yellow_card' => 'Kartu kuning',
+            'red_card' => 'Kartu merah',
+            'second_yellow_red' => 'Kartu kuning kedua (merah)',
+            'own_goal' => 'Gol bunuh diri',
+            default => 'Gol',
+        };
+        $minuteLabel = fn (array $event): string => $event['minute'] . "\u{2032}" . ($event['stoppage_minute'] ? '+' . $event['stoppage_minute'] : '');
+    @endphp
+
+    <div class="relative px-4 pb-2 pt-6 sm:px-8 sm:pt-8" data-fx="board">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 sm:gap-6">
+            @foreach (['home', 'away'] as $side)
+                @php
+                    $other = $side === 'home' ? 'away' : 'home';
+                    $teamName = $snapshot[$side]['name'];
+                    $won = $winner === $side;
+                    $lost = $winner === $other;
+                @endphp
+                <div data-fx="team" data-side="{{ $side }}" class="{{ $side === 'away' ? 'order-3' : 'order-1' }} flex min-w-0 flex-col items-center text-center">
+                    @if (! empty($snapshot[$side]['logo']))
+                        <img src="{{ $snapshot[$side]['logo'] }}" alt="Logo {{ $teamName }}" @class(['size-16 rounded-full border bg-white object-contain p-1.5 shadow-sm sm:size-24', 'border-slate-200' => ! $won, 'border-emerald-400 ring-4 ring-emerald-100' => $won, 'opacity-60' => $lost]) :class="{ 'opacity-60': snapshot.winner === '{{ $other }}' }">
+                    @else
+                        <span aria-hidden="true" @class(['flex size-16 items-center justify-center rounded-full border bg-slate-100 text-xl font-black text-slate-500 shadow-sm sm:size-24 sm:text-3xl', 'border-slate-200' => ! $won, 'border-emerald-400 ring-4 ring-emerald-100' => $won, 'opacity-60' => $lost]) :class="{ 'opacity-60': snapshot.winner === '{{ $other }}' }">{{ \Illuminate\Support\Str::of($teamName)->substr(0, 2)->upper() }}</span>
+                    @endif
+                    <p @class(['mt-3 break-words text-sm font-bold leading-snug sm:text-lg', 'text-[#172033]' => ! $lost, 'text-slate-500' => $lost]) :class="{ 'text-[#172033]': snapshot.winner !== '{{ $other }}', 'text-slate-500': snapshot.winner === '{{ $other }}' }" x-text="snapshot.{{ $side }}.name">{{ $teamName }}</p>
+                    <span x-show="snapshot.winner === '{{ $side }}'" @style(['display: none' => ! $won]) class="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide text-emerald-800">
+                        <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="size-3.5"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd"/></svg>
+                        Pemenang
+                    </span>
+                </div>
+                @if ($side === 'home')
+                    <div data-fx="score" class="order-2 flex min-w-20 flex-col items-center text-center" aria-live="polite" aria-atomic="true">
+                        <canvas data-fx-ball width="96" height="96" class="mb-1 size-16 cursor-pointer sm:size-20" aria-hidden="true"></canvas>
+                        <p x-show="snapshot.score_state" @style(['display: none' => ! $snapshot['score_state']]) class="flex items-center gap-2 text-4xl font-black tabular-nums text-[#172033] sm:gap-3 sm:text-6xl">
+                            <span data-fx="digit" @class(['text-slate-400' => $winner === 'away']) :class="{ 'text-slate-400': snapshot.winner === 'away' }" x-text="snapshot.home.score">{{ $snapshot['home']['score'] ?? '' }}</span>
+                            <span class="text-2xl text-slate-300 sm:text-4xl">&ndash;</span>
+                            <span data-fx="digit" @class(['text-slate-400' => $winner === 'home']) :class="{ 'text-slate-400': snapshot.winner === 'home' }" x-text="snapshot.away.score">{{ $snapshot['away']['score'] ?? '' }}</span>
+                        </p>
+                        <p x-show="!snapshot.score_state" @style(['display: none' => (bool) $snapshot['score_state']]) class="text-lg font-bold uppercase tracking-wider text-slate-400">vs</p>
+                        <span x-show="snapshot.winner === 'draw'" @style(['display: none' => $winner !== 'draw']) class="mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide text-slate-600">Seri</span>
+                    </div>
+                @endif
+            @endforeach
         </div>
-        <p class="min-w-0 break-words text-left text-base font-bold leading-snug text-[#172033] sm:text-xl" x-text="snapshot.away.name">{{ $snapshot['away']['name'] }}</p>
-        <div class="col-span-3 mt-2 text-center">
+
+        <div class="mt-4 text-center">
             <p x-show="snapshot.score_label" @style(['display: none' => ! $snapshot['score_label']]) class="text-sm font-bold" :class="snapshot.score_state === 'official' ? 'text-emerald-800' : 'text-amber-800'" x-text="snapshot.score_label">{{ $snapshot['score_label'] }}</p>
-            <p x-show="snapshot.penalties" @style(['display: none' => ! $snapshot['penalties']]) class="mt-1 text-sm font-semibold text-slate-600">
-                Penalti <span x-text="snapshot.penalties?.home">{{ $snapshot['penalties']['home'] ?? '' }}</span> &ndash; <span x-text="snapshot.penalties?.away">{{ $snapshot['penalties']['away'] ?? '' }}</span>
+            <p x-show="snapshot.penalties" @style(['display: none' => ! $snapshot['penalties']]) class="mx-auto mt-2 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full bg-slate-100 px-4 py-1.5 text-sm font-semibold text-slate-700">
+                {!! $iconGoalNet !!}
+                <span x-show="snapshot.winner === 'home' || snapshot.winner === 'away'" @style(['display: none' => ! in_array($winner, ['home', 'away'], true)])><span class="font-bold text-emerald-800" x-text="snapshot.winner === 'home' ? snapshot.home.name : snapshot.away.name">{{ $winner === 'home' ? $snapshot['home']['name'] : $snapshot['away']['name'] }}</span> menang adu penalti</span>
+                <span x-show="snapshot.winner !== 'home' && snapshot.winner !== 'away'" @style(['display: none' => in_array($winner, ['home', 'away'], true)])>Adu penalti</span>
+                <span class="font-black tabular-nums text-[#172033]"><span x-text="snapshot.penalties?.home">{{ $snapshot['penalties']['home'] ?? '' }}</span> &ndash; <span x-text="snapshot.penalties?.away">{{ $snapshot['penalties']['away'] ?? '' }}</span></span>
             </p>
+            <button type="button" data-fx-celebrate x-show="snapshot.winner === 'home' || snapshot.winner === 'away'" @style(['display: none' => ! in_array($winner, ['home', 'away'], true)]) class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-800 transition hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="size-4"><path d="M10 1.5l1.7 4.4 4.4 1.7-4.4 1.7L10 13.7 8.3 9.3 3.9 7.6l4.4-1.7zM15.5 11l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9z"/></svg>
+                Rayakan kemenangan
+            </button>
             <p x-show="snapshot.awaiting_official_result" @style(['display: none' => ! $snapshot['awaiting_official_result']]) class="sr-only">Skor di atas belum menjadi hasil resmi.</p>
         </div>
+    </div>
+
+    <div x-show="snapshot.events.some(e => ['goal','own_goal','yellow_card','red_card','second_yellow_red'].includes(e.type) && e.side)" @style(['display: none' => $highlights->isEmpty()]) class="mx-4 mb-5 mt-2 rounded-xl bg-slate-50 px-3 py-3 sm:mx-8 sm:px-5" data-fx="highlights">
+        <ul x-show="!initialized" class="space-y-2" aria-label="Pencetak gol dan kartu">
+            @foreach ($highlights as $event)
+                <li class="grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-2 text-sm">
+                    <span class="truncate text-left">@if ($event['side'] === 'home')<span class="font-semibold text-slate-800">{{ $event['player_name'] ?? 'Pemain' }}</span> <span class="text-xs font-medium tabular-nums text-slate-500">{{ $event['label'] }}</span>@endif</span>
+                    <span class="flex size-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-200" title="{{ $eventTitle($event['type']) }}">{!! $eventIcon($event['type']) !!}</span>
+                    <span class="truncate text-right">@if ($event['side'] === 'away')<span class="font-semibold text-slate-800">{{ $event['player_name'] ?? 'Pemain' }}</span> <span class="text-xs font-medium tabular-nums text-slate-500">{{ $event['label'] }}</span>@endif</span>
+                </li>
+            @endforeach
+        </ul>
+        <ul x-show="initialized" style="display: none" class="space-y-2" aria-label="Pencetak gol dan kartu">
+            <template x-for="event in highlightRows()" :key="event.key">
+                <li data-fx="row" class="grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-2 text-sm">
+                    <span class="truncate text-left" x-show="event.side === 'home'"><span class="font-semibold text-slate-800" x-text="event.player_name || 'Pemain'"></span> <span class="text-xs font-medium tabular-nums text-slate-500" x-text="event.label"></span></span>
+                    <span x-show="event.side !== 'home'"></span>
+                    <span class="flex size-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-200">
+                        <span x-show="event.type === 'goal' || event.type === 'own_goal'" title="Gol">{!! $iconBall !!}</span>
+                        <span x-show="event.type === 'yellow_card'" title="Kartu kuning">{!! $iconYellow !!}</span>
+                        <span x-show="event.type === 'red_card'" title="Kartu merah">{!! $iconRed !!}</span>
+                        <span x-show="event.type === 'second_yellow_red'" title="Kartu kuning kedua (merah)">{!! $iconSecondYellow !!}</span>
+                    </span>
+                    <span class="truncate text-right" x-show="event.side === 'away'"><span class="font-semibold text-slate-800" x-text="event.player_name || 'Pemain'"></span> <span class="text-xs font-medium tabular-nums text-slate-500" x-text="event.label"></span></span>
+                    <span x-show="event.side !== 'away'"></span>
+                </li>
+            </template>
+        </ul>
     </div>
 
     <div class="flex flex-wrap justify-between gap-x-4 gap-y-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:px-6">
@@ -85,7 +181,7 @@
         <ol x-show="initialized" style="display: none" class="mt-4 divide-y divide-slate-100" aria-label="Kronologi pertandingan" aria-live="off">
             <template x-for="event in snapshot.events" :key="event.sequence">
                 <li class="flex gap-3 py-3 first:pt-0 last:pb-0">
-                    <span class="w-14 shrink-0 pt-0.5 text-sm font-bold tabular-nums text-slate-700" x-text="event.minute + '′' + (event.stoppage_minute ? '+' + event.stoppage_minute : '')"></span>
+                    <span class="w-14 shrink-0 pt-0.5 text-sm font-bold tabular-nums text-slate-700" x-text="event.minute + '\u2032' + (event.stoppage_minute ? '+' + event.stoppage_minute : '')"></span>
                     <div class="min-w-0 text-sm text-slate-700">
                         <template x-if="event.is_own_goal">
                             <p class="font-semibold">Gol bunuh diri &middot; <span x-text="event.player_name || 'Pemain'"></span> (<span x-text="event.actor_team_name || 'tim lawan'"></span>) untuk <span x-text="event.team_name"></span></p>

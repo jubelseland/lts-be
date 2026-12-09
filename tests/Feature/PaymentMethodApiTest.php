@@ -18,6 +18,8 @@ beforeEach(function (): void {
 });
 
 test('student can list active payment methods for the current tenant', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     PaymentMethod::query()
         ->where('tenant_id', $this->tenant->id)

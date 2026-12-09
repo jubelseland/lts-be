@@ -38,6 +38,12 @@ class MatchMonitor extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /** @return array<string> */
+    public static function getNavigationItemActiveRoutePattern(): array
+    {
+        return [static::getRouteName(), CompetitionMatchResource::getRouteBaseName() . '.operations'];
+    }
+
     public function mount(): void
     {
         $this->form->fill();

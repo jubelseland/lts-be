@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
+use App\Filament\Lts\Resources\Tenants\Pages\CreateTenant;
 use App\Filament\Lts\Resources\Tenants\Pages\EditTenant;
 use App\Filament\Lts\Resources\Tenants\Pages\ListTenants;
 use App\Filament\Lts\Resources\Tenants\RelationManagers\TenantAdminUsersRelationManager;
@@ -9,6 +10,7 @@ use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\Role;
+use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsAuthorizationSynchronizer;
@@ -113,6 +115,7 @@ test('Daftar SSB gives read-only view access to tenant-applications.view users',
     [$tenant] = createTenantWithSuperAdmin('SSB Merpati', 'merpati');
 
     $this->actingAs($viewer, 'lts')->get('/lts/tenants')->assertOk();
+    $this->actingAs($viewer, 'lts')->get('/lts/tenants/create')->assertForbidden();
     $this->actingAs($viewer, 'lts')->get("/lts/tenants/{$tenant->getKey()}")->assertOk();
     $this->actingAs($viewer, 'lts')->get("/lts/tenants/{$tenant->getKey()}/edit")->assertForbidden();
 });
@@ -254,4 +257,65 @@ test('LTS admin can manage SSB Super Admin accounts, reset passwords, and impers
 
     expect(session()->get(LtsTenantImpersonationService::SESSION_KEY . '.tenant_id'))
         ->toBe((string) $tenant->getKey());
+});
+
+test('LTS admin can create an SSB directly and delete empty SSBs while operational SSBs are protected', function (): void {
+    Notification::fake();
+    $this->seed(PermissionSeeder::class);
+    $superAdmin = createLtsTenantManager('superadmin');
+
+    $this->actingAs($superAdmin, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::actingAs($superAdmin, 'lts')
+        ->test(ListTenants::class)
+        ->assertActionExists('create');
+
+    Livewire::actingAs($superAdmin, 'lts')
+        ->test(CreateTenant::class)
+        ->fillForm([
+            'name' => 'SSB Rajawali Timur',
+            'short_name' => 'Rajawali',
+            'subdomain' => 'rajawali-timur',
+            'status' => 'active',
+            'email' => 'kontak@rajawali.test',
+            'phone' => '081234567890',
+            'main_city' => 'Surabaya',
+            'main_province' => 'Jawa Timur',
+            'admin_name' => 'Budi Rajawali',
+            'admin_email' => 'admin@rajawali.test',
+            'admin_password' => 'Rahasia123!',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $createdTenant = Tenant::query()->where('subdomain', 'rajawali-timur')->firstOrFail();
+    $createdAdmin = User::query()->where('email', 'admin@rajawali.test')->firstOrFail();
+
+    expect($createdTenant->name)->toBe('SSB Rajawali Timur')
+        ->and($createdTenant->status)->toBe('active')
+        ->and($createdAdmin->tenant_id)->toBe($createdTenant->getKey())
+        ->and($createdAdmin->hasRole('admin'))->toBeTrue()
+        ->and(Hash::check('Rahasia123!', $createdAdmin->password))->toBeTrue();
+
+    // Deleting a freshly created SSB without operational data succeeds cleanly
+    Livewire::actingAs($superAdmin, 'lts')
+        ->test(ListTenants::class)
+        ->callTableAction('delete', $createdTenant)
+        ->assertHasNoTableActionErrors();
+
+    expect(Tenant::query()->whereKey($createdTenant->getKey())->exists())->toBeFalse()
+        ->and(User::query()->whereKey($createdAdmin->getKey())->exists())->toBeFalse();
+
+    // SSB with students is protected from hard deletion
+    [$protectedTenant] = createTenantWithSuperAdmin('SSB Dilindungi', 'dilindungi');
+    Student::factory()->create(['tenant_id' => $protectedTenant->getKey()]);
+
+    Livewire::actingAs($superAdmin, 'lts')
+        ->test(ListTenants::class)
+        ->callTableAction('delete', $protectedTenant)
+        ->assertHasNoTableActionErrors()
+        ->assertNotified('SSB tidak dapat dihapus');
+
+    expect(Tenant::query()->whereKey($protectedTenant->getKey())->exists())->toBeTrue();
 });

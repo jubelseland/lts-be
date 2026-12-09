@@ -13,6 +13,7 @@ use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Services\CompetitionPaymentFeeQuoter;
 use App\Services\CompetitionPaymentProofService;
 use App\Services\TenantCompetitionRegistrationService;
 use BackedEnum;
@@ -154,7 +155,7 @@ class AvailableCompetitions extends Page implements HasTable
                             && self::registerableCategories($record)->exists();
                     })
                     ->modalHeading(fn (Competition $record): string => 'Daftar ke ' . $record->name)
-                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, lakukan pembayaran via QRIS statis lalu unggah foto bukti pembayaran agar dapat diverifikasi admin LTS.')
+                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, lakukan pembayaran via QRIS lalu unggah foto bukti pembayaran agar dapat diverifikasi admin LTS.')
                     ->modalSubmitActionLabel('Kirim pendaftaran')
                     ->modalWidth('2xl')
                     ->schema(fn (Competition $record): array => [
@@ -305,6 +306,9 @@ class AvailableCompetitions extends Page implements HasTable
             'qris' => $qris,
             'photoUrl' => $qris?->photoUrl(),
             'amount' => $amount,
+            'breakdown' => $qris instanceof CompetitionQris
+                ? app(CompetitionPaymentFeeQuoter::class)->tryQuote($amount)?->breakdown
+                : null,
         ])->render());
     }
 

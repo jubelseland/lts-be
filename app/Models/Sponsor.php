@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDisplayWindow;
 use App\Support\CmsMediaPolicy;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,8 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  */
 class Sponsor extends Model implements HasMedia
 {
+    use HasDisplayWindow;
+
     /** @use HasFactory<\Database\Factories\SponsorFactory> */
     use HasFactory;
 

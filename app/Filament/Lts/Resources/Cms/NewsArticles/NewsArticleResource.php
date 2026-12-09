@@ -7,6 +7,7 @@ use App\Filament\Lts\Resources\Cms\CmsResource;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Pages\CreateNewsArticle;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Pages\EditNewsArticle;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Pages\ListNewsArticles;
+use App\Filament\Lts\Resources\Cms\Tables\CmsTableFilters;
 use App\Models\NewsArticle;
 use App\Support\CmsImageUpload;
 use App\Support\CmsSlugGenerator;
@@ -30,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -159,7 +161,15 @@ class NewsArticleResource extends CmsResource
                 ->color(fn (CmsPublicationStatus $state, NewsArticle $record): string => $state === CmsPublicationStatus::Published && $record->published_at?->isFuture() ? 'warning' : $state->getColor()),
             TextColumn::make('published_at')->label('Jadwal terbit')->dateTime()->sortable(),
             TextColumn::make('author.name')->label('Penulis')->placeholder('—'),
-        ])->filters([SelectFilter::make('status')->options(CmsPublicationStatus::class), SelectFilter::make('news_category_id')->label('Kategori')->relationship('category', 'name')])
+        ])->filters([
+            CmsTableFilters::publicationState(),
+            SelectFilter::make('news_category_id')->label('Kategori')->relationship('category', 'name')->preload(),
+            SelectFilter::make('author_id')->label('Penulis')->relationship('author', 'name')->searchable()->preload(),
+            CmsTableFilters::dateRange('published_between', 'published_at', 'Terbit'),
+        ], layout: FiltersLayout::AboveContent)
+            ->deferFilters(false)
+            ->filtersFormColumns(['default' => 1, 'sm' => 2, 'xl' => 4])
+            ->persistFiltersInSession()
             ->recordActions([
                 EditAction::make()->visible(fn (NewsArticle $record): bool => static::canEdit($record)),
                 DeleteAction::make()->label('Hapus')->visible(fn (NewsArticle $record): bool => static::canDelete($record)),

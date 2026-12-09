@@ -25,7 +25,12 @@ class CompetitionAgeGroupsTable
             ])
             ->defaultSort('age')
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->label('Ubah')
+                    ->modalHeading('Ubah Kelompok Usia')
+                    ->modalWidth('lg')
+                    ->modalSubmitActionLabel('Simpan')
+                    ->modalCancelActionLabel('Batal'),
             ])
             ->emptyStateHeading('Belum ada kelompok usia')
             ->emptyStateDescription('Tambahkan kelompok usia agar bisa dipakai pada kategori kompetisi.');
