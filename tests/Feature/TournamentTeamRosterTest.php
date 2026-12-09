@@ -26,6 +26,7 @@ use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionRosterEligibilityService;
 use Database\Seeders\CompetitionTemplateSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
@@ -388,4 +389,58 @@ test('roster relation manager supports single add, bulk add, edit, jersey unique
             'Gelandang',
             'Penyerang & Sayap',
         ]);
+});
+
+test('ssb admin adds a new age group straight from the tournament team form', function (): void {
+    $tenant = Tenant::factory()->create();
+    $admin = makeTenantAdminForRosterTests($tenant);
+    AgeClass::query()->create([
+        'tenant_id' => $tenant->getKey(),
+        'code' => 'U12',
+        'name' => 'Kelompok Usia U12',
+        'age' => 12,
+        'is_active' => true,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTournamentTeams::class)
+        ->mountAction('create')
+        ->callAction(TestAction::make('createOption')->schemaComponent('age_class_id'), [
+            'name' => 'Usia 14',
+            'age' => 14,
+        ])
+        ->assertHasNoFormErrors();
+
+    $created = AgeClass::query()->where('tenant_id', $tenant->getKey())->where('age', 14)->first();
+
+    expect($created)->not->toBeNull()
+        ->and($created->name)->toBe('Usia 14')
+        ->and($created->is_active)->toBeTrue()
+        ->and($created->code)->not->toBeEmpty();
+});
+
+test('adding an age group from the tournament team form rejects an age that already exists', function (): void {
+    $tenant = Tenant::factory()->create();
+    $admin = makeTenantAdminForRosterTests($tenant);
+    AgeClass::query()->create([
+        'tenant_id' => $tenant->getKey(),
+        'code' => 'U12',
+        'name' => 'Kelompok Usia U12',
+        'age' => 12,
+        'is_active' => true,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($admin)
+        ->test(ManageTournamentTeams::class)
+        ->mountAction('create')
+        ->callAction(TestAction::make('createOption')->schemaComponent('age_class_id'), [
+            'name' => 'Duplikat',
+            'age' => 12,
+        ]);
+
+    expect(AgeClass::query()->where('tenant_id', $tenant->getKey())->where('age', 12)->count())->toBe(1);
 });

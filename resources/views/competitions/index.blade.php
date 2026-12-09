@@ -22,72 +22,26 @@
             </header>
 
             @if ($competitions->isNotEmpty())
-                @php($featuredCompetition = $competitions->first())
-                @php($otherCompetitions = $competitions->getCollection()->skip(1))
+                @php($featuredCompetition = $competitions->currentPage() === 1 ? $competitions->first() : null)
+                @php($otherCompetitions = $featuredCompetition ? $competitions->getCollection()->skip(1) : $competitions->getCollection())
 
-                <article class="relative isolate overflow-hidden rounded-[1.75rem] bg-[#17264B] text-white shadow-lg shadow-[#17264B]/10">
-                    <div aria-hidden="true" class="absolute inset-y-0 right-0 hidden w-[42%] border-l border-white/10 bg-[#1D2F5B] lg:block"></div>
-                    <div class="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.75fr)] lg:gap-10 lg:p-10">
-                        <div class="flex min-w-0 flex-col items-start">
-                            <div class="flex flex-wrap items-center gap-3">
-                                <span class="inline-flex min-h-8 items-center rounded-full border border-white/20 bg-white/10 px-3 text-sm font-bold text-white">{{ $featuredCompetition->type->getLabel() }}</span>
-                                <x-football.status-badge :status="$featuredCompetition->status" />
-                            </div>
-                            <h2 class="mt-5 max-w-3xl text-balance text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-                                {{ $featuredCompetition->name }}
-                            </h2>
-                            @if ($featuredCompetition->season_label)
-                                <p class="mt-2 text-base font-semibold text-blue-100">Musim {{ $featuredCompetition->season_label }}</p>
-                            @endif
-                            @if (filled($featuredCompetition->description))
-                                <p class="mt-4 max-w-2xl text-sm leading-6 text-blue-100/85 sm:text-base">{{ str($featuredCompetition->description)->stripTags()->squish()->limit(220)->toString() }}</p>
-                            @endif
-
-                            <dl class="mt-6 grid w-full gap-4 border-t border-white/15 pt-5 sm:grid-cols-2">
-                                <div>
-                                    <dt class="text-xs font-semibold text-blue-100/70">Tanggal pelaksanaan</dt>
-                                    <dd class="mt-1 font-semibold text-white">
-                                        @if ($featuredCompetition->starts_on)
-                                            {{ $featuredCompetition->starts_on->locale('id')->translatedFormat('d M Y') }}
-                                            @if ($featuredCompetition->ends_on)
-                                                <span aria-hidden="true">–</span> {{ $featuredCompetition->ends_on->locale('id')->translatedFormat('d M Y') }}
-                                            @endif
-                                        @else
-                                            Jadwal menyusul
-                                        @endif
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt class="text-xs font-semibold text-blue-100/70">Wilayah</dt>
-                                    <dd class="mt-1 font-semibold text-white">{{ $featuredCompetition->zone?->name ?? $featuredCompetition->region?->name ?? 'Terbuka untuk semua wilayah' }}</dd>
-                                </div>
-                            </dl>
-
-                            <div class="mt-7 flex flex-wrap items-center gap-3">
-                                <a href="{{ route('public.competitions.show', ['competition' => $featuredCompetition->slug]) }}" class="inline-flex min-h-12 items-center justify-center rounded-full bg-white px-6 text-sm font-bold text-[#17264B] transition-colors hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Lihat detail kompetisi</a>
-                                @if ($featuredCompetition->status === \App\Enums\CompetitionStatus::Registration)
-                                    <a href="{{ \App\Filament\App\Pages\AvailableCompetitions::getUrl(panel: 'ssb') }}" class="inline-flex min-h-12 items-center justify-center rounded-full border border-white/30 px-6 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Daftarkan tim</a>
-                                @endif
-                            </div>
-                        </div>
-
-                        <dl class="relative grid grid-cols-2 content-center gap-x-5 gap-y-7 border-t border-white/15 pt-6 sm:gap-x-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-                            <div>
-                                <dt class="text-sm text-blue-100/75">Kategori</dt>
-                                <dd class="mt-2 text-3xl font-extrabold tracking-tight text-white">{{ $featuredCompetition->categories_count }}</dd>
-                                <dd class="mt-1 text-xs text-blue-100/75">tersedia</dd>
-                            </div>
-                            <div>
-                                <dt class="text-sm text-blue-100/75">Tim terdaftar</dt>
-                                <dd class="mt-2 text-3xl font-extrabold tracking-tight text-white">{{ $featuredCompetition->approved_entries_count }}</dd>
-                                <dd class="mt-1 text-xs text-blue-100/75">peserta disetujui</dd>
-                            </div>
-                            <div class="col-span-2 border-t border-white/15 pt-5">
-                                <a href="{{ route('public.competitions.matches', ['competition' => $featuredCompetition->slug]) }}" class="inline-flex min-h-11 items-center font-bold text-white underline-offset-4 hover:text-blue-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Lihat jadwal dan hasil <span aria-hidden="true" class="ml-2">→</span></a>
-                            </div>
-                        </dl>
-                    </div>
-                </article>
+                @if ($featuredCompetition)
+                <x-football.competition-hero
+                    :competition="$featuredCompetition"
+                    heading="h2"
+                    :eyebrow="$featuredCompetition->is_featured ? 'Unggulan' : null"
+                    :categories-count="$featuredCompetition->categories_count"
+                    :teams-count="$featuredCompetition->approved_entries_count"
+                >
+                    <x-slot:actions>
+                        <a href="{{ route('public.competitions.show', ['competition' => $featuredCompetition->slug]) }}" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-amber-400 px-6 text-sm font-extrabold text-[#101B45] transition-colors hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Lihat detail kompetisi</a>
+                        @if ($featuredCompetition->status === \App\Enums\CompetitionStatus::Registration)
+                            <a href="{{ \App\Filament\App\Pages\AvailableCompetitions::getUrl(panel: 'ssb') }}" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/30 px-6 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Daftarkan tim</a>
+                        @endif
+                        <a href="{{ route('public.competitions.matches', ['competition' => $featuredCompetition->slug]) }}" class="inline-flex min-h-12 items-center text-sm font-bold text-white underline decoration-white/40 underline-offset-4 transition-colors hover:decoration-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Lihat jadwal dan hasil &rarr;</a>
+                    </x-slot:actions>
+                </x-football.competition-hero>
+                @endif
 
                 @if ($otherCompetitions->isNotEmpty())
                     <section class="mt-11" aria-labelledby="other-competitions-heading">

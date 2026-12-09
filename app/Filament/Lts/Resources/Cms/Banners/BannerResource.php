@@ -2,6 +2,7 @@
 
 namespace App\Filament\Lts\Resources\Cms\Banners;
 
+use App\Enums\DisplayWindowStatus;
 use App\Filament\Lts\Resources\Cms\Banners\Pages\CreateBanner;
 use App\Filament\Lts\Resources\Cms\Banners\Pages\EditBanner;
 use App\Filament\Lts\Resources\Cms\Banners\Pages\ListBanners;
@@ -21,7 +22,11 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class BannerResource extends CmsResource
 {
@@ -52,7 +57,7 @@ class BannerResource extends CmsResource
             TextInput::make('alt_text')->label('Teks alternatif')->required()->maxLength(255),
             TextInput::make('cta_label')->label('Teks tombol')->maxLength(120), TextInput::make('cta_url')->label('URL tombol')->rules([new SafeCmsUrl(allowRelative: true)])->maxLength(2048),
             Toggle::make('is_active')->label('Aktif')->default(true), DateTimePicker::make('starts_at')->label('Mulai tayang')->seconds(false),
-            DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'), TextInput::make('sort_order')->numeric()->default(0)->minValue(0),
+            DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'), TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0)->minValue(0),
         ])->columns(2)]);
     }
 
@@ -60,13 +65,25 @@ class BannerResource extends CmsResource
     {
         return $table->columns([
             TextColumn::make('title')->label('Judul')->searchable()->placeholder('Tanpa judul'),
-            TextColumn::make('is_active')->label('Status')->badge()->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+            TextColumn::make('display_window_status')->label('Status')->badge()
+                ->state(fn (Banner $record): DisplayWindowStatus => $record->displayWindowStatus()),
             TextColumn::make('starts_at')->label('Mulai')->dateTime()->sortable(), TextColumn::make('ends_at')->label('Berakhir')->dateTime()->sortable(),
             TextColumn::make('sort_order')->label('Urutan')->sortable(),
-        ])->recordActions([
-            EditAction::make()->visible(fn (Banner $record): bool => static::canEdit($record)),
-            DeleteAction::make()->label('Hapus')->visible(fn (Banner $record): bool => static::canDelete($record)),
-        ])
+        ])->filters([
+            SelectFilter::make('display_window_status')->label('Status tayang')->options(DisplayWindowStatus::class)
+                ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                    ? $query->withDisplayWindowStatus(DisplayWindowStatus::from($data['value']))
+                    : $query),
+            Filter::make('ending_soon')->label('Segera berakhir (7 hari)')->toggle()
+                ->query(fn (Builder $query): Builder => $query->endingWithinDays(7)),
+        ], layout: FiltersLayout::AboveContent)
+            ->deferFilters(false)
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->persistFiltersInSession()
+            ->recordActions([
+                EditAction::make()->visible(fn (Banner $record): bool => static::canEdit($record)),
+                DeleteAction::make()->label('Hapus')->visible(fn (Banner $record): bool => static::canDelete($record)),
+            ])
             ->emptyStateHeading('Belum ada banner')->emptyStateDescription('Tambahkan banner dan atur periode tayangnya.')->defaultSort('sort_order');
     }
 

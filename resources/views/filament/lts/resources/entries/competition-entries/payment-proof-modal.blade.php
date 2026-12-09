@@ -21,6 +21,7 @@
                 <dt class="text-sm text-gray-500 dark:text-gray-400">Nominal pembayaran</dt>
                 <dd class="font-semibold text-gray-950 dark:text-white">{{ \App\Support\RupiahFormatter::format((int) $payment->amount) }}</dd>
             </div>
+            @include('filament.lts.partials.competition-payment-fee-rows', ['payment' => $payment])
             <div>
                 <dt class="text-sm text-gray-500 dark:text-gray-400">Metode &amp; status</dt>
                 <dd class="font-medium text-gray-950 dark:text-white">{{ $payment->method->getLabel() }} · {{ $payment->status->getLabel() }}</dd>

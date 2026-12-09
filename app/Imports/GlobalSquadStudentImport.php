@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Imports\Contracts\PreviewableImport;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Support\StudentAge;
 use App\Support\TenantTimezone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
@@ -17,8 +19,9 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithValidation;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Throwable;
 
-final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
+final class GlobalSquadStudentImport implements PreviewableImport, SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
 {
     private int $importedRows = 0;
 
@@ -27,65 +30,21 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
     /** @param Collection<int, array<string, mixed>> $rows */
     public function collection(Collection $rows): void
     {
-        $codes = $rows
-            ->map(fn (Collection $row): ?string => $this->normalizeString($row['kode_tim'] ?? null))
-            ->filter()
-            ->map(fn (string $code): string => mb_strtolower($code))
-            ->unique()
-            ->values();
-        $squads = Squad::query()
-            ->where('tenant_id', $this->actor->tenant_id)
-            ->where('is_active', true)
-            ->whereIn('code', $codes->all())
-            ->with('ageClass')
-            ->get()
-            ->keyBy(fn (Squad $squad): string => mb_strtolower((string) $squad->code));
+        $squads = $this->squadsFor($rows->all());
         $memberships = [];
         $errors = [];
 
         foreach ($rows as $index => $row) {
             $rowNumber = ((int) $index) + 2;
-            $code = mb_strtolower((string) ($this->normalizeString($row['kode_tim'] ?? null) ?? ''));
-            $squad = $squads->get($code);
+            $membership = $this->resolveMembership($row, $squads, $memberships);
 
-            if (! $squad instanceof Squad) {
-                $errors[] = "Baris {$rowNumber}: kode Tim '{$code}' tidak ditemukan atau tidak aktif pada SSB ini.";
-
-                continue;
-            }
-
-            $student = $this->findStudent($row, $errors, $rowNumber);
-
-            if ($student === null) {
-                continue;
-            }
-
-            if (StudentAge::fromBirthDate($student->birth_date) !== $squad->ageClass?->age) {
-                $errors[] = "Baris {$rowNumber}: usia siswa tidak sesuai dengan kelompok usia Tim {$squad->name}.";
+            if (is_string($membership)) {
+                $errors[] = "Baris {$rowNumber}: {$membership}";
 
                 continue;
             }
 
-            if ($student->squadMemberships()->where('status', 'active')->exists()) {
-                $errors[] = "Baris {$rowNumber}: siswa '{$student->name}' sudah memiliki Tim aktif.";
-
-                continue;
-            }
-
-            if (isset($memberships[$student->getKey()])) {
-                $errors[] = "Baris {$rowNumber}: siswa yang sama hanya boleh tercantum satu kali dalam satu file import.";
-
-                continue;
-            }
-
-            $memberships[$student->getKey()] = [
-                'student' => $student,
-                'squad' => $squad,
-                'attributes' => [
-                    'starts_at' => $row['tanggal_mulai'] ?? TenantTimezone::todayForUser($this->actor)->toDateString(),
-                    'notes' => $row['catatan'] ?? null,
-                ],
-            ];
+            $memberships[$membership['student']->getKey()] = $membership;
         }
 
         if ($errors !== []) {
@@ -101,6 +60,52 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
         });
 
         $this->importedRows = count($memberships);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function importPreparedRows(array $rows): ImportResult
+    {
+        $service = app(SquadMembershipService::class);
+        $squads = $this->squadsFor($rows);
+        $memberships = [];
+        $imported = 0;
+        $failures = [];
+
+        foreach ($rows as $index => $row) {
+            $membership = $this->resolveMembership($row, $squads, $memberships);
+
+            if (is_string($membership)) {
+                $failures[] = ['index' => $index, 'row_number' => $index + 2, 'message' => $membership];
+
+                continue;
+            }
+
+            try {
+                DB::transaction(fn () => $service->assign($this->actor, $membership['student'], $membership['squad'], $membership['attributes']));
+                $memberships[$membership['student']->getKey()] = $membership;
+                $imported++;
+            } catch (ValidationException $exception) {
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => collect($exception->errors())->flatten()->first() ?? 'Siswa tidak dapat dimasukkan ke Tim.',
+                ];
+            } catch (Throwable $exception) {
+                Log::error('Global squad student import row failed.', ['row_number' => $index + 2, 'exception' => $exception]);
+
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => 'Siswa tidak dapat dimasukkan ke Tim. Silakan coba lagi.',
+                ];
+            }
+        }
+
+        $this->importedRows += $imported;
+
+        return new ImportResult($imported, $failures);
     }
 
     /** @return array<int, object> */
@@ -176,9 +181,43 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
         return $this->importedRows;
     }
 
-    /** @param Collection<string, mixed> $row */
-    private function findStudent(Collection $row, array &$errors, int $rowNumber): ?Student
+    /**
+     * @param  array<int, Collection<string, mixed>|array<string, mixed>>  $rows
+     * @return Collection<string, Squad>
+     */
+    private function squadsFor(array $rows): Collection
     {
+        $codes = collect($rows)
+            ->map(fn (Collection | array $row): ?string => $this->normalizeString($row['kode_tim'] ?? null))
+            ->filter()
+            ->map(fn (string $code): string => mb_strtolower($code))
+            ->unique()
+            ->values();
+
+        return Squad::query()
+            ->where('tenant_id', $this->actor->tenant_id)
+            ->where('is_active', true)
+            ->whereIn('code', $codes->all())
+            ->with('ageClass')
+            ->get()
+            ->keyBy(fn (Squad $squad): string => mb_strtolower((string) $squad->code));
+    }
+
+    /**
+     * @param  Collection<string, mixed>|array<string, mixed>  $row
+     * @param  Collection<string, Squad>  $squads
+     * @param  array<string, array<string, mixed>>  $memberships  baris yang sudah diterima, kunci = id siswa
+     * @return array{student: Student, squad: Squad, attributes: array<string, mixed>}|string pesan error bila baris tidak dapat diproses
+     */
+    private function resolveMembership(Collection | array $row, Collection $squads, array $memberships): array | string
+    {
+        $code = mb_strtolower((string) ($this->normalizeString($row['kode_tim'] ?? null) ?? ''));
+        $squad = $squads->get($code);
+
+        if (! $squad instanceof Squad) {
+            return "kode Tim '{$code}' tidak ditemukan atau tidak aktif pada SSB ini.";
+        }
+
         $studentCode = $row['kode_siswa'] ?? null;
         $student = Student::query()
             ->where('tenant_id', $this->actor->tenant_id)
@@ -186,10 +225,29 @@ final class GlobalSquadStudentImport implements SkipsEmptyRows, ToCollection, Wi
             ->first();
 
         if (! $student instanceof Student) {
-            $errors[] = "Baris {$rowNumber}: siswa dengan kode '{$studentCode}' tidak ditemukan pada Akademi ini.";
+            return "siswa dengan kode '{$studentCode}' tidak ditemukan pada Akademi ini.";
         }
 
-        return $student;
+        if (StudentAge::fromBirthDate($student->birth_date) !== $squad->ageClass?->age) {
+            return "usia siswa tidak sesuai dengan kelompok usia Tim {$squad->name}.";
+        }
+
+        if (isset($memberships[$student->getKey()])) {
+            return 'siswa yang sama hanya boleh tercantum satu kali dalam satu file import.';
+        }
+
+        if ($student->squadMemberships()->where('status', 'active')->exists()) {
+            return "siswa '{$student->name}' sudah memiliki Tim aktif.";
+        }
+
+        return [
+            'student' => $student,
+            'squad' => $squad,
+            'attributes' => [
+                'starts_at' => $row['tanggal_mulai'] ?? TenantTimezone::todayForUser($this->actor)->toDateString(),
+                'notes' => $row['catatan'] ?? null,
+            ],
+        ];
     }
 
     private function normalizeDate(mixed $value): mixed

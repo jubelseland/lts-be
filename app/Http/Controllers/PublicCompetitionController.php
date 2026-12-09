@@ -128,9 +128,8 @@ class PublicCompetitionController extends Controller
             'category' => $category,
             'activeTab' => $activeTab,
             'metaTitle' => $title . ' — ' . $competition->name . ' | Liga TopSkor',
-            'metaDescription' => filled($competition->description)
-                ? str($competition->description)->stripTags()->squish()->limit(160)->toString()
-                : $title . ' ' . $competition->name . ' di Liga TopSkor.',
+            'metaDescription' => $competition->plainDescription(160)
+                ?? $title . ' ' . $competition->name . ' di Liga TopSkor.',
             'canonicalUrl' => $canonicalUrl,
         ];
     }

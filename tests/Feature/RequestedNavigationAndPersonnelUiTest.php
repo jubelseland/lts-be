@@ -35,6 +35,8 @@ use App\Filament\App\Resources\Schedules\ScheduleResource;
 use App\Filament\App\Resources\Scholarships\ScholarshipResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
+use App\Filament\App\Resources\SsbPayoutAccounts\SsbPayoutAccountResource;
+use App\Filament\App\Resources\SsbWalletEntries\SsbWalletEntryResource;
 use App\Filament\App\Resources\StudentFeeOverrides\StudentFeeOverrideResource;
 use App\Filament\App\Resources\StudentLeaves\StudentLeaveResource;
 use App\Filament\App\Resources\Students\StudentResource;
@@ -623,8 +625,27 @@ test('short guide covers the current navigation flow and page context', function
         ->toContain("'id' => 'ssb-tour-turnamen'")
         ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
         ->toContain("'id' => 'ssb-tour-keuangan'")
+        ->toContain("'id' => 'ssb-tour-dompet-digital'")
         ->toContain("'id' => 'ssb-tour-toko-merchandise'")
         ->toContain("'id' => 'ssb-tour-manajemen-konten'");
+});
+
+test('wallet menus live in their own Dompet Digital sidebar group', function (): void {
+    $groups = collect(Filament::getPanel('ssb')->getNavigationGroups())
+        ->map(fn (NavigationGroup | string $group): string => $group instanceof NavigationGroup ? $group->getLabel() : $group)
+        ->values()
+        ->all();
+
+    expect($groups)->toContain('Dompet Digital')
+        ->and(array_search('Dompet Digital', $groups, true))->toBe(array_search('Keuangan', $groups, true) + 1)
+        ->and(SsbWalletEntryResource::getNavigationGroup())->toBe('Dompet Digital')
+        ->and(SsbWalletEntryResource::getNavigationLabel())->toBe('Dompet Digital')
+        ->and(SsbPayoutAccountResource::getNavigationGroup())->toBe('Dompet Digital')
+        ->and(SsbPayoutAccountResource::getNavigationLabel())->toBe('Rekening Pencairan')
+        ->and(SsbWalletEntryResource::getNavigationSort())->toBeLessThan(
+            SsbPayoutAccountResource::getNavigationSort(),
+        )
+        ->and(FinanceBillResource::getNavigationGroup())->toBe('Keuangan');
 });
 
 test('removed resources do not register sidebar navigation', function (): void {

@@ -115,6 +115,72 @@ class MatchResultService
         });
     }
 
+    public const WALKOVER_SCORE = 3;
+
+    /**
+     * Awards an unplayed match to the opponent of a disqualified entry (3-0) and marks it completed.
+     * Standings, statistics and bracket ties are left to the caller, who also authorizes the actor.
+     */
+    public function confirmWalkover(CompetitionMatch $match, CompetitionEntry $winner, string $note, LtsUser $actor): MatchResult
+    {
+        return DB::transaction(function () use ($match, $winner, $note, $actor): MatchResult {
+            $locked = $this->lockMatch($match);
+
+            if (! in_array($locked->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Scheduled, CompetitionMatchStatus::Postponed], true)) {
+                throw ValidationException::withMessages(['status' => "Pertandingan #{$locked->match_number} sudah dimulai atau selesai sehingga tidak dapat diberikan sebagai menang WO."]);
+            }
+
+            $winnerIsHome = $locked->home_entry_id === $winner->getKey();
+            if (! $winnerIsHome && $locked->away_entry_id !== $winner->getKey()) {
+                throw ValidationException::withMessages(['participants' => 'Pemenang WO harus peserta pada pertandingan ini.']);
+            }
+
+            foreach ([CompetitionMatchStatus::Scheduled, CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult] as $step) {
+                if ($locked->status === $step) {
+                    continue;
+                }
+
+                $locked->status = $step;
+                $locked->status_reason = null;
+                $locked->authorizeLifecycleTransition();
+                $locked->save();
+            }
+
+            $result = new MatchResult;
+            $result->competition_match_id = $locked->getKey();
+            $result->forceFill([
+                'home_score' => $winnerIsHome ? self::WALKOVER_SCORE : 0,
+                'away_score' => $winnerIsHome ? 0 : self::WALKOVER_SCORE,
+                'decision_method' => MatchResultDecisionMethod::RegularTime,
+                'extra_time_played' => false,
+                'is_walkover' => true,
+                'discrepancy_reason' => $note,
+                'notes' => $note,
+            ]);
+            $result->authorizeMutation();
+            $result->save();
+
+            $dependents = $locked->competition_bracket_tie_id === null ? $this->lockDependents($locked, false) : new Collection;
+            if ($dependents->isNotEmpty()) {
+                $this->resolveDependents($locked, $dependents, $result);
+            }
+
+            $result->forceFill([
+                'status' => MatchResultStatus::Confirmed,
+                'confirmed_at' => now(),
+                'confirmed_by_lts_user_id' => $actor->getKey(),
+            ]);
+            $result->authorizeMutation();
+            $result->save();
+
+            $locked->status = CompetitionMatchStatus::Completed;
+            $locked->authorizeResultLifecycleTransition();
+            $locked->save();
+
+            return $result->refresh();
+        });
+    }
+
     public function reopen(MatchResult $result, string $reason, LtsUser $actor): MatchResult
     {
         $this->authorize($actor);

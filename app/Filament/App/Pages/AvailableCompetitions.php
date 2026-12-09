@@ -13,8 +13,10 @@ use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Services\CompetitionPaymentFeeQuoter;
 use App\Services\CompetitionPaymentProofService;
 use App\Services\TenantCompetitionRegistrationService;
+use App\Support\NotificationBody;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -154,7 +156,7 @@ class AvailableCompetitions extends Page implements HasTable
                             && self::registerableCategories($record)->exists();
                     })
                     ->modalHeading(fn (Competition $record): string => 'Daftar ke ' . $record->name)
-                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, lakukan pembayaran via QRIS statis lalu unggah foto bukti pembayaran agar dapat diverifikasi admin LTS.')
+                    ->modalDescription('Pilih kategori dan Tim Kompetisi. Untuk kategori berbiaya, lakukan pembayaran via QRIS lalu unggah foto bukti pembayaran agar dapat diverifikasi admin LTS.')
                     ->modalSubmitActionLabel('Kirim pendaftaran')
                     ->modalWidth('2xl')
                     ->schema(fn (Competition $record): array => [
@@ -209,6 +211,7 @@ class AvailableCompetitions extends Page implements HasTable
                             ->columnSpanFull(),
                     ])
                     ->action(function (
+                        Action $action,
                         Competition $record,
                         array $data,
                         TenantCompetitionRegistrationService $service,
@@ -258,6 +261,17 @@ class AvailableCompetitions extends Page implements HasTable
                                 Storage::disk('s3')->delete($payment->proof_path);
                             }
 
+                            if ($exception instanceof ValidationException) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Pendaftaran belum dapat dikirim')
+                                    ->body(NotificationBody::fromText(collect($exception->errors())->flatten()->unique()->implode("\n")))
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
+                            }
+
                             throw $exception;
                         }
 
@@ -305,6 +319,9 @@ class AvailableCompetitions extends Page implements HasTable
             'qris' => $qris,
             'photoUrl' => $qris?->photoUrl(),
             'amount' => $amount,
+            'breakdown' => $qris instanceof CompetitionQris
+                ? app(CompetitionPaymentFeeQuoter::class)->tryQuote($amount)?->breakdown
+                : null,
         ])->render());
     }
 

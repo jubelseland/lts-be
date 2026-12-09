@@ -133,6 +133,8 @@ test('finance bills can be issued to all students, an age group, or a class', fu
 });
 
 test('finance payment attempts settle in parts and reject duplicate pending submissions', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);

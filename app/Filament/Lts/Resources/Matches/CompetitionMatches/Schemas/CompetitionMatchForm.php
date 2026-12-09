@@ -17,11 +17,13 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
 class CompetitionMatchForm
@@ -29,123 +31,132 @@ class CompetitionMatchForm
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Struktur pertandingan')->schema([
-                Grid::make(['default' => 1, 'md' => 2])->schema([
-                    Select::make('competition_id')
-                        ->label('Kompetisi')
-                        ->searchable()->required()->live()
-                        ->getSearchResultsUsing(fn (string $search): array => Competition::query()
-                            ->whereIn('status', [CompetitionStatus::Registration, CompetitionStatus::Active])
-                            ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])
-                            ->orderBy('name')->limit(50)->pluck('name', 'id')->all())
-                        ->getOptionLabelUsing(fn ($value): ?string => Competition::query()->whereKey($value)->value('name'))
-                        ->afterStateUpdated(function (Set $set): void {
-                            $set('competition_category_id', null);
-                            $set('context_type', 'standalone');
-                            $set('competition_group_id', null);
-                            $set('competition_round_id', null);
-                            $set('home_source_type', CompetitionMatchSlotSource::Direct->value);
-                            $set('home_entry_id', null);
-                            $set('home_source_match_id', null);
-                            $set('away_source_type', CompetitionMatchSlotSource::Direct->value);
-                            $set('away_entry_id', null);
-                            $set('away_source_match_id', null);
-                        })
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    Select::make('competition_category_id')
-                        ->label('Kelompok usia')
-                        ->searchable()->required()->live()
-                        ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_id'))
-                            ? CompetitionCategory::query()->where('competition_id', $get('competition_id'))->where('is_active', true)
-                                ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->pluck('name', 'id')->all()
-                            : [])
-                        ->getOptionLabelUsing(fn ($value): ?string => CompetitionCategory::query()->whereKey($value)->value('name'))
-                        ->afterStateUpdated(function (Set $set): void {
-                            $set('competition_group_id', null);
-                            $set('competition_round_id', null);
-                            $set('home_entry_id', null);
-                            $set('away_entry_id', null);
-                            $set('home_source_match_id', null);
-                            $set('away_source_match_id', null);
-                        })
-                        ->disabled(fn (Get $get, ?CompetitionMatch $record): bool => blank($get('competition_id') ?? $record?->category?->competition_id)
-                            || ($record !== null && $record->status !== CompetitionMatchStatus::Draft)),
-                    Select::make('context_type')
-                        ->label('Jenis konteks')
-                        ->options(['standalone' => 'Tanpa grup/babak', 'group' => 'Grup', 'round' => 'Babak'])
-                        ->default('standalone')->required()->live()
-                        ->afterStateUpdated(function (Set $set, ?string $state): void {
-                            $set('competition_group_id', null);
-                            $set('competition_round_id', null);
-                            if ($state !== 'round') {
+            Section::make('Struktur pertandingan')
+                ->description('Tentukan kompetisi, kelompok usia, serta grup atau babak tempat pertandingan ini dimainkan.')
+                ->icon(Heroicon::OutlinedRectangleGroup)
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])->schema([
+                        Select::make('competition_id')
+                            ->label('Kompetisi')
+                            ->searchable()->required()->live()
+                            ->getSearchResultsUsing(fn (string $search): array => Competition::query()
+                                ->whereIn('status', [CompetitionStatus::Registration, CompetitionStatus::Active])
+                                ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])
+                                ->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                            ->getOptionLabelUsing(fn ($value): ?string => Competition::query()->whereKey($value)->value('name'))
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('competition_category_id', null);
+                                $set('context_type', 'standalone');
+                                $set('competition_group_id', null);
+                                $set('competition_round_id', null);
                                 $set('home_source_type', CompetitionMatchSlotSource::Direct->value);
+                                $set('home_entry_id', null);
+                                $set('home_source_match_id', null);
                                 $set('away_source_type', CompetitionMatchSlotSource::Direct->value);
+                                $set('away_entry_id', null);
+                                $set('away_source_match_id', null);
+                            })
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        Select::make('competition_category_id')
+                            ->label('Kelompok usia')
+                            ->searchable()->required()->live()
+                            ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_id'))
+                                ? CompetitionCategory::query()->where('competition_id', $get('competition_id'))->where('is_active', true)
+                                    ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->pluck('name', 'id')->all()
+                                : [])
+                            ->getOptionLabelUsing(fn ($value): ?string => CompetitionCategory::query()->whereKey($value)->value('name'))
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('competition_group_id', null);
+                                $set('competition_round_id', null);
+                                $set('home_entry_id', null);
+                                $set('away_entry_id', null);
                                 $set('home_source_match_id', null);
                                 $set('away_source_match_id', null);
-                            }
-                        })
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    Select::make('competition_group_id')
-                        ->label('Grup')
-                        ->searchable()->required(fn (Get $get): bool => $get('context_type') === 'group')
-                        ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_category_id'))
-                            ? CompetitionGroup::query()->where('competition_category_id', $get('competition_category_id'))
-                                ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->pluck('name', 'id')->all()
-                            : [])
-                        ->getOptionLabelUsing(fn ($value): ?string => CompetitionGroup::query()->whereKey($value)->value('name'))
-                        ->afterStateUpdated(function (Set $set): void {
-                            $set('home_entry_id', null);
-                            $set('away_entry_id', null);
-                        })
-                        ->visible(fn (Get $get): bool => $get('context_type') === 'group')
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    Select::make('competition_round_id')
-                        ->label('Babak')
-                        ->searchable()->required(fn (Get $get): bool => $get('context_type') === 'round')
-                        ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_category_id'))
-                            ? CompetitionRound::query()->where('competition_category_id', $get('competition_category_id'))
-                                ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->get()
-                                ->mapWithKeys(fn (CompetitionRound $round): array => [$round->id => $round->name . ' (' . $round->sort_order . ')'])->all()
-                            : [])
-                        ->getOptionLabelUsing(fn ($value): ?string => ($round = CompetitionRound::query()->whereKey($value)->first()) ? $round->name . ' (' . $round->sort_order . ')' : null)
-                        ->afterStateUpdated(function (Set $set): void {
-                            $set('home_source_match_id', null);
-                            $set('away_source_match_id', null);
-                        })
-                        ->visible(fn (Get $get): bool => $get('context_type') === 'round')
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    TextInput::make('match_number')->label('Nomor pertandingan')->numeric()->integer()->minValue(1)->required()
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                            })
+                            ->disabled(fn (Get $get, ?CompetitionMatch $record): bool => blank($get('competition_id') ?? $record?->category?->competition_id)
+                                || ($record !== null && $record->status !== CompetitionMatchStatus::Draft)),
+                        Select::make('context_type')
+                            ->label('Jenis konteks')
+                            ->options(['standalone' => 'Tanpa grup/babak', 'group' => 'Grup', 'round' => 'Babak'])
+                            ->default('standalone')->required()->live()
+                            ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                $set('competition_group_id', null);
+                                $set('competition_round_id', null);
+                                if ($state !== 'round') {
+                                    $set('home_source_type', CompetitionMatchSlotSource::Direct->value);
+                                    $set('away_source_type', CompetitionMatchSlotSource::Direct->value);
+                                    $set('home_source_match_id', null);
+                                    $set('away_source_match_id', null);
+                                }
+                            })
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        Select::make('competition_group_id')
+                            ->label('Grup')
+                            ->searchable()->required(fn (Get $get): bool => $get('context_type') === 'group')
+                            ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_category_id'))
+                                ? CompetitionGroup::query()->where('competition_category_id', $get('competition_category_id'))
+                                    ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->pluck('name', 'id')->all()
+                                : [])
+                            ->getOptionLabelUsing(fn ($value): ?string => CompetitionGroup::query()->whereKey($value)->value('name'))
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('home_entry_id', null);
+                                $set('away_entry_id', null);
+                            })
+                            ->visible(fn (Get $get): bool => $get('context_type') === 'group')
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        Select::make('competition_round_id')
+                            ->label('Babak')
+                            ->searchable()->required(fn (Get $get): bool => $get('context_type') === 'round')
+                            ->getSearchResultsUsing(fn (string $search, Get $get): array => filled($get('competition_category_id'))
+                                ? CompetitionRound::query()->where('competition_category_id', $get('competition_category_id'))
+                                    ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('sort_order')->limit(50)->get()
+                                    ->mapWithKeys(fn (CompetitionRound $round): array => [$round->id => $round->name . ' (' . $round->sort_order . ')'])->all()
+                                : [])
+                            ->getOptionLabelUsing(fn ($value): ?string => ($round = CompetitionRound::query()->whereKey($value)->first()) ? $round->name . ' (' . $round->sort_order . ')' : null)
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('home_source_match_id', null);
+                                $set('away_source_match_id', null);
+                            })
+                            ->visible(fn (Get $get): bool => $get('context_type') === 'round')
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        TextInput::make('match_number')->label('Nomor pertandingan')->numeric()->integer()->minValue(1)->required()
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                    ]),
                 ]),
-            ]),
-            Section::make('Peserta')->schema([
-                Grid::make(['default' => 1, 'md' => 2])->schema([
-                    self::participantFields('home', 'Kandang'),
-                    self::participantFields('away', 'Tandang'),
+            Section::make('Peserta')
+                ->description('Pilih tim yang sudah disetujui, atau ambil pemenang/yang kalah dari pertandingan babak sebelumnya.')
+                ->icon(Heroicon::OutlinedUserGroup)
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])->schema([
+                        self::participantFields('home', 'Kandang'),
+                        self::participantFields('away', 'Tandang'),
+                    ]),
                 ]),
-            ]),
-            Section::make('Informasi jadwal')->schema([
-                Grid::make(['default' => 1, 'md' => 2])->schema([
-                    DateTimePicker::make('kickoff_at')->label('Waktu mulai')->seconds(false)->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    Select::make('venue_id')->label('Venue')->searchable()->nullable()
-                        ->getSearchResultsUsing(fn (string $search): array => Venue::query()->where('is_active', true)
-                            ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('name')->limit(50)->pluck('name', 'id')->all())
-                        ->getOptionLabelUsing(fn ($value): ?string => Venue::query()->whereKey($value)->value('name'))
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable()
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
-                    Textarea::make('notes')->label('Catatan')->rows(3)->maxLength(5000)
-                        ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+            Section::make('Jadwal & catatan')
+                ->description('Opsional pada draf. Waktu mulai wajib terisi saat pertandingan dijadwalkan.')
+                ->icon(Heroicon::OutlinedCalendarDays)
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 3])->schema([
+                        DateTimePicker::make('kickoff_at')->label('Waktu mulai')->seconds(false)->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        Select::make('venue_id')->label('Venue')->searchable()->nullable()
+                            ->getSearchResultsUsing(fn (string $search): array => Venue::query()->where('is_active', true)
+                                ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                            ->getOptionLabelUsing(fn ($value): ?string => Venue::query()->whereKey($value)->value('name'))
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable()
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        Textarea::make('notes')->label('Catatan')->rows(3)->maxLength(5000)->columnSpanFull()
+                            ->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                    ]),
+                    Hidden::make('status')->dehydrated(false),
+                    Hidden::make('status_reason')->dehydrated(false),
                 ]),
-                Hidden::make('status')->dehydrated(false),
-                Hidden::make('status_reason')->dehydrated(false),
-            ]),
         ]);
     }
 
-    private static function participantFields(string $side, string $label): Section
+    private static function participantFields(string $side, string $label): Fieldset
     {
-        return Section::make($label)->schema([
+        return Fieldset::make($label)->columns(1)->schema([
             Select::make("{$side}_source_type")
                 ->label('Sumber peserta')
                 ->options(fn (Get $get): array => $get('context_type') === 'round'

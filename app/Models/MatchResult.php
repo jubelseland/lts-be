@@ -20,6 +20,7 @@ use Illuminate\Validation\ValidationException;
  * @property int $away_score
  * @property int|null $home_penalty_score
  * @property int|null $away_penalty_score
+ * @property bool $is_walkover
  * @property CarbonImmutable|null $confirmed_at
  * @property-read CompetitionMatch $match
  */
@@ -47,6 +48,7 @@ class MatchResult extends Model
             'home_score' => 'integer',
             'away_score' => 'integer',
             'extra_time_played' => 'boolean',
+            'is_walkover' => 'boolean',
             'home_penalty_score' => 'integer',
             'away_penalty_score' => 'integer',
             'confirmed_at' => 'immutable_datetime',

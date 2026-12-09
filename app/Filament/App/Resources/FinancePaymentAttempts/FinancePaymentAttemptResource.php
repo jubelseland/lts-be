@@ -2,19 +2,18 @@
 
 namespace App\Filament\App\Resources\FinancePaymentAttempts;
 
-use App\Actions\Finance\SettleFinancePayment;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
 use App\Models\User;
+use App\Support\RupiahFormatter;
 use App\Support\StudentValueLabel;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -38,11 +37,11 @@ class FinancePaymentAttemptResource extends TenantResource
 
     protected static ?int $navigationSort = 6;
 
-    protected static ?string $navigationLabel = 'Riwayat & Verifikasi Pembayaran';
+    protected static ?string $navigationLabel = 'Riwayat Pembayaran';
 
     protected static ?string $modelLabel = 'Pembayaran';
 
-    protected static ?string $pluralModelLabel = 'Riwayat & Verifikasi Pembayaran';
+    protected static ?string $pluralModelLabel = 'Riwayat Pembayaran';
 
     protected static string $viewPermission = 'finance_payment.view';
 
@@ -66,6 +65,25 @@ class FinancePaymentAttemptResource extends TenantResource
                 ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
                 ->badge(),
             TextEntry::make('external_reference')->label('Referensi eksternal')->placeholder('-'),
+            TextEntry::make('gross_amount')
+                ->label('Total dibayar siswa')
+                ->state(fn (FinancePaymentAttempt $record): string => RupiahFormatter::format($record->grossAmount()))
+                ->visible(fn (FinancePaymentAttempt $record): bool => $record->isPlatformQris()),
+            TextEntry::make('mdr_amount')
+                ->label('MDR QRIS')
+                ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
+                ->visible(fn (FinancePaymentAttempt $record): bool => $record->isPlatformQris()),
+            TextEntry::make('platform_fee_amount')
+                ->label('Fee platform')
+                ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
+                ->visible(fn (FinancePaymentAttempt $record): bool => $record->isPlatformQris()),
+            TextEntry::make('net_amount')
+                ->label('Masuk dompet SSB')
+                ->state(fn (FinancePaymentAttempt $record): string => RupiahFormatter::format($record->netReceivedAmount()))
+                ->visible(fn (FinancePaymentAttempt $record): bool => $record->isPlatformQris()),
+            TextEntry::make('rejection_reason')
+                ->label('Alasan penolakan')
+                ->visible(fn (FinancePaymentAttempt $record): bool => filled($record->rejection_reason)),
             TextEntry::make('created_at')
                 ->label('Diajukan pada')
                 ->dateTime()
@@ -163,30 +181,14 @@ class FinancePaymentAttemptResource extends TenantResource
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
                     ->tooltip('Lihat detail pembayaran'),
-                Action::make('approve')
-                    ->label(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap' ? 'Menunggu verifikasi BTN' : 'Setujui')
-                    ->color('success')
-                    ->icon(Heroicon::OutlinedCheckCircle)
+                Action::make('viewProof')
+                    ->label('Lihat bukti')
+                    ->icon(Heroicon::OutlinedPhoto)
                     ->iconButton()
-                    ->tooltip(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap'
-                        ? 'Status BTN akan berubah menjadi lunas setelah pembayaran dikonfirmasi oleh bank.'
-                        : 'Setujui pembayaran')
-                    ->requiresConfirmation()
-                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->status === 'pending' && self::canSettle())
-                    ->disabled(fn (FinancePaymentAttempt $record): bool => $record->provider === 'btn_snap')
-                    ->action(function (FinancePaymentAttempt $record): void {
-                        $user = auth()->user();
-
-                        abort_unless($user instanceof User, 403);
-
-                        app(SettleFinancePayment::class)($user, (string) $record->id);
-
-                        Notification::make()
-                            ->success()
-                            ->title('Pembayaran disetujui')
-                            ->body('Pembayaran berhasil dicatat dan tagihan diperbarui.')
-                            ->send();
-                    }),
+                    ->tooltip('Lihat bukti pembayaran')
+                    ->url(fn (FinancePaymentAttempt $record): string => route('app.finance-payment-proofs.download', ['attempt' => $record, 'inline' => 1]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (FinancePaymentAttempt $record): bool => $record->isPlatformQris() && filled($record->proof_path)),
                 Action::make('receipt')
                     ->label('Kwitansi')
                     ->icon(Heroicon::OutlinedDocumentText)
@@ -302,13 +304,6 @@ class FinancePaymentAttemptResource extends TenantResource
     public static function getNavigationBadgeColor(): string | array | null
     {
         return 'warning';
-    }
-
-    private static function canSettle(): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission('finance_payment.record'));
     }
 
     public static function getPages(): array

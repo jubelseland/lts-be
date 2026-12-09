@@ -410,6 +410,22 @@ class CompetitionBracketService
         return $ties;
     }
 
+    /**
+     * Declares the winner of a tie outside the normal result flow, used when the other side is disqualified.
+     */
+    public function forceTieWinner(CompetitionBracketTie $tie, CompetitionEntry $winner): void
+    {
+        $lockedTie = CompetitionBracketTie::query()->lockForUpdate()->with('bracket.template')
+            ->whereKey($tie->getKey())->firstOrFail();
+
+        if (! in_array($winner->getKey(), [$lockedTie->home_entry_id, $lockedTie->away_entry_id], true)) {
+            throw ValidationException::withMessages(['bracket' => 'Pemenang harus salah satu peserta pada babak ini.']);
+        }
+
+        $lockedTie->forceFill(['winner_entry_id' => $winner->getKey(), 'resolved_at' => now()])->save();
+        $this->propagateWinner($lockedTie);
+    }
+
     private function propagateWinner(CompetitionBracketTie $tie): void
     {
         if ($tie->winner_entry_id === null) {
@@ -424,9 +440,22 @@ class CompetitionBracketService
             $side = $dependent->home_source_tie_id === $tie->getKey() ? 'home' : 'away';
             $dependent->forceFill(["{$side}_entry_id" => $tie->winner_entry_id])->save();
 
-            if ($dependent->home_entry_id !== null && $dependent->away_entry_id !== null) {
-                $this->createTieMatches($dependent, $tie->bracket->template->format);
+            if ($dependent->home_entry_id === null || $dependent->away_entry_id === null) {
+                continue;
             }
+
+            $otherSideEntryId = $side === 'home' ? $dependent->away_entry_id : $dependent->home_entry_id;
+            $otherSideDisqualified = CompetitionEntry::query()->whereKey($otherSideEntryId)
+                ->where('status', CompetitionEntryStatus::Disqualified->value)->exists();
+
+            if ($otherSideDisqualified) {
+                $dependent->forceFill(['winner_entry_id' => $tie->winner_entry_id, 'resolved_at' => now()])->save();
+                $this->propagateWinner($dependent);
+
+                continue;
+            }
+
+            $this->createTieMatches($dependent, $tie->bracket->template->format);
         }
     }
 

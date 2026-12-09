@@ -35,7 +35,7 @@ class Competition extends Model
     protected bool $lifecycleTransitionAuthorized = false;
 
     protected $fillable = [
-        'name', 'slug', 'type', 'season_label', 'starts_on', 'ends_on', 'lts_region_id', 'lts_zone_id', 'description',
+        'name', 'slug', 'type', 'season_label', 'starts_on', 'ends_on', 'lts_region_id', 'lts_zone_id', 'description', 'is_featured',
     ];
 
     protected function casts(): array
@@ -45,6 +45,7 @@ class Competition extends Model
             'status' => CompetitionStatus::class,
             'starts_on' => 'immutable_date',
             'ends_on' => 'immutable_date',
+            'is_featured' => 'boolean',
         ];
     }
 
@@ -64,7 +65,20 @@ class Competition extends Model
             }
         });
 
+        static::saved(function (Competition $competition): void {
+            if ($competition->is_featured && ($competition->wasRecentlyCreated || $competition->wasChanged('is_featured'))) {
+                static::query()
+                    ->whereKeyNot($competition->getKey())
+                    ->where('is_featured', true)
+                    ->update(['is_featured' => false]);
+            }
+        });
+
         static::saving(function (Competition $competition): void {
+            if (is_string($competition->description) && ! $competition->hasDescriptionContent()) {
+                $competition->description = null;
+            }
+
             if ($competition->exists && $competition->isDirty('slug')) {
                 throw ValidationException::withMessages(['slug' => 'Slug kompetisi tidak dapat diubah setelah kompetisi dibuat.']);
             }
@@ -200,6 +214,48 @@ class Competition extends Model
     public function entries(): HasManyThrough
     {
         return $this->hasManyThrough(CompetitionEntry::class, CompetitionCategory::class);
+    }
+
+    public function hasDescriptionContent(): bool
+    {
+        if (! is_string($this->description) || trim($this->description) === '') {
+            return false;
+        }
+
+        if (str_contains(strtolower($this->description), '<img')) {
+            return true;
+        }
+
+        return $this->plainDescription() !== null;
+    }
+
+    public function plainDescription(?int $limit = null): ?string
+    {
+        if (! is_string($this->description) || trim($this->description) === '') {
+            return null;
+        }
+
+        $sanitized = Str::sanitizeHtml($this->description);
+        $plain = Str::of(html_entity_decode(strip_tags($sanitized), ENT_QUOTES | ENT_HTML5, 'UTF-8'))
+            ->replace("\u{00A0}", ' ')
+            ->squish();
+
+        if ($plain->isEmpty()) {
+            return null;
+        }
+
+        return $limit !== null
+            ? $plain->limit($limit)->toString()
+            : $plain->toString();
+    }
+
+    public function renderedDescription(): ?string
+    {
+        if (! $this->hasDescriptionContent() || ! is_string($this->description)) {
+            return null;
+        }
+
+        return Str::sanitizeHtml($this->description);
     }
 
     public function delete(): ?bool

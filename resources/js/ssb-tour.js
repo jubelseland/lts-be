@@ -152,20 +152,26 @@ const navigationTourSteps = [
             'Kelola Jenis Tagihan, Data Beasiswa, Tagihan Siswa, Riwayat Pembayaran, dan Penerima Beasiswa.',
     },
     {
+        selector: '#ssb-tour-dompet-digital',
+        title: '7. Dompet Digital',
+        description:
+            'Pantau saldo dan riwayat Dompet Digital, ajukan penarikan saldo, lalu kelola Rekening Pencairan.',
+    },
+    {
         selector: '#ssb-tour-toko-merchandise',
-        title: '7. Toko Merchandise',
+        title: '8. Toko Merchandise',
         description:
             'Kelola Kategori Produk, Data Produk, Riwayat Pesanan, dan QRIS Marketplace.',
     },
     {
         selector: '#ssb-tour-manajemen-konten',
-        title: '8. Manajemen Konten',
+        title: '9. Manajemen Konten',
         description:
             'Kelola Banner Beranda dan Data Pengumuman.',
     },
     {
         selector: '#ssb-tour-akun-akses',
-        title: '9. Akun & Akses',
+        title: '10. Akun & Akses',
         description:
             'Kelola Peran & Izin dan Data Pengguna sesuai tanggung jawab masing-masing.',
     },
@@ -336,6 +342,15 @@ const pageTourDefinitions = [
         description:
             'Kelola tagihan siswa dan periksa riwayat pembayaran dengan filter tanggal atau status yang tersedia.',
         steps: listPageSteps('data keuangan'),
+    },
+    {
+        matches: (path) =>
+            path.includes('/app/ssb-wallet-entries') ||
+            path.includes('/app/ssb-payout-accounts'),
+        title: 'Dompet Digital',
+        description:
+            'Lihat saldo dan riwayat transaksi, ajukan penarikan lewat tombol Tarik Saldo, dan atur rekening pencairan.',
+        steps: listPageSteps('dompet digital'),
     },
     {
         matches: (path) => path.includes('/app/marketplace-'),

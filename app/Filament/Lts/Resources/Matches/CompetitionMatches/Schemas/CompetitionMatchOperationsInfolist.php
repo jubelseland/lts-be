@@ -4,6 +4,7 @@ namespace App\Filament\Lts\Resources\Matches\CompetitionMatches\Schemas;
 
 use App\Enums\CompetitionMatchStatus;
 use App\Models\CompetitionMatch;
+use App\Models\CompetitionRoster;
 use App\Models\MatchResult;
 use App\Services\MatchEventScoreProjection;
 use Filament\Infolists\Components\TextEntry;
@@ -80,12 +81,12 @@ class CompetitionMatchOperationsInfolist
             Section::make('Susunan Kandang')
                 ->schema([
                     TextEntry::make('home_lineup')->label('Pemain')->state(fn (CompetitionMatch $record): array => self::lineupLines($record, 'home'))
-                        ->listWithLineBreaks()->placeholder('Susunan pemain belum dibuat.'),
+                        ->listWithLineBreaks()->placeholder('Roster terverifikasi belum tersedia.'),
                 ]),
             Section::make('Susunan Tandang')
                 ->schema([
                     TextEntry::make('away_lineup')->label('Pemain')->state(fn (CompetitionMatch $record): array => self::lineupLines($record, 'away'))
-                        ->listWithLineBreaks()->placeholder('Susunan pemain belum dibuat.'),
+                        ->listWithLineBreaks()->placeholder('Roster terverifikasi belum tersedia.'),
                 ]),
         ]);
     }
@@ -98,19 +99,34 @@ class CompetitionMatchOperationsInfolist
             return ['Peserta belum ditentukan.'];
         }
 
-        $lineups = $match->lineups()
-            ->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $entry->getKey()))
-            ->with('roster.student')
-            ->orderBy('sort_order')
+        $rosters = CompetitionRoster::query()
+            ->verified()
+            ->where('competition_entry_id', $entry->getKey())
+            ->with([
+                'student',
+                'matchLineups' => fn ($query) => $query->where('competition_match_id', $match->getKey()),
+            ])
+            ->orderBy('jersey_number')
             ->get();
 
-        if ($lineups->isEmpty()) {
-            return ['Susunan pemain belum dibuat.'];
+        if ($rosters->isEmpty()) {
+            return ['Roster terverifikasi belum tersedia.'];
         }
 
-        return array_values($lineups->map(fn ($lineup): string => ($lineup->roster->jersey_number ? '#' . $lineup->roster->jersey_number . ' ' : '')
-            . $lineup->roster->studentName() . ' · ' . $lineup->role->getLabel()
-            . ($lineup->is_captain ? ' · Kapten' : ''))->all());
+        $hasLineup = $rosters->contains(fn (CompetitionRoster $roster): bool => $roster->matchLineups->isNotEmpty());
+        $lines = $rosters
+            ->sortBy(fn (CompetitionRoster $roster): int => $roster->matchLineups->first()?->sort_order ?? PHP_INT_MAX)
+            ->map(function (CompetitionRoster $roster): string {
+                $lineup = $roster->matchLineups->first();
+
+                return ($roster->jersey_number ? '#' . $roster->jersey_number . ' ' : '')
+                    . $roster->studentName()
+                    . ($lineup !== null ? ' · ' . $lineup->role->getLabel() . ($lineup->is_captain ? ' · Kapten' : '') : '');
+            })
+            ->values()
+            ->all();
+
+        return $hasLineup ? $lines : ['Susunan belum dibuat, menampilkan roster terverifikasi:', ...$lines];
     }
 
     private static function officialScore(?MatchResult $result): string

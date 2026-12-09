@@ -23,6 +23,7 @@ use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -176,9 +177,69 @@ test('league board auto-generates groups, supports moving teams between groups, 
         ->toThrow(ValidationException::class);
 });
 
+test('league schedule generation and group removal confirm through Filament modals', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $livewire = Livewire::actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->call('selectCategory', (string) $category->getKey())
+        ->callAction('generateGroups', data: ['group_count' => '2', 'shuffle' => true]);
+
+    $livewire->mountAction('clearGroups')
+        ->assertActionMounted('clearGroups');
+
+    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('Semua grup akan dihapus');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(2);
+
+    $livewire->callMountedAction()->assertNotified('Grup dihapus');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(0);
+
+    $livewire->mountAction('generateSchedule')
+        ->assertActionMounted('generateSchedule');
+
+    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('tidak dapat digenerate ulang');
+
+    expect($category->matches()->count())->toBe(0);
+
+    $livewire->callMountedAction()->assertNotified('Jadwal Liga berhasil dibuat');
+
+    expect($category->matches()->count())->toBeGreaterThan(0);
+});
+
 test('auto-generating groups rejects counts that cannot place at least two teams in every group', function (): void {
     [$actor, , $category] = makeLeagueWithApprovedTeams(5);
 
     expect(fn () => app(CompetitionGroupService::class)->autoGenerateGroups($category, 3, true, $actor))
         ->toThrow(ValidationException::class);
+});
+
+test('league page lists quick-pick categories and shows the full standings columns after selecting one', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->assertSee('Pilih cepat')
+        ->assertSee($category->competition->name)
+        ->assertSee('4 tim disetujui')
+        ->call('selectCategory', (string) $category->getKey())
+        ->assertSet('categoryId', (string) $category->getKey())
+        ->assertDontSee('Pilih cepat')
+        ->call('generateSchedule')
+        ->assertSee('Gol memasukkan')
+        ->assertSee('Selisih gol');
+});
+
+test('league page rejects selecting a category that is not a league category', function (): void {
+    [$actor] = makeLeagueWithApprovedTeams(2);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::actingAs($actor, 'lts')->test(CompetitionLeague::class);
+
+    $page->call('selectCategory', (string) Str::uuid())->assertNotFound();
+
+    expect($page->get('categoryId'))->toBeNull();
 });

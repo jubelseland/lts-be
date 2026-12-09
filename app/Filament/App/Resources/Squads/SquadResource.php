@@ -240,6 +240,9 @@ class SquadResource extends TenantResource
                 ->label('Kode Tim')
                 ->searchable()
                 ->sortable()
+                ->copyable()
+                ->copyMessage('Kode tim disalin')
+                ->tooltip('Klik untuk menyalin kode tim')
                 ->width('12rem')
                 ->wrap()
                 ->grow(false),

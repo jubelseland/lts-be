@@ -124,6 +124,12 @@ class CompetitionEntryForm
                 ->dehydrated(false)
                 ->visible(fn (?CompetitionEntry $record): bool => $record?->status === CompetitionEntryStatus::Withdrawn)
                 ->columnSpanFull(),
+            Textarea::make('disqualification_reason')
+                ->label('Alasan diskualifikasi')
+                ->disabled()
+                ->dehydrated(false)
+                ->visible(fn (?CompetitionEntry $record): bool => $record?->status === CompetitionEntryStatus::Disqualified)
+                ->columnSpanFull(),
         ]);
     }
 

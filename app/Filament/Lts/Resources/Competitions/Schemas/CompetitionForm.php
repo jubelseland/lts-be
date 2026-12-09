@@ -9,6 +9,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -33,6 +34,11 @@ class CompetitionForm
                         DatePicker::make('starts_on')->label('Tanggal mulai')->native(false),
                         DatePicker::make('ends_on')->label('Tanggal selesai')->native(false)
                             ->rules(fn (Get $get): array => filled($get('starts_on')) ? ['after_or_equal:starts_on'] : []),
+                        Toggle::make('is_featured')
+                            ->label('Kompetisi unggulan')
+                            ->helperText('Hanya satu kompetisi yang bisa unggulan. Jika diaktifkan, kompetisi unggulan sebelumnya otomatis dinonaktifkan dan kompetisi ini tampil sebagai kartu utama di halaman publik Kompetisi.')
+                            ->default(false)
+                            ->columnSpanFull(),
                         RichEditor::make('description')->label('Deskripsi')->columnSpanFull(),
                     ])
                     ->columns(['default' => 1, 'lg' => 2]),

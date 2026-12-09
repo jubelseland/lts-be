@@ -111,7 +111,12 @@ class CompetitionPaymentProofService
                     throw ValidationException::withMessages(['proof_file' => 'Bukti pembayaran gagal disimpan. Silakan coba kembali.']);
                 }
 
+                $feeAttributes = $method === CompetitionPaymentMethod::Qris
+                    ? app(CompetitionPaymentFeeQuoter::class)->quote($outstanding)->toPaymentAttributes()
+                    : [];
+
                 $payment = new CompetitionPayment([
+                    ...$feeAttributes,
                     'competition_invoice_id' => $lockedInvoice->getKey(),
                     'amount' => $outstanding,
                     'method' => $method,

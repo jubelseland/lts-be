@@ -27,7 +27,8 @@ class PublicCompetitionReadService
                 'categories',
                 'entries as approved_entries_count' => fn (Builder $query): Builder => $query->approved(),
             ])
-            ->orderByRaw('CASE WHEN starts_on IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('is_featured')
+            ->orderByDesc('created_at')
             ->orderByDesc('starts_on')
             ->orderBy('name')
             ->paginate(12);

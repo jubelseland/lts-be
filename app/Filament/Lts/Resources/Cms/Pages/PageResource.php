@@ -7,6 +7,7 @@ use App\Filament\Lts\Resources\Cms\CmsResource;
 use App\Filament\Lts\Resources\Cms\Pages\Pages\CreatePage;
 use App\Filament\Lts\Resources\Cms\Pages\Pages\EditPage;
 use App\Filament\Lts\Resources\Cms\Pages\Pages\ListPages;
+use App\Filament\Lts\Resources\Cms\Tables\CmsTableFilters;
 use App\Models\Page;
 use App\Rules\ReservedCmsPageSlug;
 use App\Support\CmsSlugGenerator;
@@ -25,6 +26,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Table;
 
 class PageResource extends CmsResource
@@ -94,10 +96,17 @@ class PageResource extends CmsResource
                 ->formatStateUsing(fn (CmsPublicationStatus $state, Page $record): string => $state === CmsPublicationStatus::Published && $record->published_at?->isFuture() ? 'Terjadwal' : $state->getLabel())
                 ->color(fn (CmsPublicationStatus $state, Page $record): string => $state === CmsPublicationStatus::Published && $record->published_at?->isFuture() ? 'warning' : $state->getColor()),
             TextColumn::make('published_at')->label('Jadwal terbit')->dateTime()->sortable(),
-        ])->recordActions([
-            EditAction::make()->visible(fn (Page $record): bool => static::canEdit($record)),
-            DeleteAction::make()->label('Hapus')->visible(fn (Page $record): bool => static::canDelete($record)),
-        ])
+        ])->filters([
+            CmsTableFilters::publicationState(),
+            CmsTableFilters::dateRange('published_between', 'published_at', 'Terbit'),
+        ], layout: FiltersLayout::AboveContent)
+            ->deferFilters(false)
+            ->filtersFormColumns(['default' => 1, 'sm' => 2])
+            ->persistFiltersInSession()
+            ->recordActions([
+                EditAction::make()->visible(fn (Page $record): bool => static::canEdit($record)),
+                DeleteAction::make()->label('Hapus')->visible(fn (Page $record): bool => static::canDelete($record)),
+            ])
             ->emptyStateHeading('Belum ada halaman CMS')->emptyStateDescription('Buat halaman untuk konten informasional.')->defaultSort('updated_at', 'desc');
     }
 

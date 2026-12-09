@@ -26,6 +26,7 @@ use Illuminate\Validation\ValidationException;
  * @property CarbonInterface|null $submitted_at
  * @property CarbonInterface|null $reviewed_at
  * @property CarbonInterface|null $withdrawn_at
+ * @property CarbonInterface|null $disqualified_at
  */
 class CompetitionEntry extends Model
 {
@@ -48,6 +49,7 @@ class CompetitionEntry extends Model
             'review_started_at' => 'immutable_datetime',
             'reviewed_at' => 'immutable_datetime',
             'withdrawn_at' => 'immutable_datetime',
+            'disqualified_at' => 'immutable_datetime',
         ];
     }
 
@@ -145,6 +147,12 @@ class CompetitionEntry extends Model
     public function withdrawer(): BelongsTo
     {
         return $this->belongsTo(LtsUser::class, 'withdrawn_by_lts_user_id');
+    }
+
+    /** @return BelongsTo<LtsUser, $this> */
+    public function disqualifier(): BelongsTo
+    {
+        return $this->belongsTo(LtsUser::class, 'disqualified_by_lts_user_id');
     }
 
     /** @return HasMany<CompetitionRoster, $this> */

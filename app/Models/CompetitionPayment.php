@@ -25,7 +25,9 @@ class CompetitionPayment extends Model
     use HasUuids;
 
     protected $fillable = [
-        'competition_invoice_id', 'amount', 'method', 'status', 'reference', 'proof_path', 'proof_original_name',
+        'competition_invoice_id', 'amount', 'payer_fee_amount', 'mdr_amount', 'platform_fee_amount', 'receiver_net_amount',
+        'mdr_basis_points', 'payer_share_basis_points', 'payment_fee_policy_id', 'payment_fee_policy_version',
+        'method', 'status', 'reference', 'proof_path', 'proof_original_name',
         'proof_mime_type', 'proof_file_size', 'paid_at', 'notes', 'recorded_by_lts_user_id', 'submitted_by_user_id',
         'reviewed_by_lts_user_id', 'reviewed_at', 'rejection_reason', 'voided_at', 'voided_by_lts_user_id', 'void_reason',
     ];
@@ -38,6 +40,13 @@ class CompetitionPayment extends Model
     {
         return [
             'amount' => 'integer',
+            'payer_fee_amount' => 'integer',
+            'mdr_amount' => 'integer',
+            'platform_fee_amount' => 'integer',
+            'receiver_net_amount' => 'integer',
+            'mdr_basis_points' => 'integer',
+            'payer_share_basis_points' => 'integer',
+            'payment_fee_policy_version' => 'integer',
             'method' => CompetitionPaymentMethod::class,
             'status' => CompetitionPaymentStatus::class,
             'paid_at' => 'immutable_datetime',
@@ -58,7 +67,9 @@ class CompetitionPayment extends Model
                 && in_array($payment->status, [CompetitionPaymentStatus::Verified, CompetitionPaymentStatus::Rejected], true);
 
             if ($payment->isDirty([
-                'amount', 'method', 'paid_at', 'reference', 'notes', 'competition_invoice_id', 'proof_path',
+                'amount', 'payer_fee_amount', 'mdr_amount', 'platform_fee_amount', 'receiver_net_amount', 'mdr_basis_points',
+                'payer_share_basis_points', 'payment_fee_policy_id', 'payment_fee_policy_version',
+                'method', 'paid_at', 'reference', 'notes', 'competition_invoice_id', 'proof_path',
                 'proof_original_name', 'proof_mime_type', 'proof_file_size', 'submitted_by_user_id',
             ])) {
                 throw ValidationException::withMessages(['payment' => 'Pembayaran tidak dapat diedit. Koreksi harus dilakukan dengan membatalkan pembayaran.']);
@@ -77,6 +88,16 @@ class CompetitionPayment extends Model
                 throw ValidationException::withMessages(['payment' => 'Pembayaran yang telah dibatalkan tidak dapat diubah kembali.']);
             }
         });
+    }
+
+    public function grossAmount(): int
+    {
+        return (int) $this->amount + (int) $this->payer_fee_amount;
+    }
+
+    public function netReceivedAmount(): int
+    {
+        return (int) ($this->receiver_net_amount ?? $this->amount);
     }
 
     /** @return BelongsTo<CompetitionInvoice, $this> */

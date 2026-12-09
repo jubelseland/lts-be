@@ -2,9 +2,10 @@
 
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
+use App\Enums\CompetitionType;
 use App\Enums\StandingsTieBreaker;
 use App\Filament\Lts\Pages\CompetitionStandings as CompetitionStandingsPage;
-use App\Models\Club;
+use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
@@ -446,35 +447,62 @@ test('standings page denies an LTS user without statistics view permission', fun
         ->assertForbidden();
 });
 
-test('standings table is read only and manual rebuild requires statistics rebuild permission', function (): void {
-    $category = CompetitionCategory::factory()->create();
+test('standings table is read only and has no manual rebuild action', function (): void {
+    $category = standingsLeagueCategory();
     $home = standingsApprovedEntry($category, 'Home');
     $away = standingsApprovedEntry($category, 'Away');
     standingsOfficialMatch($category, $home, $away, 1, 0);
     app(StandingsService::class)->rebuildCategory($category);
     $rows = CompetitionStanding::query()->where('competition_category_id', $category->getKey())->get();
-    $viewer = standingsOperator(['statistics.view']);
+    $manager = standingsOperator(['statistics.view', 'statistics.rebuild']);
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
-    Livewire::actingAs($viewer, 'lts')->test(CompetitionStandingsPage::class)
-        ->fillForm(['competition_id' => $category->competition_id, 'competition_category_id' => $category->getKey()])
-        ->assertCanSeeTableRecords($rows)
-        ->assertActionHidden('rebuildStandings');
-
-    DB::table('competition_standings')->where('competition_entry_id', $home->getKey())->update(['points' => 88]);
-    $manager = standingsOperator(['statistics.view', 'statistics.rebuild']);
     Livewire::actingAs($manager, 'lts')->test(CompetitionStandingsPage::class)
         ->fillForm(['competition_id' => $category->competition_id, 'competition_category_id' => $category->getKey()])
-        ->assertActionVisible('rebuildStandings')
-        ->callAction('rebuildStandings')
-        ->assertNotified();
-
-    expect(CompetitionStanding::query()->where('competition_entry_id', $home->getKey())->value('points'))->toBe(3);
+        ->assertCanSeeTableRecords($rows)
+        ->assertActionDoesNotExist('rebuildStandings')
+        ->assertDontSee('Bangun Ulang Klasemen');
 });
+
+test('standings page preselects a competition and category and shows a summary', function (): void {
+    $category = standingsLeagueCategory();
+    $home = standingsApprovedEntry($category, 'Home');
+    $away = standingsApprovedEntry($category, 'Away');
+    standingsOfficialMatch($category, $home, $away, 3, 1);
+    app(StandingsService::class)->rebuildCategory($category);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::actingAs(standingsOperator(['statistics.view']), 'lts')->test(CompetitionStandingsPage::class)
+        ->assertSet('data.competition_id', (string) $category->competition_id)
+        ->assertSet('data.competition_category_id', (string) $category->getKey())
+        ->assertSee('Pemuncak klasemen')
+        ->assertSee($home->load(['tenant', 'tournamentTeam'])->participantLabel())
+        ->assertSee('Rata-rata 4 gol per pertandingan');
+});
+
+test('standings page falls back to valid filters when the url holds a mismatched category', function (): void {
+    $category = standingsLeagueCategory();
+    $other = standingsLeagueCategory();
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::withQueryParams(['filter' => [
+        'competition_id' => (string) $category->competition_id,
+        'competition_category_id' => (string) $other->getKey(),
+    ]])->actingAs(standingsOperator(['statistics.view']), 'lts')->test(CompetitionStandingsPage::class)
+        ->assertSet('data.competition_id', (string) $category->competition_id)
+        ->assertSet('data.competition_category_id', (string) $category->getKey());
+});
+
+function standingsLeagueCategory(): CompetitionCategory
+{
+    return CompetitionCategory::factory()
+        ->for(Competition::factory()->state(['type' => CompetitionType::League]), 'competition')
+        ->create();
+}
 
 function standingsApprovedEntry(CompetitionCategory $category, string $name): CompetitionEntry
 {
-    $entry = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create(['display_name' => $name]);
+    $entry = CompetitionEntry::factory()->for($category, 'category')->create(['display_name' => $name]);
     DB::table('competition_entries')->where('id', $entry->getKey())->update(['status' => 'approved']);
 
     return $entry->refresh();

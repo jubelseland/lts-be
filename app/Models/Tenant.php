@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentFeePurpose;
 use App\Jobs\DeleteTenantLogo;
 use App\Models\Concerns\SyncsPhoneRegistry;
 use App\Services\LtsZoneResolver;
@@ -48,6 +49,8 @@ class Tenant extends Model
         'email',
         'logo_path',
         'status',
+        'min_withdrawal_amount',
+        'reserve_amount',
     ];
 
     protected function casts(): array
@@ -55,6 +58,8 @@ class Tenant extends Model
         return [
             'admin_contacts' => 'array',
             'founded_at' => 'date:Y-m-d',
+            'min_withdrawal_amount' => 'integer',
+            'reserve_amount' => 'integer',
         ];
     }
 
@@ -134,6 +139,12 @@ class Tenant extends Model
     public function studentGuardians(): HasMany
     {
         return $this->hasMany(StudentGuardian::class);
+    }
+
+    /** @return HasOne<PaymentFeePolicy, $this> */
+    public function studentBillFeePolicy(): HasOne
+    {
+        return $this->hasOne(PaymentFeePolicy::class)->where('purpose', PaymentFeePurpose::StudentBill->value);
     }
 
     public function settings(): HasOne

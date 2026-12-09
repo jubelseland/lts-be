@@ -52,6 +52,7 @@ class CategoriesRelationManager extends RelationManager
                         : [];
 
                     return CompetitionAgeGroup::query()
+                        ->where('is_active', true)
                         ->when($existingAgeGroupIds !== [], fn (Builder $query): Builder => $query->whereNotIn('id', $existingAgeGroupIds))
                         ->orderBy('age')
                         ->orderBy('name')
@@ -106,7 +107,20 @@ class CategoriesRelationManager extends RelationManager
                 ->helperText('Bisa pilih lebih dari satu kelompok usia sekaligus untuk menerapkan aturan kategori yang sama.'),
             Select::make('competition_age_group_id')
                 ->label('Kelompok usia')
-                ->relationship('ageGroup', 'name')
+                ->relationship(
+                    'ageGroup',
+                    'name',
+                    modifyQueryUsing: fn (Builder $query, ?CompetitionCategory $record): Builder => $query
+                        ->where(function (Builder $ageGroupQuery) use ($record): void {
+                            $ageGroupQuery->where('is_active', true);
+
+                            if ($record !== null && filled($record->competition_age_group_id)) {
+                                $ageGroupQuery->orWhereKey($record->competition_age_group_id);
+                            }
+                        })
+                        ->orderBy('age')
+                        ->orderBy('name'),
+                )
                 ->searchable()
                 ->live()
                 ->afterStateUpdated(function (Set $set, ?string $state): void {
@@ -308,6 +322,7 @@ class CategoriesRelationManager extends RelationManager
                     $baseSortOrder = isset($sharedAttributes['sort_order']) ? (int) $sharedAttributes['sort_order'] : 0;
 
                     $orderedAgeGroups = CompetitionAgeGroup::query()
+                        ->where('is_active', true)
                         ->whereKey($ageGroupIds)
                         ->orderBy('age')
                         ->orderBy('name')
@@ -315,7 +330,7 @@ class CategoriesRelationManager extends RelationManager
 
                     if ($orderedAgeGroups->count() !== count($ageGroupIds)) {
                         throw ValidationException::withMessages([
-                            'competition_age_group_ids' => 'Sebagian kelompok usia yang dipilih tidak ditemukan.',
+                            'competition_age_group_ids' => 'Sebagian kelompok usia yang dipilih tidak ditemukan atau sedang nonaktif.',
                         ]);
                     }
 

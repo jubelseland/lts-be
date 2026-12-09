@@ -13,6 +13,7 @@ enum CompetitionEntryStatus: string implements HasColor, HasLabel
     case Approved = 'approved';
     case Rejected = 'rejected';
     case Withdrawn = 'withdrawn';
+    case Disqualified = 'disqualified';
 
     public function getLabel(): string
     {
@@ -23,6 +24,7 @@ enum CompetitionEntryStatus: string implements HasColor, HasLabel
             self::Approved => 'Disetujui',
             self::Rejected => 'Ditolak',
             self::Withdrawn => 'Ditarik',
+            self::Disqualified => 'Didiskualifikasi',
         };
     }
 
@@ -33,7 +35,7 @@ enum CompetitionEntryStatus: string implements HasColor, HasLabel
             self::Submitted => 'info',
             self::UnderReview => 'warning',
             self::Approved => 'success',
-            self::Rejected => 'danger',
+            self::Rejected, self::Disqualified => 'danger',
         };
     }
 
@@ -44,8 +46,8 @@ enum CompetitionEntryStatus: string implements HasColor, HasLabel
             self::Draft => [self::Submitted, self::Withdrawn],
             self::Submitted => [self::UnderReview, self::Approved, self::Rejected, self::Withdrawn],
             self::UnderReview => [self::Approved, self::Rejected, self::Withdrawn],
-            self::Approved => [self::Withdrawn],
-            self::Rejected, self::Withdrawn => [],
+            self::Approved => [self::Withdrawn, self::Disqualified],
+            self::Rejected, self::Withdrawn, self::Disqualified => [],
         };
     }
 

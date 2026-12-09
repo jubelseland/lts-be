@@ -12,6 +12,8 @@ class CreateLtsRole extends CreateRecord
 {
     protected static string $resource = LtsRoleResource::class;
 
+    public static bool $formActionsAreSticky = true;
+
     protected function handleRecordCreation(array $data): Model
     {
         $actor = auth('lts')->user();

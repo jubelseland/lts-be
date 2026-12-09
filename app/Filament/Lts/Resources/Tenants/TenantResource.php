@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Tenants;
 
 use App\Filament\Lts\Resources\LtsResource;
+use App\Filament\Lts\Resources\Tenants\Pages\CreateTenant;
 use App\Filament\Lts\Resources\Tenants\Pages\EditTenant;
 use App\Filament\Lts\Resources\Tenants\Pages\ListTenants;
 use App\Filament\Lts\Resources\Tenants\Pages\ViewTenant;
@@ -61,6 +62,7 @@ class TenantResource extends LtsResource
     {
         return [
             'index' => ListTenants::route('/'),
+            'create' => CreateTenant::route('/create'),
             'view' => ViewTenant::route('/{record}'),
             'edit' => EditTenant::route('/{record}/edit'),
         ];
@@ -68,10 +70,15 @@ class TenantResource extends LtsResource
 
     public static function canCreate(): bool
     {
-        return false;
+        return static::allows('tenant-applications.manage');
     }
 
     public static function canEdit(Model $record): bool
+    {
+        return static::allows('tenant-applications.manage');
+    }
+
+    public static function canDelete(Model $record): bool
     {
         return static::allows('tenant-applications.manage');
     }

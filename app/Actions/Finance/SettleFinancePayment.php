@@ -40,6 +40,10 @@ final class SettleFinancePayment
                 throw new ApiException('BANK_VERIFICATION_REQUIRED', 'Status tagihan BTN akan berubah menjadi lunas otomatis setelah pembayaran dikonfirmasi oleh bank.', 409);
             }
 
+            if ($attempt->isPlatformQris()) {
+                throw new ApiException('PLATFORM_VERIFICATION_REQUIRED', 'Bukti pembayaran QRIS diverifikasi oleh Platform. Dana masuk ke dompet SSB setelah disetujui.', 409);
+            }
+
             if ($attempt->status === 'paid') {
                 return $attempt;
             }

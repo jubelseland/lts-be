@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\TournamentTeams;
 
+use App\Filament\App\Resources\AgeClasses\AgeClassResource;
 use App\Filament\App\Resources\TenantResource;
 use App\Filament\App\Resources\TournamentTeams\RelationManagers\TournamentRostersRelationManager;
 use App\Models\AgeClass;
@@ -67,6 +68,9 @@ class TournamentTeamResource extends TenantResource
                         ->searchable()
                         ->preload()
                         ->required()
+                        ->createOptionForm(fn (): ?array => AgeClassResource::canCreate() ? AgeClassResource::quickCreateFormComponents() : null)
+                        ->createOptionUsing(fn (array $data): string => AgeClassResource::createFromQuickForm($data))
+                        ->createOptionModalHeading('Tambah kelompok usia')
                         ->helperText('Pilih kelompok usia SSB. Siswa aktif dengan usia yang sesuai dapat dimasukkan ke roster tim kompetisi.'),
                 ]),
         ]);

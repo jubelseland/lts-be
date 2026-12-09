@@ -42,7 +42,7 @@ class LtsTenantImpersonationStartController extends Controller
             ->where('status', 'active')
             ->when($search !== '', fn (Builder $query): Builder => $query->where(function (Builder $query) use ($search): void {
                 $query
-                    ->where('name', 'like', '%' . addcslashes($search, '%_\\\\') . '%')
+                    ->whereRaw('LOWER(name) LIKE ?', ['%' . addcslashes(mb_strtolower($search), '%_\\\\') . '%'])
                     ->orWhere('slug', 'like', '%' . Str::slug($search) . '%');
             }))
             ->orderBy('name')

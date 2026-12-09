@@ -3,18 +3,23 @@
 namespace App\Services;
 
 use App\Enums\CompetitionEntryStatus;
+use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionPaymentStatus;
 use App\Enums\CompetitionStatus;
 use App\Models\Competition;
+use App\Models\CompetitionBracketTie;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
+use App\Models\CompetitionMatch;
 use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
 use App\Models\LtsZone;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -265,6 +270,160 @@ class CompetitionEntryLifecycleService
 
             return $lockedEntry;
         });
+    }
+
+    /**
+     * Whether an approved entry should be removed through disqualification instead of a plain withdrawal:
+     * the competition is running, or the entry is already part of matches or a bracket.
+     */
+    public function canBeDisqualified(CompetitionEntry $entry): bool
+    {
+        if ($entry->status !== CompetitionEntryStatus::Approved) {
+            return false;
+        }
+
+        $competitionStatus = $entry->category->competition->status;
+
+        if ($competitionStatus === CompetitionStatus::Active) {
+            return true;
+        }
+
+        return $competitionStatus === CompetitionStatus::Registration
+            && ($this->activeMatchesFor($entry)->exists() || $entry->category->bracket()->exists());
+    }
+
+    /**
+     * Disqualifies an approved entry. Unplayed matches are awarded to the opponent as a 3-0 walkover and
+     * bracket opponents advance. Played results stay on record; league tables stop counting the entry.
+     */
+    public function disqualify(CompetitionEntry $entry, LtsUser $actor, string $reason): CompetitionEntry
+    {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['disqualification_reason' => 'Alasan diskualifikasi wajib diisi.']);
+        }
+
+        if (! $actor->is_active) {
+            abort(403);
+        }
+
+        return DB::transaction(function () use ($entry, $actor, $reason): CompetitionEntry {
+            $lockedEntry = $this->lockEntry($entry);
+            $competition = $this->lockCompetitionFor($lockedEntry);
+
+            if ($lockedEntry->status !== CompetitionEntryStatus::Approved) {
+                throw ValidationException::withMessages(['status' => 'Hanya peserta yang sudah disetujui yang dapat didiskualifikasi.']);
+            }
+
+            if (! $this->canBeDisqualified($lockedEntry)) {
+                throw ValidationException::withMessages(['status' => 'Diskualifikasi hanya untuk kompetisi yang sedang berjalan atau peserta yang sudah memiliki pertandingan/bagan. Gunakan Tarik pendaftaran pada masa pendaftaran.']);
+            }
+
+            $matches = $this->activeMatchesFor($lockedEntry)->lockForUpdate()->orderBy('match_number')->get();
+            $ongoing = $matches->first(fn (CompetitionMatch $match): bool => in_array($match->status, [CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult], true));
+
+            if ($ongoing !== null) {
+                throw ValidationException::withMessages(['status' => "Pertandingan #{$ongoing->match_number} sedang berlangsung atau menunggu hasil. Selesaikan dan sahkan hasilnya terlebih dahulu."]);
+            }
+
+            $this->awardUnplayedMatches($lockedEntry, $matches, $actor, $reason);
+
+            $lockedEntry->status = CompetitionEntryStatus::Disqualified;
+            $lockedEntry->authorizeLifecycleTransition();
+            $lockedEntry->disqualified_at = now();
+            $lockedEntry->disqualified_by_lts_user_id = $actor->getKey();
+            $lockedEntry->disqualification_reason = $reason;
+            $lockedEntry->save();
+
+            $this->rebuildAfterDisqualification($lockedEntry, $matches);
+
+            return $lockedEntry;
+        });
+    }
+
+    /** @return Builder<CompetitionMatch> */
+    private function activeMatchesFor(CompetitionEntry $entry): Builder
+    {
+        return CompetitionMatch::query()
+            ->where('status', '!=', CompetitionMatchStatus::Cancelled->value)
+            ->where(function (Builder $query) use ($entry): void {
+                $query->where('home_entry_id', $entry->getKey())->orWhere('away_entry_id', $entry->getKey());
+            });
+    }
+
+    /** @param Collection<int, CompetitionMatch> $matches */
+    private function awardUnplayedMatches(CompetitionEntry $entry, Collection $matches, LtsUser $actor, string $reason): void
+    {
+        $results = app(MatchResultService::class);
+        $brackets = app(CompetitionBracketService::class);
+        $note = "Menang WO: {$entry->display_name} didiskualifikasi. Alasan: {$reason}";
+        $tieWinners = [];
+
+        $unplayed = $matches->filter(fn (CompetitionMatch $match): bool => in_array($match->status, [
+            CompetitionMatchStatus::Draft,
+            CompetitionMatchStatus::Scheduled,
+            CompetitionMatchStatus::Postponed,
+        ], true));
+
+        foreach ($unplayed as $match) {
+            $opponentId = $match->home_entry_id === $entry->getKey() ? $match->away_entry_id : $match->home_entry_id;
+
+            if ($opponentId === null) {
+                $this->cancelMatchWithoutOpponent($match, $reason);
+
+                continue;
+            }
+
+            $opponent = CompetitionEntry::query()->findOrFail($opponentId);
+            $results->confirmWalkover($match, $opponent, $note, $actor);
+
+            if ($match->competition_bracket_tie_id !== null) {
+                $tieWinners[$match->competition_bracket_tie_id] = $opponent;
+            }
+        }
+
+        foreach ($tieWinners as $tieId => $opponent) {
+            $brackets->forceTieWinner(CompetitionBracketTie::query()->findOrFail($tieId), $opponent);
+        }
+    }
+
+    private function cancelMatchWithoutOpponent(CompetitionMatch $match, string $reason): void
+    {
+        $hasDependents = CompetitionMatch::query()
+            ->where('status', '!=', CompetitionMatchStatus::Cancelled->value)
+            ->where(function (Builder $query) use ($match): void {
+                $query->where('home_source_match_id', $match->getKey())->orWhere('away_source_match_id', $match->getKey());
+            })->exists();
+
+        if ($hasDependents) {
+            throw ValidationException::withMessages(['status' => "Pertandingan #{$match->match_number} belum memiliki lawan dan menjadi sumber pertandingan lain. Batalkan pertandingan turunannya terlebih dahulu."]);
+        }
+
+        $match->status = CompetitionMatchStatus::Cancelled;
+        $match->status_reason = "Peserta didiskualifikasi: {$reason}";
+        $match->authorizeLifecycleTransition();
+        $match->save();
+    }
+
+    /** @param Collection<int, CompetitionMatch> $matches */
+    private function rebuildAfterDisqualification(CompetitionEntry $entry, Collection $matches): void
+    {
+        $standings = app(StandingsService::class);
+        $rebuilt = [];
+
+        foreach ($matches->whereNull('competition_round_id') as $match) {
+            $scope = (string) ($match->competition_group_id ?? 'category');
+
+            if (isset($rebuilt[$scope])) {
+                continue;
+            }
+
+            $rebuilt[$scope] = true;
+            $standings->rebuildForMatch($match);
+        }
+
+        app(PlayerStatisticsService::class)->rebuildCategory(CompetitionCategory::query()->findOrFail((string) $entry->competition_category_id));
     }
 
     private function approveLockedEntry(CompetitionEntry $entry, Competition $competition, LtsUser $reviewer): CompetitionEntry

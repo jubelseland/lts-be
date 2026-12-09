@@ -62,16 +62,22 @@ class PaymentAttemptsRelationManager extends RelationManager
                 ->orderByDesc('id'))
             ->recordActions([
                 Action::make('settle')
-                    ->label(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap' ? 'Menunggu verifikasi BTN' : 'Setel pembayaran')
+                    ->label(fn (FinancePaymentAttempt $record): string => match (true) {
+                        $record->provider === 'btn_snap' => 'Menunggu verifikasi BTN',
+                        $record->isPlatformQris() => 'Diverifikasi oleh Platform',
+                        default => 'Setel pembayaran',
+                    })
                     ->color('success')
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->iconButton()
-                    ->tooltip(fn (FinancePaymentAttempt $record): string => $record->provider === 'btn_snap'
-                        ? 'Status BTN akan berubah menjadi lunas setelah pembayaran dikonfirmasi oleh bank.'
-                        : 'Setel pembayaran')
+                    ->tooltip(fn (FinancePaymentAttempt $record): string => match (true) {
+                        $record->provider === 'btn_snap' => 'Status BTN akan berubah menjadi lunas setelah pembayaran dikonfirmasi oleh bank.',
+                        $record->isPlatformQris() => 'Bukti QRIS diverifikasi oleh Platform.',
+                        default => 'Setel pembayaran',
+                    })
                     ->requiresConfirmation()
                     ->visible(fn (FinancePaymentAttempt $record): bool => $record->status !== 'paid' && static::canSettle())
-                    ->disabled(fn (FinancePaymentAttempt $record): bool => $record->provider === 'btn_snap')
+                    ->disabled(fn (FinancePaymentAttempt $record): bool => $record->provider === 'btn_snap' || $record->isPlatformQris())
                     ->action(function (FinancePaymentAttempt $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);

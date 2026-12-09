@@ -151,21 +151,29 @@ class TenantCompetitionRegistrationService
             throw ValidationException::withMessages(['tournament_team_id' => 'Jumlah siswa pada roster melebihi batas kategori.']);
         }
 
-        $team->loadMissing('tenant.settings');
+        $team->loadMissing('tenant.settings', 'squad');
         $today = TenantTimezone::todayForTenant($team->tenant instanceof Tenant ? $team->tenant : null);
         $referenceDate = $competition->starts_on?->toDateString() ?? $today->toDateString();
+        $problems = [];
 
         foreach ($rosters as $roster) {
             $student = $roster->student;
 
-            if ($student === null
-                || (string) $student->tenant_id !== (string) $team->tenant_id
-                || $student->registration_status !== 'accepted'
-                || $student->player_status !== 'active') {
-                throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan semua siswa roster aktif dan berasal dari tenant serta tim yang dipilih.']);
+            if ($student === null) {
+                $problems[] = 'Ada data siswa pada roster yang sudah tidak ditemukan. Keluarkan dari roster tim.';
+
+                continue;
             }
 
-            if ($team->squad_id !== null) {
+            $name = $student->name;
+
+            if ((string) $student->tenant_id !== (string) $team->tenant_id) {
+                $problems[] = "{$name}: bukan siswa SSB ini. Keluarkan dari roster tim.";
+            } elseif ($student->registration_status !== 'accepted') {
+                $problems[] = "{$name}: pendaftaran siswa belum diterima (status: {$student->registration_status}). Selesaikan penerimaan siswa atau keluarkan dari roster.";
+            } elseif ($student->player_status !== 'active') {
+                $problems[] = "{$name}: status pemain tidak aktif (status: {$student->player_status}). Aktifkan kembali atau keluarkan dari roster.";
+            } elseif ($team->squad_id !== null) {
                 $inSquad = $student->squadMemberships()->active()
                     ->where('squad_id', $team->squad_id)
                     ->whereDate('starts_at', '<=', $referenceDate)
@@ -173,15 +181,21 @@ class TenantCompetitionRegistrationService
                     ->exists();
 
                 if (! $inSquad) {
-                    throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan semua siswa roster aktif dan berasal dari tenant serta tim yang dipilih.']);
+                    $squadName = $team->squad?->name ?? 'tim ini';
+                    $problems[] = "{$name}: tidak lagi tergabung di skuad {$squadName} (mungkin sudah dipindah atau keanggotaannya berakhir). Masukkan kembali ke skuad tersebut, atau keluarkan dari roster tim.";
                 }
-
-                continue;
+            } elseif (StudentAge::fromBirthDate($student->birth_date, $today) !== $ageClass->age) {
+                $problems[] = "{$name}: usianya tidak sesuai kelompok usia tim ({$ageClass->name}, {$ageClass->age} tahun). Perbaiki tanggal lahir atau keluarkan dari roster.";
             }
+        }
 
-            if (StudentAge::fromBirthDate($student->birth_date, $today) !== $ageClass->age) {
-                throw ValidationException::withMessages(['tournament_team_id' => 'Pastikan usia semua siswa roster sesuai dengan kelompok usia tim.']);
-            }
+        if ($problems !== []) {
+            $count = count($problems);
+            $lines = implode("\n", array_map(fn (string $problem): string => '• ' . $problem, $problems));
+
+            throw ValidationException::withMessages([
+                'tournament_team_id' => "Roster tim \"{$team->name}\" belum memenuhi syarat. Perbaiki {$count} data berikut di menu Tim Kompetisi (roster) atau Siswa/Skuad:\n{$lines}",
+            ]);
         }
     }
 

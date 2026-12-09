@@ -10,6 +10,7 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchEvent;
 use App\Services\MatchEventService;
+use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -64,6 +66,10 @@ class MatchEventsRelationManager extends RelationManager
             ->recordActions([
                 Action::make('editEvent')
                     ->label('Koreksi')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->color('primary')
+                    ->iconButton()
+                    ->tooltip('Koreksi peristiwa')
                     ->schema($this->eventSchema())
                     ->fillForm(fn (MatchEvent $record): array => [
                         'type' => $record->type->value,
@@ -82,7 +88,10 @@ class MatchEventsRelationManager extends RelationManager
                     )),
                 Action::make('deleteEvent')
                     ->label('Hapus peristiwa')
+                    ->icon(Heroicon::OutlinedTrash)
                     ->color('danger')
+                    ->iconButton()
+                    ->tooltip('Hapus peristiwa')
                     ->requiresConfirmation()
                     ->modalDescription('Kronologi akan dihitung ulang. Penghapusan ditolak bila membuat peristiwa berikutnya tidak valid.')
                     ->visible(fn (): bool => $this->canManageEvents())
@@ -145,24 +154,43 @@ class MatchEventsRelationManager extends RelationManager
             return [];
         }
 
-        return CompetitionRoster::query()
-            ->verified()
+        return $this->eventRosterQuery($type, $secondary)
             ->whereIn('competition_entry_id', $entryIds)
-            ->whereHas('matchLineups', fn (Builder $query): Builder => $query->where('competition_match_id', $this->ownerMatch()->getKey()))
             ->where(fn (Builder $query): Builder => $query
                 ->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->where('name', 'like', '%' . addcslashes($search, '%_\\') . '%')))
-            ->with(['student', 'entry'])
             ->orderBy('competition_entry_id')->orderBy('jersey_number')->limit(50)->get()
             ->mapWithKeys(fn (CompetitionRoster $roster): array => [$roster->getKey() => $this->formatRoster($roster)])->all();
     }
 
     private function rosterOptionLabel(string $rosterId, mixed $type, mixed $entryId, bool $secondary): ?string
     {
-        $roster = CompetitionRoster::query()->verified()->whereIn('competition_entry_id', $this->actorEntryIds($type, $entryId))
-            ->whereHas('matchLineups', fn (Builder $query): Builder => $query->where('competition_match_id', $this->ownerMatch()->getKey()))
-            ->whereKey($rosterId)->with(['student', 'entry'])->first();
+        $roster = $this->eventRosterQuery($type, $secondary)
+            ->whereIn('competition_entry_id', $this->actorEntryIds($type, $entryId))
+            ->whereKey($rosterId)->first();
 
         return $roster ? $this->formatRoster($roster) : null;
+    }
+
+    /**
+     * Pemain diambil dari roster terverifikasi; susunan hanya diwajibkan untuk pergantian pemain.
+     *
+     * @return Builder<CompetitionRoster>
+     */
+    private function eventRosterQuery(mixed $type, bool $secondary): Builder
+    {
+        $matchId = $this->ownerMatch()->getKey();
+
+        return CompetitionRoster::query()
+            ->verified()
+            ->when(
+                $type === MatchEventType::Substitution->value || $secondary,
+                fn (Builder $query): Builder => $query->whereHas('matchLineups', fn (Builder $lineupQuery): Builder => $lineupQuery->where('competition_match_id', $matchId)),
+            )
+            ->with([
+                'student',
+                'entry',
+                'matchLineups' => fn ($lineupQuery) => $lineupQuery->where('competition_match_id', $matchId),
+            ]);
     }
 
     /** @return list<string> */
@@ -193,6 +221,7 @@ class MatchEventsRelationManager extends RelationManager
     private static function eventPayload(array $data): array
     {
         $type = $data['type'] ?? null;
+        $type = $type instanceof BackedEnum ? $type->value : $type;
         $entryId = $data['competition_entry_id'] ?? null;
         $minute = $data['minute'] ?? null;
         $primaryId = $data['primary_competition_roster_id'] ?? null;
@@ -221,7 +250,11 @@ class MatchEventsRelationManager extends RelationManager
 
     private function formatRoster(CompetitionRoster $roster): string
     {
-        return $roster->studentName() . ($roster->jersey_number ? ' (#' . $roster->jersey_number . ')' : '');
+        $lineup = $roster->matchLineups->first();
+
+        return $roster->studentName()
+            . ($roster->jersey_number ? ' (#' . $roster->jersey_number . ')' : '')
+            . ($lineup !== null ? ' · ' . $lineup->role->getLabel() : '');
     }
 
     private static function playerLabel(MatchEvent $event): string

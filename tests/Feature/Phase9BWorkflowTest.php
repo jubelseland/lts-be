@@ -474,6 +474,8 @@ test('admin acceptance provisions the canonical student account and role', funct
 });
 
 test('student finance payment attempt is owned and admin settlement creates payment', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->sync([Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id')]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);

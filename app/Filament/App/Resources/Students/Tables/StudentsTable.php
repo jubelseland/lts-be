@@ -41,7 +41,9 @@ class StudentsTable
                     ->label('Kode siswa')
                     ->searchable()
                     ->sortable()
-                    ->copyable(),
+                    ->copyable()
+                    ->copyMessage('Kode siswa disalin')
+                    ->tooltip('Klik untuk menyalin kode siswa'),
                 TextColumn::make('squad_name')
                     ->label('Tim')
                     ->state(fn (Student $record): string => $record->squadMemberships

@@ -10,7 +10,6 @@ use App\Filament\App\Resources\CompetitionRegistrations\Pages\ManageCompetitionR
 use App\Filament\Lts\Pages\CompetitionBracket;
 use App\Filament\Lts\Pages\CompetitionLeague;
 use App\Filament\Lts\Pages\CompetitionStandings;
-use App\Filament\Lts\Pages\MatchMonitor;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
 use App\Filament\Lts\Resources\Competitions\CompetitionResource;
 use App\Filament\Lts\Resources\Competitions\Qris\CompetitionQrisResource;
@@ -19,6 +18,7 @@ use App\Filament\Lts\Resources\CompetitionTemplates\CompetitionTemplateResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages\ListCompetitionEntries;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
+use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Filament\Lts\Resources\Rosters\CompetitionRosterResource;
 use App\Livewire\Lts\CompetitionEntryReviewRoster;
 use App\Models\AgeClass;
@@ -188,7 +188,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
     [$tenantA, $userA, $teamA] = setupSsbAdminWithTeam('SSB Rajawali', 14);
     [$tenantB, $userB, $teamB] = setupSsbAdminWithTeam('SSB Garuda', 14);
 
-    // SSB A registers via AvailableCompetitions modal showing QRIS Statis & uploads proof
+    // SSB A registers via AvailableCompetitions modal showing QRIS & uploads proof
     $this->actingAs($userA);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     Filament::setTenant($tenantA);
@@ -199,7 +199,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
             'competition_category_id' => $category->getKey(),
             'tournament_team_id' => $teamA->getKey(),
         ])
-        ->assertMountedActionModalSee('Pembayaran QRIS Statis')
+        ->assertMountedActionModalSee('Pembayaran QRIS')
         ->assertMountedActionModalSee('Liga TopSkor Indonesia')
         ->assertMountedActionModalSee('Rp 250.000')
         ->set('mountedActions.0.data.proof_file', UploadedFile::fake()->image('bukti-qris.png', 400, 400))
@@ -218,7 +218,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->and($entryA->invoice->payments->first()->method)->toBe(CompetitionPaymentMethod::Qris)
         ->and($entryA->invoice->payments->first()->status)->toBe(CompetitionPaymentStatus::PendingVerification);
 
-    // SSB B registers first without proof via service, then checks submitPaymentProof modal shows QRIS Statis
+    // SSB B registers first without proof via service, then checks submitPaymentProof modal shows QRIS
     $entryB = app(TenantCompetitionRegistrationService::class)->register($tenantB, [
         'competition_id' => $competition->getKey(),
         'competition_category_id' => $category->getKey(),
@@ -233,7 +233,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
 
     Livewire::test(ManageCompetitionRegistrations::class)
         ->mountTableAction('submitPaymentProof', $entryB)
-        ->assertMountedActionModalSee('Pembayaran QRIS Statis')
+        ->assertMountedActionModalSee('Pembayaran QRIS')
         ->assertMountedActionModalSee('Liga TopSkor Indonesia')
         ->assertMountedActionModalSee('Rp 250.000');
 
@@ -258,7 +258,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->assertSee('Proses');
 
     $entriesLivewire->mountTableAction('viewPaymentProof', $entryA)
-        ->assertMountedActionModalSee('QRIS Statis')
+        ->assertMountedActionModalSee('QRIS')
         ->assertMountedActionModalSee('Rp250.000')
         ->assertMountedActionModalSee('Unduh lampiran');
 
@@ -269,6 +269,7 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->assertMountedActionModalSee('Terima')
         ->assertMountedActionModalSee('Tolak')
         ->assertMountedActionModalDontSee('Mulai tinjau')
+        ->assertMountedActionModalDontSee('Tarik pendaftaran')
         ->callAction('accept')
         ->assertHasNoActionErrors();
 
@@ -279,6 +280,11 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->and($entryA->review_started_at)->not->toBeNull()
         ->and($entryA->reviewed_at)->not->toBeNull()
         ->and($paymentA->status)->toBe(CompetitionPaymentStatus::Verified);
+
+    Livewire::actingAs($ltsAdmin, 'lts')
+        ->test(ListCompetitionEntries::class)
+        ->mountAction(TestAction::make('review')->table($entryA))
+        ->assertMountedActionModalSee('Tarik pendaftaran');
 
     Livewire::actingAs($ltsAdmin, 'lts')
         ->test(ListCompetitionEntries::class)
@@ -648,8 +654,8 @@ test('LTS sidebar splits competition items across Master Data Kompetisi, Kompeti
         ->and(CompetitionLeague::getNavigationSort())->toBe(2)
         ->and(CompetitionStandings::getNavigationGroup())->toBe('Kompetisi')
         ->and(CompetitionStandings::getNavigationSort())->toBe(3)
-        ->and(MatchMonitor::getNavigationGroup())->toBe('Kompetisi')
-        ->and(MatchMonitor::getNavigationSort())->toBe(4)
+        ->and(CompetitionMatchResource::getNavigationGroup())->toBe('Kompetisi')
+        ->and(CompetitionMatchResource::getNavigationSort())->toBe(4)
         ->and(CompetitionEntryResource::getNavigationGroup())->toBe('Keuangan Kompetisi')
         ->and(CompetitionQrisResource::getNavigationGroup())->toBe('Keuangan Kompetisi')
         ->and(CompetitionQrisResource::getNavigationSort())->toBe(4);

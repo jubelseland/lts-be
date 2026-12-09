@@ -15,6 +15,98 @@ use Illuminate\Validation\ValidationException;
 
 class MatchLineupService
 {
+    public const DEFAULT_STARTERS = 11;
+
+    /**
+     * Fills the lineup of both sides from their verified roster: the lowest jersey numbers start, the rest are substitutes.
+     *
+     * @return int number of players added to the lineup
+     */
+    public function autoFill(CompetitionMatch $match, LtsUser $actor, int $starters = self::DEFAULT_STARTERS, bool $replaceExisting = false): int
+    {
+        $this->authorize($actor);
+
+        if ($starters < 1) {
+            throw ValidationException::withMessages(['starters' => 'Jumlah starter minimal 1 pemain.']);
+        }
+
+        return DB::transaction(function () use ($match, $actor, $starters, $replaceExisting): int {
+            $lockedMatch = $this->lockScheduledMatch($match);
+            $added = 0;
+
+            if ($replaceExisting) {
+                foreach ($lockedMatch->lineups()->get() as $lineup) {
+                    $this->remove($lineup, $actor);
+                }
+            }
+
+            foreach (array_filter([$lockedMatch->home_entry_id, $lockedMatch->away_entry_id]) as $entryId) {
+                $sideLineups = $lockedMatch->lineups()->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $entryId));
+                $takenRosterIds = (clone $sideLineups)->pluck('competition_roster_id')->all();
+                $starterCount = (clone $sideLineups)->where('role', MatchLineupRole::Starter)->count();
+                $hasCaptain = (clone $sideLineups)->where('is_captain', true)->exists();
+                $order = (int) (clone $sideLineups)->max('sort_order');
+
+                $rosters = CompetitionRoster::query()
+                    ->verified()
+                    ->where('competition_entry_id', $entryId)
+                    ->orderByRaw('jersey_number IS NULL')
+                    ->orderBy('jersey_number')
+                    ->orderBy('id')
+                    ->get();
+
+                foreach ($rosters as $roster) {
+                    if (in_array($roster->getKey(), $takenRosterIds, true)) {
+                        continue;
+                    }
+
+                    $isStarter = $starterCount < $starters;
+                    $isCaptain = $isStarter && ! $hasCaptain;
+
+                    $this->add($lockedMatch, $roster, $isStarter ? MatchLineupRole::Starter : MatchLineupRole::Substitute, $isCaptain, ++$order, $actor);
+
+                    $starterCount += $isStarter ? 1 : 0;
+                    $hasCaptain = $hasCaptain || $isCaptain;
+                    $added++;
+                }
+            }
+
+            return $added;
+        });
+    }
+
+    /**
+     * Puts a rostered player in the lineup with the given role, or takes them out when the role is null.
+     */
+    public function assignRole(CompetitionMatch $match, CompetitionRoster $roster, ?MatchLineupRole $role, LtsUser $actor): void
+    {
+        $existing = MatchLineup::query()
+            ->where('competition_match_id', $match->getKey())
+            ->where('competition_roster_id', $roster->getKey())
+            ->first();
+
+        if ($role === null) {
+            if ($existing instanceof MatchLineup) {
+                $this->remove($existing, $actor);
+            }
+
+            return;
+        }
+
+        if ($existing instanceof MatchLineup) {
+            $this->update($existing, $role, $existing->is_captain, $existing->sort_order, $actor);
+
+            return;
+        }
+
+        $nextOrder = (int) MatchLineup::query()
+            ->where('competition_match_id', $match->getKey())
+            ->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $roster->competition_entry_id))
+            ->max('sort_order');
+
+        $this->add($match, $roster, $role, false, $nextOrder + 1, $actor);
+    }
+
     public function add(
         CompetitionMatch $match,
         CompetitionRoster $roster,

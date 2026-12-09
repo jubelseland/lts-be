@@ -41,6 +41,44 @@ class MatchEventService
         });
     }
 
+    /**
+     * Mencatat kejadian (gol, kartu, pergantian pemain) yang belum tercatat saat pencatat hasil
+     * mengisi hasil akhir (status Menunggu Hasil). Seluruh kronologi divalidasi ulang setelahnya.
+     *
+     * @param  list<array{type: string, competition_entry_id: string, primary_competition_roster_id: string|null, secondary_competition_roster_id: string|null, minute: int|string, stoppage_minute: int|string|null, notes: string|null}>  $goals
+     * @return list<MatchEvent>
+     */
+    public function createEventsForResult(CompetitionMatch $match, array $goals, LtsUser $actor): array
+    {
+        $this->authorize($actor);
+
+        return DB::transaction(function () use ($match, $goals, $actor): array {
+            $lockedMatch = $this->lockMatchWithStatus(
+                $match,
+                CompetitionMatchStatus::AwaitingResult,
+                'Kejadian hanya dapat ditambahkan saat pertandingan menunggu hasil.',
+            );
+            $sequence = (int) $lockedMatch->events()->max('sequence_number');
+            $created = [];
+
+            foreach ($goals as $goal) {
+                $event = new MatchEvent($this->normalizePayload($lockedMatch, $goal));
+                $event->forceFill([
+                    'competition_match_id' => $lockedMatch->getKey(),
+                    'sequence_number' => ++$sequence,
+                    'created_by_lts_user_id' => $actor->getKey(),
+                ]);
+                $event->authorizeResultCorrection();
+                $event->save();
+                $created[] = $event;
+            }
+
+            $this->playerState->forMatch($lockedMatch);
+
+            return $created;
+        });
+    }
+
     /** @param array{type?: string, competition_entry_id?: string, primary_competition_roster_id?: string|null, secondary_competition_roster_id?: string|null, minute?: int|string, stoppage_minute?: int|string|null, notes?: string|null} $attributes */
     public function update(MatchEvent $event, array $attributes, LtsUser $actor): MatchEvent
     {
@@ -227,10 +265,15 @@ class MatchEventService
 
     private function lockLiveMatch(CompetitionMatch $match): CompetitionMatch
     {
+        return $this->lockMatchWithStatus($match, CompetitionMatchStatus::Live, 'Peristiwa hanya dapat dicatat saat pertandingan berlangsung.');
+    }
+
+    private function lockMatchWithStatus(CompetitionMatch $match, CompetitionMatchStatus $status, string $message): CompetitionMatch
+    {
         $locked = CompetitionMatch::query()->lockForUpdate()->whereKey($match->getKey())->firstOrFail();
 
-        if ($locked->status !== CompetitionMatchStatus::Live) {
-            throw ValidationException::withMessages(['status' => 'Peristiwa hanya dapat dicatat saat pertandingan berlangsung.']);
+        if ($locked->status !== $status) {
+            throw ValidationException::withMessages(['status' => $message]);
         }
 
         return $locked;

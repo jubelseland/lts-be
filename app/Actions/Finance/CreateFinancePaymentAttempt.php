@@ -22,6 +22,14 @@ final class CreateFinancePaymentAttempt
     /** @param array{amount: int|float|string, payment_method_id: string} $data */
     public function __invoke(User $user, FinanceBill $bill, array $data): FinancePaymentAttempt
     {
+        if (! config('finance.offline_payments_enabled')) {
+            throw new ApiException(
+                'OFFLINE_PAYMENT_DISABLED',
+                'Pembayaran tunai/transfer tanpa bukti tidak tersedia. Gunakan pembayaran QRIS dengan unggah bukti pembayaran.',
+                410,
+            );
+        }
+
         $attempt = DB::transaction(function () use ($user, $bill, $data): FinancePaymentAttempt {
             $lockedBill = FinanceBill::query()
                 ->where('tenant_id', $user->tenant_id)

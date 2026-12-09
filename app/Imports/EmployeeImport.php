@@ -3,22 +3,26 @@
 namespace App\Imports;
 
 use App\Actions\Employee\CreateEmployeeWithAccount;
+use App\Imports\Contracts\PreviewableImport;
 use App\Models\User;
 use App\Support\EmailNormalizer;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithValidation;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Throwable;
 
-final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
+final class EmployeeImport implements PreviewableImport, SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
 {
     private int $importedRows = 0;
 
@@ -31,29 +35,45 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
 
         DB::transaction(function () use ($action, $rows): void {
             foreach ($rows as $row) {
-                $action($this->actor, [
-                    'full_name' => $row['nama_lengkap'],
-                    'role_name' => $row['peran'],
-                    'nik' => $row['nik'] ?? null,
-                    'ktp_number' => $row['no_ktp'] ?? null,
-                    'kta_number' => $row['no_kta'] ?? null,
-                    'license_number' => $row['lisensi'] ?? null,
-                    'squad_code' => $row['kode_tim'] ?? null,
-                    'phone' => $row['telepon'] ?? null,
-                    'address' => $row['alamat'] ?? null,
-                    'birth_date' => $row['tanggal_lahir'] ?? null,
-                    'birth_place' => $row['tempat_lahir'] ?? null,
-                    'gender' => $row['jenis_kelamin'] ?? null,
-                    'religion' => $row['agama'] ?? null,
-                    'join_date' => $row['tanggal_bergabung'] ?? null,
-                    'employment_status' => $row['status_kepegawaian'] ?? 'active',
-                    'account_mode' => 'create',
-                    'account_email' => $row['email_akun'] ?? null,
-                    'account_password' => $row['password_akun'] ?? null,
-                ]);
+                $action($this->actor, $this->attributesFromRow($row));
                 $this->importedRows++;
             }
         });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function importPreparedRows(array $rows): ImportResult
+    {
+        $action = app(CreateEmployeeWithAccount::class);
+        $imported = 0;
+        $failures = [];
+
+        foreach ($rows as $index => $row) {
+            try {
+                DB::transaction(fn () => $action($this->actor, $this->attributesFromRow($row)));
+                $imported++;
+            } catch (ValidationException $exception) {
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => collect($exception->errors())->flatten()->first() ?? 'Data Official tidak dapat disimpan.',
+                ];
+            } catch (Throwable $exception) {
+                Log::error('Employee import row failed.', ['row_number' => $index + 2, 'exception' => $exception]);
+
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => 'Data Official tidak dapat disimpan. Silakan coba lagi.',
+                ];
+            }
+        }
+
+        $this->importedRows += $imported;
+
+        return new ImportResult($imported, $failures);
     }
 
     /** @return array<int, object> */
@@ -173,6 +193,34 @@ final class EmployeeImport implements SkipsEmptyRows, ToCollection, WithHeadingR
     public function importedRows(): int
     {
         return $this->importedRows;
+    }
+
+    /**
+     * @param  Collection<string, mixed>|array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function attributesFromRow(Collection | array $row): array
+    {
+        return [
+            'full_name' => $row['nama_lengkap'],
+            'role_name' => $row['peran'],
+            'nik' => $row['nik'] ?? null,
+            'ktp_number' => $row['no_ktp'] ?? null,
+            'kta_number' => $row['no_kta'] ?? null,
+            'license_number' => $row['lisensi'] ?? null,
+            'squad_code' => $row['kode_tim'] ?? null,
+            'phone' => $row['telepon'] ?? null,
+            'address' => $row['alamat'] ?? null,
+            'birth_date' => $row['tanggal_lahir'] ?? null,
+            'birth_place' => $row['tempat_lahir'] ?? null,
+            'gender' => $row['jenis_kelamin'] ?? null,
+            'religion' => $row['agama'] ?? null,
+            'join_date' => $row['tanggal_bergabung'] ?? null,
+            'employment_status' => $row['status_kepegawaian'] ?? 'active',
+            'account_mode' => 'create',
+            'account_email' => $row['email_akun'] ?? null,
+            'account_password' => $row['password_akun'] ?? null,
+        ];
     }
 
     private function normalizeDate(mixed $value): mixed

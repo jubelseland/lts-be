@@ -7,7 +7,9 @@ use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsTenantImpersonationService;
+use App\Services\LtsTenantService;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
@@ -70,6 +72,36 @@ class EditTenant extends EditRecord
                     }
 
                     return $impersonation->start(request(), $operator, $tenant, $target);
+                }),
+            DeleteAction::make()
+                ->label('Hapus SSB')
+                ->modalHeading(fn (): string => 'Hapus ' . $this->getRecord()->name . '?')
+                ->modalDescription('SSB hanya dapat dihapus jika belum memiliki data siswa, tim, kompetisi, atau transaksi.')
+                ->visible(fn (): bool => TenantResource::canDelete($this->getRecord()))
+                ->action(function (LtsTenantService $tenantService): ?RedirectResponse {
+                    $operator = auth('lts')->user();
+                    $tenant = $this->getRecord();
+                    abort_unless($operator instanceof LtsUser && TenantResource::canDelete($tenant), 403);
+                    abort_unless($tenant instanceof Tenant, 404);
+
+                    $error = $tenantService->delete($tenant, $operator);
+
+                    if ($error !== null) {
+                        Notification::make()
+                            ->danger()
+                            ->title('SSB tidak dapat dihapus')
+                            ->body($error)
+                            ->send();
+
+                        return null;
+                    }
+
+                    Notification::make()
+                        ->success()
+                        ->title('SSB berhasil dihapus')
+                        ->send();
+
+                    return redirect()->to(TenantResource::getUrl('index'));
                 }),
         ];
     }

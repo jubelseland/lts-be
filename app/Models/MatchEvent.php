@@ -26,6 +26,8 @@ class MatchEvent extends Model
 
     protected bool $mutationAuthorized = false;
 
+    protected bool $resultCorrectionAuthorized = false;
+
     protected $fillable = [
         'competition_entry_id', 'type', 'primary_competition_roster_id',
         'secondary_competition_roster_id', 'minute', 'stoppage_minute', 'notes',
@@ -48,12 +50,12 @@ class MatchEvent extends Model
                 throw ValidationException::withMessages(['event' => 'Perubahan peristiwa pertandingan harus melalui alur resmi.']);
             }
 
-            if (CompetitionMatch::query()->whereKey($event->competition_match_id)
-                ->where('status', CompetitionMatchStatus::Live->value)->doesntExist()) {
+            if (! $event->matchAllowsMutation()) {
                 throw ValidationException::withMessages(['status' => 'Peristiwa hanya dapat diubah saat pertandingan berlangsung.']);
             }
 
             $event->mutationAuthorized = false;
+            $event->resultCorrectionAuthorized = false;
         });
 
         static::deleting(function (MatchEvent $event): void {
@@ -61,18 +63,37 @@ class MatchEvent extends Model
                 throw ValidationException::withMessages(['event' => 'Peristiwa hanya dapat dihapus melalui alur resmi.']);
             }
 
-            if (CompetitionMatch::query()->whereKey($event->competition_match_id)
-                ->where('status', CompetitionMatchStatus::Live->value)->doesntExist()) {
+            if (! $event->matchAllowsMutation()) {
                 throw ValidationException::withMessages(['status' => 'Peristiwa hanya dapat diubah saat pertandingan berlangsung.']);
             }
 
             $event->mutationAuthorized = false;
+            $event->resultCorrectionAuthorized = false;
         });
+    }
+
+    private function matchAllowsMutation(): bool
+    {
+        $allowedStatuses = $this->resultCorrectionAuthorized
+            ? [CompetitionMatchStatus::Live->value, CompetitionMatchStatus::AwaitingResult->value]
+            : [CompetitionMatchStatus::Live->value];
+
+        return CompetitionMatch::query()->whereKey($this->competition_match_id)
+            ->whereIn('status', $allowedStatuses)->exists();
     }
 
     public function authorizeMutation(): void
     {
         $this->mutationAuthorized = true;
+    }
+
+    /**
+     * Mengizinkan pencatatan gol saat pertandingan menunggu hasil, hanya dari alur input hasil resmi.
+     */
+    public function authorizeResultCorrection(): void
+    {
+        $this->mutationAuthorized = true;
+        $this->resultCorrectionAuthorized = true;
     }
 
     /** @param Builder<self> $query

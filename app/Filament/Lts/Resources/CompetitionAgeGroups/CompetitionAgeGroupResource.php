@@ -2,8 +2,6 @@
 
 namespace App\Filament\Lts\Resources\CompetitionAgeGroups;
 
-use App\Filament\Lts\Resources\CompetitionAgeGroups\Pages\CreateCompetitionAgeGroup;
-use App\Filament\Lts\Resources\CompetitionAgeGroups\Pages\EditCompetitionAgeGroup;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\Pages\ListCompetitionAgeGroups;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\Schemas\CompetitionAgeGroupForm;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\Tables\CompetitionAgeGroupsTable;
@@ -51,8 +49,6 @@ class CompetitionAgeGroupResource extends LtsResource
     {
         return [
             'index' => ListCompetitionAgeGroups::route('/'),
-            'create' => CreateCompetitionAgeGroup::route('/create'),
-            'edit' => EditCompetitionAgeGroup::route('/{record}/edit'),
         ];
     }
 }

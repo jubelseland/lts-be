@@ -36,11 +36,11 @@ class CompetitionQrisResource extends LtsResource
 
     protected static ?int $navigationSort = 4;
 
-    protected static ?string $navigationLabel = 'QRIS Statis';
+    protected static ?string $navigationLabel = 'QRIS';
 
-    protected static ?string $modelLabel = 'QRIS statis';
+    protected static ?string $modelLabel = 'QRIS';
 
-    protected static ?string $pluralModelLabel = 'QRIS statis';
+    protected static ?string $pluralModelLabel = 'QRIS';
 
     public static function canViewAny(): bool
     {
@@ -73,8 +73,8 @@ class CompetitionQrisResource extends LtsResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('QRIS Statis Pendaftaran Kompetisi')
-                ->description('Unggah satu gambar QRIS statis aktif untuk pendaftaran kompetisi. Cukup ubah QRIS ini apabila ingin mengganti gambar atau detailnya.')
+            Section::make('QRIS Pendaftaran Kompetisi')
+                ->description('Unggah satu gambar QRIS aktif untuk pendaftaran kompetisi. Cukup ubah QRIS ini apabila ingin mengganti gambar atau detailnya.')
                 ->schema([
                     TextInput::make('name')
                         ->label('Nama QRIS')
@@ -86,7 +86,7 @@ class CompetitionQrisResource extends LtsResource
                         ->placeholder('Contoh: Liga TopSkor Indonesia')
                         ->maxLength(180),
                     FileUpload::make('photo_qris')
-                        ->label('Gambar QRIS Statis')
+                        ->label('Gambar QRIS')
                         ->image()
                         ->disk('s3')
                         ->visibility('public')
@@ -142,8 +142,8 @@ class CompetitionQrisResource extends LtsResource
                 DeleteAction::make()
                     ->visible(fn (Model $record): bool => static::canDelete($record)),
             ])
-            ->emptyStateHeading('Belum ada QRIS statis')
-            ->emptyStateDescription('Tambahkan gambar QRIS statis agar SSB dapat melakukan pembayaran pendaftaran kompetisi secara langsung.');
+            ->emptyStateHeading('Belum ada QRIS')
+            ->emptyStateDescription('Tambahkan gambar QRIS agar SSB dapat melakukan pembayaran pendaftaran kompetisi secara langsung.');
     }
 
     public static function getPages(): array
