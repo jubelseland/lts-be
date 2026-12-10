@@ -4,12 +4,18 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#293B91">
-        <meta
-            name="description"
-            content="Liga TopSkor — Ekosistem digital sepak bola usia dini, modernisasi akademi SSB, pantau perkembangan pemain, dan info turnamen resmi."
-        >
-
-        <title>Liga TopSkor — Ekosistem Sepak Bola Usia Dini & SSB Terpadu</title>
+        <meta name="robots" content="@yield('meta_robots', 'index,follow')">
+        <meta name="description" content="@yield('meta_description', 'Liga TopSkor — Ekosistem digital sepak bola usia dini dan pembinaan SSB.')">
+        <title>@yield('meta_title', 'Liga TopSkor — Ekosistem Sepak Bola Usia Dini & SSB Terpadu')</title>
+        <link rel="canonical" href="@yield('canonical_url', url()->current())">
+        <meta property="og:type" content="@yield('og_type', 'website')">
+        <meta property="og:site_name" content="Liga TopSkor">
+        <meta property="og:title" content="@yield('meta_title', 'Liga TopSkor — Ekosistem Sepak Bola Usia Dini & SSB Terpadu')">
+        <meta property="og:description" content="@yield('meta_description', 'Liga TopSkor — Ekosistem digital sepak bola usia dini dan pembinaan SSB.')">
+        <meta property="og:url" content="@yield('canonical_url', url()->current())">
+        @hasSection('meta_image')
+            <meta property="og:image" content="@yield('meta_image')">
+        @endif
 
         {{-- Liga TopSkor Favicon & App Icons --}}
         <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=2">
@@ -20,24 +26,30 @@
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link
-            href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&amp;display=swap"
             rel="stylesheet"
         >
+        @yield('page_fonts')
 
-        <link rel="prefetch" href="{{ url('/app/login') }}" as="document">
-        <link rel="preload" href="{{ asset('images/lts/banner.png') }}" as="image">
-        <link rel="preload" href="{{ asset('images/lts/bg.png') }}" as="image">
-        <link rel="preload" href="{{ asset('images/lts/lts-player.png') }}" as="image">
-        <link rel="prefetch" href="{{ asset('images/lts/lapangan-1.jpeg') }}" as="image">
-        <link rel="prefetch" href="{{ asset('images/landing/clouds-photo.jpg') }}" as="image">
+        @unless (View::hasSection('minimal_marketing_assets'))
+            <link rel="prefetch" href="{{ url('/app/login') }}" as="document">
+            <link rel="preload" href="{{ asset('images/lts/bg.jpg') }}" as="image">
+            <link rel="preload" href="{{ asset('images/lts/lts-player.png') }}" as="image">
+            <link rel="prefetch" href="{{ asset('images/lts/lapangan-1.jpeg') }}" as="image">
+        @endunless
 
-        <script>
-            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                document.documentElement.classList.add('js-landing')
-            }
-        </script>
+        @unless (View::hasSection('minimal_marketing_assets'))
+            <script>
+                if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    document.documentElement.classList.add('js-landing')
+                }
+            </script>
+        @endunless
 
-        @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/landing.js'])
+        @vite(['resources/css/marketing.css', 'resources/js/app.js'])
+        @unless (View::hasSection('minimal_marketing_assets'))
+            @vite('resources/js/landing.js')
+        @endunless
     </head>
     <body class="min-h-screen bg-paper font-marketing text-ink antialiased selection:bg-pitch selection:text-white">
         <a

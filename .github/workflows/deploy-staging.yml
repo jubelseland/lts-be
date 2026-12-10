@@ -1,71 +1,157 @@
-﻿name: Deploy Staging
+name: Deploy Staging
 
 on:
   push:
     branches:
       - dev
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Build and deploy the selected revision to staging
+        required: false
+        type: boolean
+        default: false
+      full_suite:
+        description: Run the complete PHPUnit suite
+        required: false
+        type: boolean
+        default: false
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
-  group: liga-topskor-staging
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE_REPOSITORY: ghcr.io/jubelseland/liga-topskor
 
 jobs:
+  validate:
+    name: Fast PHP, frontend, and schema validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16.13
+        env:
+          POSTGRES_DB: liga_top_skor_release_test
+          POSTGRES_USER: lts_test
+          POSTGRES_PASSWORD: lts_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lts_test -d liga_top_skor_release_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: liga_top_skor_release_test
+      DB_USERNAME: lts_test
+      DB_PASSWORD: lts_test_password
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up PHP 8.3.37
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3.37
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo_pgsql, redis, soap, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate target PHP runtime
+        run: php -v | tee /tmp/php-version.txt && grep -F 'PHP 8.3.37' /tmp/php-version.txt
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v5
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-php-8.3.37-${{ hashFiles('composer.lock') }}
+
+      - name: Validate Composer lock
+        run: composer validate --no-check-publish
+
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Set up Node.js
+        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked frontend dependencies
+        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        run: npm ci
+
+      - name: Build frontend assets
+        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        run: npm run build
+
+      - name: Verify PostgreSQL migrations
+        run: php artisan migrate:fresh --force
+
+      - name: Compile Blade views
+        run: php artisan view:cache --no-interaction
+
+      - name: Analyze changed scheduled-reconciliation command
+        run: >-
+          vendor/bin/phpstan analyse
+          app/Console/Commands/ReconcilePendingBtnPayments.php
+          --no-progress --memory-limit=1G
+
+      - name: Run full PHPUnit suite (manual opt-in)
+        if: ${{ inputs.full_suite }}
+        run: php artisan test --compact
+
   build:
     name: Build and Push Image
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs:
+      - validate
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
 
     permissions:
       contents: read
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Validate GHCR credentials
-        env:
-          GHCR_TOKEN: ${{ secrets.GHCR_PAT }}
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-        run: |
-          if [ -z "$GHCR_TOKEN" ]; then
-            echo "::error::GHCR_PAT is empty"
-            exit 1
-          fi
-
-          if [ -z "$GHCR_USERNAME" ]; then
-            echo "::error::GHCR_USERNAME is empty"
-            exit 1
-          fi
-
-          echo "GHCR credentials are available"
-
-      - name: Login to GHCR
-        env:
-          GHCR_TOKEN: ${{ secrets.GHCR_PAT }}
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
-            --username "$GHCR_USERNAME" \
-            --password-stdin
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
       - name: Build immutable image
-        env:
-          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
-        run: |
-          docker build \
-            --pull \
-            --build-arg VCS_REF="${{ github.sha }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.ref.name=${{ github.ref_name }}" \
-            -t "$IMAGE" \
-            .
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          pull: true
+          tags: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+          build-args: |
+            VCS_REF=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.ref.name=${{ github.ref_name }}
+          cache-from: type=gha,scope=lts-be-staging
+          cache-to: type=gha,scope=lts-be-staging,mode=max,ignore-error=true
 
       - name: Verify OCI revision
         env:
@@ -81,6 +167,24 @@ jobs:
 
           test "$REVISION" = "${{ github.sha }}"
 
+      - name: Verify final image PHP runtime
+        env:
+          IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+        run: |
+          PHP_VERSION="$(docker run --rm --entrypoint php "$IMAGE" -r 'echo PHP_VERSION;')"
+
+          echo "EXPECTED=8.3.37"
+          echo "ACTUAL=$PHP_VERSION"
+
+          test "$PHP_VERSION" = "8.3.37"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_PAT }}
+
       - name: Push immutable image
         env:
           IMAGE: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
@@ -93,6 +197,7 @@ jobs:
     timeout-minutes: 30
     needs:
       - build
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
 
     environment:
       name: staging

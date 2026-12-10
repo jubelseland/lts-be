@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\PaymentMethod;
 use App\Support\StudentValueLabel;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
@@ -17,6 +18,9 @@ class FinancePaymentResource extends JsonResource
     public function toArray(Request $request): array
     {
         $attempt = $this->relationLoaded('paymentAttempt') ? $this->getRelation('paymentAttempt') : null;
+        $paymentMethod = $attempt instanceof FinancePaymentAttempt && $attempt->relationLoaded('paymentMethod')
+            ? $attempt->getRelation('paymentMethod')
+            : null;
         $bill = $this->relationLoaded('financeBill') ? $this->getRelation('financeBill') : null;
         $paidAt = $this->getAttribute('paid_at');
         $settledAt = $this->getAttribute('settled_at');
@@ -31,9 +35,21 @@ class FinancePaymentResource extends JsonResource
             'settled_at' => $settledAt instanceof CarbonInterface ? $settledAt->toIso8601String() : null,
             'status' => $attempt instanceof FinancePaymentAttempt ? StudentValueLabel::status($attempt->status) : null,
             'status_code' => $attempt instanceof FinancePaymentAttempt ? $attempt->status : null,
-            'channel' => $attempt instanceof FinancePaymentAttempt ? $attempt->channel : null,
+            'payment_method_id' => $attempt instanceof FinancePaymentAttempt ? (string) $attempt->payment_method_id : null,
+            'payment_method' => $paymentMethod instanceof PaymentMethod ? [
+                'id' => (string) $paymentMethod->id,
+                'code' => $paymentMethod->code,
+                'name' => $paymentMethod->name,
+            ] : null,
             'external_reference' => $attempt instanceof FinancePaymentAttempt ? $attempt->external_reference : null,
-            'bill' => $bill instanceof FinanceBill ? ['id' => (string) $bill->id, 'title' => $bill->title, 'status_code' => $bill->status] : null,
+            'invoice_number' => $bill instanceof FinanceBill ? $bill->invoice_number : null,
+            'bill' => $bill instanceof FinanceBill ? [
+                'id' => (string) $bill->id,
+                'invoice_number' => $bill->invoice_number,
+                'title' => $bill->title,
+                'status' => StudentValueLabel::status($bill->status),
+                'status_code' => $bill->status,
+            ] : null,
         ];
     }
 }

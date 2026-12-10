@@ -12,6 +12,6 @@ class TenantFactory extends Factory
 
     public function definition(): array
     {
-        return ['name' => fake()->company(), 'slug' => fake()->unique()->slug(), 'address' => fake()->address(), 'phone' => fake()->phoneNumber(), 'email' => fake()->safeEmail(), 'logo_path' => null, 'status' => 'active'];
+        return ['name' => fake()->company(), 'slug' => fake()->unique()->slug(), 'address' => fake()->address(), 'phone' => fake()->unique()->numerify('+6281#########'), 'email' => fake()->safeEmail(), 'logo_path' => null, 'status' => 'active'];
     }
 }

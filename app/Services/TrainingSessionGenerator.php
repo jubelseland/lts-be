@@ -7,7 +7,6 @@ use App\Models\CoachSquadAssignment;
 use App\Models\TenantSetting;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\TrainingSession;
-use App\Repositories\Contracts\CalendarEventRepositoryInterface;
 use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
 use App\Support\TenantTimezone;
@@ -18,7 +17,7 @@ class TrainingSessionGenerator
     public function __construct(
         private TrainingScheduleTemplateRepositoryInterface $templates,
         private TrainingSessionRepositoryInterface $sessions,
-        private CalendarEventRepositoryInterface $calendar,
+        private CalendarAvailabilityService $calendar,
         private NotificationService $notifications,
     ) {}
 
@@ -78,7 +77,16 @@ class TrainingSessionGenerator
             return false;
         }
 
-        if ($this->calendar->blocksTraining((string) $template->tenant_id, $date, (string) $template->squad_id)) {
+        if ($this->calendar->blocksTraining((string) $template->tenant_id, $date)) {
+            return false;
+        }
+
+        if ($this->sessions->findCustomForOwnerAndDate(
+            (string) $template->tenant_id,
+            $template->squad_id,
+            $template->tournament_team_id,
+            $date,
+        ) !== null) {
             return false;
         }
 

@@ -8,4 +8,11 @@ use Filament\Resources\Pages\ViewRecord;
 class ViewMarketplaceOrder extends ViewRecord
 {
     protected static string $resource = MarketplaceOrderResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            MarketplaceOrderResource::completeAction(),
+        ];
+    }
 }

@@ -19,6 +19,7 @@ use App\Services\LeaveSubmissionService;
 use App\Services\NotificationService;
 use App\Services\TrainingSessionService;
 use App\Support\DocumentStorage;
+use App\Support\EmailNormalizer;
 use App\Support\EmployeePhotoStorage;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,9 +33,9 @@ trait EmployeePwaEndpoints
 {
     public function employeeMe(Request $request): JsonResponse
     {
-        [$user, $employee] = $this->employeeOnlyActor($request);
+        [, $employee] = $this->employeeActor($request);
 
-        return $this->success(new EmployeeResource($employee));
+        return $this->success(new EmployeeResource($employee->loadMissing('user')));
     }
 
     public function updateActorPassword(Request $request): JsonResponse
@@ -68,21 +69,33 @@ trait EmployeePwaEndpoints
 
     public function updateEmployeeMe(Request $request): JsonResponse
     {
-        [, $employee] = $this->employeeOnlyActor($request);
+        [$user, $employee] = $this->employeeOnlyActor($request);
         if ($request->has('gender')) {
             $request->merge(['gender' => StudentValueLabel::normalizeGender($request->input('gender'))]);
+        }
+        if ($request->has('email')) {
+            $request->merge(['email' => EmailNormalizer::normalize($request->input('email'))]);
         }
         $data = $request->validate([
             'full_name' => ['sometimes', 'string', 'max:150'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'address' => ['sometimes', 'nullable', 'string'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:150', Rule::unique('users', 'email')->where('tenant_id', $user->tenant_id)->ignore($user->getKey())],
+            'birth_date' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],
             'birth_place' => ['sometimes', 'nullable', 'string', 'max:150'],
             'gender' => ['sometimes', 'nullable', Rule::in(array_keys(StudentValueLabel::genderOptions()))],
             'religion' => ['sometimes', 'nullable', 'in:islam,kristen,katolik,hindu,buddha,konghucu,lainnya'],
         ]);
+        $hasEmail = array_key_exists('email', $data);
+        $email = $data['email'] ?? null;
+        unset($data['email']);
         $employee->update($data);
 
-        return $this->success(new EmployeeResource($employee->refresh()));
+        if ($hasEmail) {
+            $user->update(['email' => $email]);
+        }
+
+        return $this->success(new EmployeeResource($employee->refresh()->load('user')));
     }
 
     public function updateEmployeePhoto(Request $request): JsonResponse
@@ -165,7 +178,7 @@ trait EmployeePwaEndpoints
         ])->save();
         $notifications = app(NotificationService::class);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->employeeAttendanceReviewers((string) $user->tenant_id),
             'employee_check_in',
             ['id' => 'Official check-in · ' . $employee->full_name, 'en' => 'Official check-in · ' . $employee->full_name],
             ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-in pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked in on ' . $date . '.'],
@@ -200,7 +213,7 @@ trait EmployeePwaEndpoints
         $entry->update(['check_out_at' => now(), 'check_out_latitude' => $data['latitude'], 'check_out_longitude' => $data['longitude'], 'check_out_distance_meters' => $distance, 'check_out_radius_snapshot' => $this->radius($user), 'check_out_selfie_path' => $this->selfiePath($request)]);
         $notifications = app(NotificationService::class);
         $notifications->createForUsers(
-            $notifications->admins((string) $user->tenant_id),
+            $notifications->employeeAttendanceReviewers((string) $user->tenant_id),
             'employee_check_out',
             ['id' => 'Official check-out · ' . $employee->full_name, 'en' => 'Official check-out · ' . $employee->full_name],
             ['id' => 'Official/Pelatih ' . $employee->full_name . ' berhasil check-out pada ' . $date . '.', 'en' => 'Official/Coach ' . $employee->full_name . ' checked out on ' . $date . '.'],
@@ -350,7 +363,7 @@ trait EmployeePwaEndpoints
             ->where('tenant_id', $user->tenant_id)
             ->with('student');
 
-        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($this->paginateOrGet($query, $request))));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($this->paginateOrGet($query, $request))));
     }
 
     public function employeeStudentLeave(Request $request, string $leave): JsonResponse
@@ -366,7 +379,7 @@ trait EmployeePwaEndpoints
             throw $this->notFound('Izin siswa tidak ditemukan');
         }
 
-        return $this->success($this->leaveAttachmentUrls(StudentValueLabel::payload($record->toArray())));
+        return $this->success($this->leaveAttachmentUrls($this->studentLeavePayload($record->toArray())));
     }
 
     public function approveEmployeeStudentLeave(Request $request, string $leave): JsonResponse

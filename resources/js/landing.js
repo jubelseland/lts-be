@@ -1,8 +1,6 @@
 import { mountSectionReveal } from './landing/section-reveal'
 import { mountSmoothScroll } from './landing/smooth-scroll'
 import { mountSplashCursor } from './landing/splash-cursor'
-import './components/image-stream-hero'
-
 mountSmoothScroll()
 mountSectionReveal()
 

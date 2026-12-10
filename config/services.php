@@ -40,4 +40,20 @@ return [
         'cache_ttl' => (int) env('GOOGLE_TRANSLATE_CACHE_TTL', 86400),
     ],
 
+    'firebase' => [
+        'enabled' => filter_var(env('FIREBASE_ENABLED', env('VITE_FIREBASE_ENABLED', false)), FILTER_VALIDATE_BOOL),
+        'project_id' => env('FIREBASE_PROJECT_ID', env('VITE_FIREBASE_PROJECT_ID')),
+        'credentials' => env('FIREBASE_CREDENTIALS', env('GOOGLE_APPLICATION_CREDENTIALS')),
+        'web' => [
+            'enabled' => filter_var(env('VITE_FIREBASE_ENABLED', env('FIREBASE_WEB_ENABLED', false)), FILTER_VALIDATE_BOOL),
+            'api_key' => env('VITE_FIREBASE_API_KEY', env('FIREBASE_WEB_API_KEY')),
+            'auth_domain' => env('VITE_FIREBASE_AUTH_DOMAIN', env('FIREBASE_WEB_AUTH_DOMAIN')),
+            'project_id' => env('VITE_FIREBASE_PROJECT_ID', env('FIREBASE_WEB_PROJECT_ID', env('FIREBASE_PROJECT_ID'))),
+            'storage_bucket' => env('VITE_FIREBASE_STORAGE_BUCKET', env('FIREBASE_WEB_STORAGE_BUCKET')),
+            'messaging_sender_id' => env('VITE_FIREBASE_MESSAGING_SENDER_ID', env('FIREBASE_WEB_MESSAGING_SENDER_ID')),
+            'app_id' => env('VITE_FIREBASE_APP_ID', env('FIREBASE_WEB_APP_ID')),
+            'vapid_key' => env('VITE_FIREBASE_VAPID_KEY', env('FIREBASE_WEB_VAPID_KEY')),
+        ],
+    ],
+
 ];

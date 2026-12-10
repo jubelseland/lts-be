@@ -1,0 +1,39 @@
+meta {
+  name: Start BTN VA Payment (PWA copy)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/bills/{{billId}}/payment
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+  Idempotency-Key: student-pay:{{paymentIdempotencyKey}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "payment_method": "btn_va"
+  }
+}
+
+vars:pre-request {
+  paymentIdempotencyKey: asfasfasdadsafasf
+}
+
+docs {
+  Salinan dari API PWA Student Billing. Request ini dapat memanggil BTN Create
+  VA ketika provider aktif. Jalankan hanya ke backend local/DEV dengan invoice
+  dummy yang memang disiapkan untuk tes. Idempotency-Key wajib dan harus unik
+  untuk setiap percobaan baru setelah hasil rejected. Jangan mengganti key atau
+  mengulang request jika hasil sebelumnya unknown/timeout; lakukan rekonsiliasi.
+  Backend menentukan Tenant, Student, dan nominal dari invoice; jangan kirim
+  customerNo, VA, atau amount dari client.
+}

@@ -17,103 +17,68 @@ export function mountSectionReveal() {
         return () => {}
     }
 
-    let lastScrollY = window.pageYOffset || document.documentElement.scrollTop
-    let ticking = false
-
-    const update = () => {
-        const currentScrollY = window.pageYOffset || document.documentElement.scrollTop
-        const isScrollingDown = currentScrollY >= lastScrollY
-        const vh = window.innerHeight || document.documentElement.clientHeight
-
-        const navbarOffset = 90 // Tepat di bawah navbar (~90px dari atas)
-        const halfScreenTrigger = vh * 0.55 // Setengah layar saat scroll ke bawah (~55% dari atas layar)
-
-        sections.forEach((section) => {
-            const rect = section.getBoundingClientRect()
-
-            if (isScrollingDown) {
-                // Saat scroll ke bawah: setengah layar sudah mulai muncul
-                if (rect.top <= halfScreenTrigger && rect.bottom >= navbarOffset) {
-                    section.removeAttribute('data-reveal-from')
-                    section.classList.add('is-visible')
-                } else if (rect.bottom < navbarOffset) {
-                    section.classList.remove('is-visible')
-                    section.setAttribute('data-reveal-from', 'top')
-                } else if (rect.top > halfScreenTrigger) {
-                    section.classList.remove('is-visible')
-                    section.removeAttribute('data-reveal-from')
-                }
-            } else {
-                // Saat scroll ke atas: tepat di bawah navbar baru bertransisi turun
-                if (rect.bottom >= navbarOffset && rect.top <= navbarOffset + 30) {
-                    section.setAttribute('data-reveal-from', 'top')
-                    section.classList.add('is-visible')
-                } else if (rect.top <= halfScreenTrigger && rect.bottom >= navbarOffset) {
-                    section.classList.add('is-visible')
-                } else if (rect.top > halfScreenTrigger + 50) {
-                    section.classList.remove('is-visible')
-                    section.removeAttribute('data-reveal-from')
+    const sectionObserver = new IntersectionObserver(
+        (entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible')
+                    sectionObserver.unobserve(entry.target)
                 }
             }
-        })
+        },
+        {
+            threshold: 0.05,
+            rootMargin: '0px 0px -40px 0px',
+        },
+    )
 
-        headlines.forEach((headline) => {
-            const rect = headline.getBoundingClientRect()
-            if (isScrollingDown) {
-                if (rect.top <= halfScreenTrigger + 60 && rect.bottom >= navbarOffset) {
-                    headline.removeAttribute('data-reveal-from')
-                    headline.classList.add('is-revealed')
-                } else if (rect.bottom < navbarOffset) {
-                    headline.classList.remove('is-revealed')
-                    headline.setAttribute('data-reveal-from', 'top')
-                } else if (rect.top > halfScreenTrigger + 60) {
-                    headline.classList.remove('is-revealed')
-                    headline.removeAttribute('data-reveal-from')
-                }
-            } else {
-                if (rect.bottom >= navbarOffset && rect.top <= navbarOffset + 40) {
-                    headline.setAttribute('data-reveal-from', 'top')
-                    headline.classList.add('is-revealed')
-                } else if (rect.top <= halfScreenTrigger + 60 && rect.bottom >= navbarOffset) {
-                    headline.classList.add('is-revealed')
-                } else if (rect.top > halfScreenTrigger + 80) {
-                    headline.classList.remove('is-revealed')
-                    headline.removeAttribute('data-reveal-from')
+    const headlineObserver = new IntersectionObserver(
+        (entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-revealed')
+                } else {
+                    const rect = entry.boundingClientRect
+                    if (rect.top > window.innerHeight || rect.bottom < 0) {
+                        entry.target.classList.remove('is-revealed')
+                    }
                 }
             }
-        })
+        },
+        {
+            threshold: 0.15,
+            rootMargin: '0px 0px -30px 0px',
+        },
+    )
 
-        footers.forEach((footer) => {
-            const rect = footer.getBoundingClientRect()
-            if (rect.top <= vh * 0.88 && rect.bottom >= 0) {
-                footer.classList.add('is-revealed')
-                footer.classList.add('is-visible')
-            } else if (rect.top > vh * 0.88) {
-                footer.classList.remove('is-revealed')
-                footer.classList.remove('is-visible')
+    const footerObserver = new IntersectionObserver(
+        (entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-revealed')
+                    entry.target.classList.add('is-visible')
+                } else {
+                    const rect = entry.boundingClientRect
+                    if (rect.top > window.innerHeight || rect.bottom < 0) {
+                        entry.target.classList.remove('is-revealed')
+                    }
+                }
             }
-        })
+        },
+        {
+            threshold: 0.08,
+            rootMargin: '0px 0px -20px 0px',
+        },
+    )
 
-        lastScrollY = currentScrollY
-        ticking = false
-    }
-
-    const onScroll = () => {
-        if (!ticking) {
-            window.requestAnimationFrame(update)
-            ticking = true
-        }
-    }
-
-    // Initial check on mount
-    update()
-
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll, { passive: true })
+    sections.forEach((section) => sectionObserver.observe(section))
+    headlines.forEach((headline) => headlineObserver.observe(headline))
+    footers.forEach((footer) => footerObserver.observe(footer))
 
     return () => {
-        window.removeEventListener('scroll', onScroll)
-        window.removeEventListener('resize', onScroll)
+        sectionObserver.disconnect()
+        headlineObserver.disconnect()
+        footerObserver.disconnect()
     }
 }
 

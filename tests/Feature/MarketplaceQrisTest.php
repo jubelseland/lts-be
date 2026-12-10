@@ -1,10 +1,16 @@
 <?php
 
+use App\Filament\App\Resources\MarketplaceQris\MarketplaceQrisResource;
+use App\Filament\App\Resources\MarketplaceQris\Pages\ManageMarketplaceQris;
 use App\Models\MarketplaceQris;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Components\Section;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed();
@@ -44,6 +50,26 @@ test('replacing marketplace qris also deletes the old s3 photo', function (): vo
 
     Storage::disk('s3')->assertMissing($oldPath);
     Storage::disk('s3')->assertExists($newPath);
+});
+
+test('marketplace qris create form is arranged and does not offer create another', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)->test(ManageMarketplaceQris::class);
+    $actionsMethod = new ReflectionMethod(ManageMarketplaceQris::class, 'getHeaderActions');
+    $actionsMethod->setAccessible(true);
+    $actions = collect($actionsMethod->invoke($component->instance()))->keyBy(
+        static fn (object $action): string => $action->getName(),
+    );
+    $formComponents = MarketplaceQrisResource::formComponents();
+
+    expect($actions)->toHaveKey('create')
+        ->and($actions['create']->canCreateAnother())->toBeFalse()
+        ->and($formComponents)->toHaveCount(1)
+        ->and($formComponents[0])->toBeInstanceOf(Section::class)
+        ->and($formComponents[0]->getHeading())->toBe('QRIS Marketplace')
+        ->and($formComponents[0]->getDefaultChildComponents()[0])->toBeInstanceOf(FileUpload::class)
+        ->and($formComponents[0]->getDefaultChildComponents()[0]->getPanelLayout())->toBe('compact');
 });
 
 test('example', function () {

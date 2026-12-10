@@ -72,7 +72,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
-            $table->string('token', 255)->unique();
+            $table->text('token')->unique();
             $table->string('platform', 20)->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamp('last_used_at')->nullable();

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SyncsPhoneRegistry;
 use App\Services\EmployeeNumberService;
 use App\Support\EmployeePhotoStorage;
+use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +19,7 @@ class Employee extends Model
 {
     use HasFactory;
     use HasUuids;
+    use SyncsPhoneRegistry;
 
     protected $fillable = ['tenant_id', 'user_id', 'employee_number', 'nik', 'ktp_number', 'kta_number', 'full_name', 'phone', 'address', 'birth_date', 'birth_place', 'gender', 'religion', 'join_date', 'employment_status', 'is_active', 'photo_path'];
 
@@ -52,6 +55,12 @@ class Employee extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<CanonicalIdentity, $this> */
+    public function canonicalIdentity(): BelongsTo
+    {
+        return $this->belongsTo(CanonicalIdentity::class);
     }
 
     public function user(): BelongsTo
@@ -107,21 +116,30 @@ class Employee extends Model
     public function relatedRecordCounts(): array
     {
         $counts = [
-            'data kehadiran official' => $this->attendanceEntries()->count(),
-            'pengajuan izin official' => $this->leaveRequests()->count(),
+            'data kehadiran official' => $this->relatedCount('attendance_entries_count', fn (): int => $this->attendanceEntries()->count()),
+            'pengajuan izin official' => $this->relatedCount('leave_requests_count', fn (): int => $this->leaveRequests()->count()),
         ];
         $coachProfile = $this->coachProfile;
 
         if ($coachProfile instanceof CoachProfile) {
             $counts += [
-                'penugasan tim pelatih' => $coachProfile->squadAssignments()->count(),
-                'template jadwal pelatih' => $coachProfile->scheduleTemplates()->count(),
-                'sesi latihan pelatih' => $coachProfile->trainingSessions()->count(),
-                'data kehadiran pelatih' => $coachProfile->attendanceEntries()->count(),
+                'penugasan tim pelatih' => $this->relatedCount('squad_assignments_count', fn (): int => $coachProfile->squadAssignments()->count(), $coachProfile),
+                'template jadwal pelatih' => $this->relatedCount('schedule_templates_count', fn (): int => $coachProfile->scheduleTemplates()->count(), $coachProfile),
+                'sesi latihan pelatih' => $this->relatedCount('training_sessions_count', fn (): int => $coachProfile->trainingSessions()->count(), $coachProfile),
+                'data kehadiran pelatih' => $this->relatedCount('attendance_entries_count', fn (): int => $coachProfile->attendanceEntries()->count(), $coachProfile),
             ];
         }
 
         return array_filter($counts, static fn (int $count): bool => $count > 0);
+    }
+
+    private function relatedCount(string $attribute, Closure $fallback, ?Model $model = null): int
+    {
+        $model ??= $this;
+
+        return array_key_exists($attribute, $model->getAttributes())
+            ? (int) $model->getAttribute($attribute)
+            : $fallback();
     }
 
     public function deletionRestrictionMessage(): string

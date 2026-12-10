@@ -2,17 +2,28 @@
 
 namespace App\Http\Controllers\Api\V1\Concerns;
 
+use App\Actions\Attendance\CheckInStudentAttendance;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
+use App\Enums\BtnVaOperationStatus;
 use App\Exceptions\ApiException;
+use App\Exceptions\BtnSnapException;
+use App\Exceptions\BtnStatusInquiryIdentifierUnavailable;
+use App\Exceptions\BtnStatusReconciliationRequired;
 use App\Http\Resources\FinanceBillResource;
 use App\Http\Resources\FinancePaymentAttemptResource;
 use App\Http\Resources\FinancePaymentResource;
+use App\Http\Resources\PaymentMethodResource;
 use App\Http\Resources\SquadResource;
 use App\Http\Resources\StudentTeamMemberResource;
+use App\Models\BtnVaOperation;
+use App\Models\BtnVirtualAccount;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
+use App\Models\FinancePaymentAttempt;
 use App\Models\Injury;
+use App\Models\PaymentMethod;
+use App\Models\PlatformQris;
 use App\Models\PlayerAchievement;
 use App\Models\PlayerReport;
 use App\Models\Student;
@@ -23,9 +34,15 @@ use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
 use App\Services\AttendanceSummaryService;
+use App\Services\BtnPaymentAmount;
+use App\Services\BtnVirtualAccountLifecycle;
+use App\Services\FinanceBillReceiptPdfService;
 use App\Services\FinanceBillReceiptService;
 use App\Services\InjuryService;
 use App\Services\LeaveSubmissionService;
+use App\Services\PrepareBtnStudentBillPaymentAttempt;
+use App\Services\StudentBillPaymentStatus;
+use App\Services\StudentBillQrisPaymentService;
 use App\Services\StudentDocumentService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
@@ -34,6 +51,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 trait StudentPwaEndpoints
@@ -48,7 +67,7 @@ trait StudentPwaEndpoints
 
     public function studentDocuments(Request $request): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $query = StudentDocument::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('student_id', $student->id)
@@ -311,6 +330,45 @@ trait StudentPwaEndpoints
         [$user, $student] = $this->studentActor($request);
         $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
         $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
+
+        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
+    }
+
+    public function studentAttendanceCheckIn(Request $request, string $session): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $trainingSession = $this->studentSessionQuery($student)->whereKey($session)->first();
+
+        if ($trainingSession === null) {
+            throw $this->notFound('Session tidak ditemukan');
+        }
+
+        $this->ensureSessionActive($trainingSession);
+
+        if ($trainingSession->attendance_opened_at === null || $trainingSession->attendance_closed_at !== null) {
+            throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
+        }
+
+        $alreadyRecorded = StudentAttendanceEntry::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('training_session_id', $trainingSession->id)
+            ->where('student_id', $student->id)
+            ->exists();
+
+        if ($alreadyRecorded) {
+            throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
+        }
+
+        $input = $this->attendanceInput($request);
+        $distance = $this->validateLocation($user, $input);
+        $entry = app(CheckInStudentAttendance::class)($user, $student, $trainingSession, [
+            'latitude' => $input['latitude'],
+            'longitude' => $input['longitude'],
+            'distance' => $distance,
+            'radius' => $this->radius($user),
+            'selfie_path' => $this->selfiePath($request),
+            'status' => $this->studentAttendanceStatus($user),
+        ]);
 
         return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
     }
@@ -605,7 +663,7 @@ trait StudentPwaEndpoints
             $paginator = $query->paginate(min((int) $request->input('per_page', 15), 100));
 
             return $this->success(
-                FinanceBillResource::collection($paginator)->resolve($request),
+                $this->studentFinanceBillPayloads($paginator->getCollection(), $request),
                 'Berhasil',
                 200,
                 ['current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total(), 'last_page' => $paginator->lastPage()],
@@ -613,7 +671,123 @@ trait StudentPwaEndpoints
             );
         }
 
-        return $this->success(FinanceBillResource::collection($query->get())->resolve($request));
+        return $this->success($this->studentFinanceBillPayloads($query->get(), $request));
+    }
+
+    public function studentPaymentMethods(Request $request): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $methods = PaymentMethod::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('is_active', true)
+            ->when(! config('finance.offline_payments_enabled'), fn (Builder $query): Builder => $query->whereNotIn('code', ['cash', 'transfer']))
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return $this->success(PaymentMethodResource::collection($methods)->resolve($request));
+    }
+
+    public function studentBillQrisQuote(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $data = $request->validate(['amount' => ['nullable', 'integer', 'min:1']]);
+        $qris = PlatformQris::active();
+
+        if ($qris === null) {
+            throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);
+        }
+
+        $service = app(StudentBillQrisPaymentService::class);
+        $quote = $service->quote($billRecord, isset($data['amount']) ? (int) $data['amount'] : null);
+
+        return $this->success([
+            'bill_id' => (string) $billRecord->getKey(),
+            'currency' => 'IDR',
+            'outstanding_amount' => $service->outstanding($billRecord),
+            'principal_amount' => $quote->breakdown->principalAmount,
+            'payer_fee_amount' => $quote->breakdown->payerFeeAmount,
+            'total_amount' => $quote->breakdown->grossAmount,
+            'qris' => [
+                'name' => $qris->name,
+                'merchant_name' => $qris->merchant_name,
+                'image_url' => $qris->photoUrl(),
+                'instructions' => $qris->instructions,
+            ],
+        ]);
+    }
+
+    public function studentBillPaymentProofs(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $proofs = FinancePaymentAttempt::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('finance_bill_id', $billRecord->getKey())
+            ->where('provider', FinancePaymentAttempt::PROVIDER_PLATFORM_QRIS)
+            ->latest('created_at')
+            ->get();
+
+        return $this->success($proofs->map(fn (FinancePaymentAttempt $attempt): array => $this->studentPaymentProofPayload($attempt))->all());
+    }
+
+    public function storeStudentBillPaymentProof(Request $request, string $bill): JsonResponse
+    {
+        [$user, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        $data = $request->validate([
+            'proof_file' => ['required', 'file', 'max:' . ImageStorage::MAX_SIZE_KB, 'mimetypes:image/jpeg,image/png,image/webp'],
+            'paid_at' => ['required', 'date', 'before_or_equal:now'],
+            'amount' => ['nullable', 'integer', 'min:1'],
+            'reference' => ['nullable', 'string', 'max:180'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $attempt = app(StudentBillQrisPaymentService::class)->submit(
+            $user,
+            $billRecord,
+            $request->file('proof_file'),
+            (string) $data['paid_at'],
+            isset($data['amount']) ? (int) $data['amount'] : null,
+            $data['reference'] ?? null,
+            $data['notes'] ?? null,
+        );
+
+        return $this->success($this->studentPaymentProofPayload($attempt), 'Bukti pembayaran berhasil dikirim dan menunggu verifikasi', 201);
+    }
+
+    /** @return array<string, mixed> */
+    private function studentPaymentProofPayload(FinancePaymentAttempt $attempt): array
+    {
+        return [
+            'id' => (string) $attempt->getKey(),
+            'bill_id' => (string) $attempt->finance_bill_id,
+            'status' => $attempt->status,
+            'principal_amount' => $attempt->principalAmount(),
+            'payer_fee_amount' => (int) $attempt->payer_fee_amount,
+            'total_amount' => $attempt->grossAmount(),
+            'paid_at' => $attempt->paid_at?->toIso8601String(),
+            'reference' => $attempt->reference,
+            'rejection_reason' => $attempt->rejection_reason,
+            'submitted_at' => $attempt->created_at?->toIso8601String(),
+            'reviewed_at' => $attempt->reviewed_at?->toIso8601String(),
+        ];
     }
 
     public function studentBillsSummary(Request $request): JsonResponse
@@ -631,7 +805,7 @@ trait StudentPwaEndpoints
                 $statusCounts[$status]++;
             }
             $amountDue = (float) $bill->amount_due;
-            $paidAmount = (float) $bill->payments_sum_amount_paid;
+            $paidAmount = (float) $bill->getAttribute('payments_sum_amount_paid');
             $totalAmount += $amountDue;
             $totalPaid += $paidAmount;
             if (in_array($status, ['issued', 'partially_paid', 'overdue'], true)) {
@@ -645,6 +819,13 @@ trait StudentPwaEndpoints
             'total_paid' => round($totalPaid, 2),
             'total_outstanding' => round($totalOutstanding, 2),
             'status_counts' => $statusCounts,
+            'status_labels' => array_combine(
+                array_keys($statusCounts),
+                array_map(
+                    fn (string $status): ?string => StudentValueLabel::status($status),
+                    array_keys($statusCounts),
+                ),
+            ),
         ]);
     }
 
@@ -653,7 +834,7 @@ trait StudentPwaEndpoints
         [, $student] = $this->studentActor($request);
         $record = $this->studentBillsQuery($student)
             ->whereKey($bill)
-            ->with(['student', 'billType', 'payments.paymentAttempt', 'paymentAttempts.payment'])
+            ->with(['student', 'billType', 'payments.paymentAttempt.paymentMethod', 'paymentAttempts.payment', 'paymentAttempts.financeBill', 'paymentAttempts.paymentMethod'])
             ->withSum('payments', 'amount_paid')
             ->first();
 
@@ -661,7 +842,526 @@ trait StudentPwaEndpoints
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        return $this->success((new FinanceBillResource($record))->resolve($request));
+        return $this->success($this->studentFinanceBillPayloads(collect([$record]), $request)[0]);
+    }
+
+    public function studentBillPaymentStatus(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $billRecord = $this->studentBillsQuery($student)
+            ->whereKey($bill)
+            ->first();
+
+        if ($billRecord === null) {
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        return $this->success(app(StudentBillPaymentStatus::class)->statusFor($billRecord));
+    }
+
+    public function startStudentBillPayment(Request $request, string $bill): JsonResponse
+    {
+        [, $student] = $this->studentActor($request);
+        $request->validate([
+            'payment_method' => ['required', 'string', Rule::in(['btn_va'])],
+        ]);
+
+        $idempotencyKey = $request->header('Idempotency-Key');
+        if (! is_string($idempotencyKey) || preg_match('/^[A-Za-z0-9._:-]{1,120}$/', $idempotencyKey) !== 1) {
+            throw new ApiException(
+                'IDEMPOTENCY_KEY_REQUIRED',
+                'Header Idempotency-Key wajib diisi dengan 1 sampai 120 karakter berupa huruf, angka, titik, garis bawah, titik dua, atau tanda hubung.',
+                422,
+            );
+        }
+
+        $logContext = [
+            'bill_id' => $bill,
+            'student_id' => $student->getKey(),
+            'tenant_id' => $student->tenant_id,
+            'idempotency_key_hash' => hash('sha256', $idempotencyKey),
+        ];
+        Log::info('BTN student bill payment flow started.', $logContext);
+
+        $billRecord = $this->studentBillsQuery($student)
+            ->whereKey($bill)
+            ->first();
+
+        if ($billRecord === null) {
+            Log::warning('BTN student bill payment stopped because bill was not found for student.', $logContext);
+
+            throw $this->notFound('Tagihan tidak ditemukan');
+        }
+
+        Log::info('BTN student bill resolved.', $logContext + [
+            'bill_status' => $billRecord->status,
+            'amount_due' => (string) $billRecord->amount_due,
+        ]);
+
+        $clientIdempotencyKey = $idempotencyKey;
+        $idempotencyKey = $this->studentBillPaymentIdempotencyKey($billRecord, $clientIdempotencyKey);
+        $logContext['idempotency_key_hash'] = hash('sha256', $idempotencyKey);
+
+        $priorOperation = BtnVaOperation::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+
+        if ($priorOperation?->operation === 'inquiry') {
+            Log::info('BTN student bill payment is resuming a prior Inquiry operation.', $logContext + [
+                'operation_id' => $priorOperation->getKey(),
+                'operation_status' => $priorOperation->status->value,
+            ]);
+            $account = BtnVirtualAccount::query()
+                ->where('tenant_id', $student->tenant_id)
+                ->whereKey($priorOperation->btn_va_lifecycle_account_id)
+                ->where('finance_bill_id', $billRecord->getKey())
+                ->first();
+
+            if (! $account instanceof BtnVirtualAccount) {
+                throw new ApiException('PAYMENT_STATUS_REVIEW_REQUIRED', 'Data Inquiry Virtual Account tidak sesuai dengan tagihan yang diminta.', 409);
+            }
+
+            try {
+                $operation = app(BtnVirtualAccountLifecycle::class)->refreshPaymentStatus($account, $idempotencyKey);
+            } catch (BtnSnapException $exception) {
+                Log::warning('BTN prior Inquiry reconciliation failed.', $logContext + [
+                    'operation_id' => $priorOperation->getKey(),
+                    'exception' => $exception::class,
+                    'exception_message' => $exception->getMessage(),
+                    'provider_http_status' => $exception->httpStatus,
+                    'provider_response_code' => $exception->responseCode,
+                ]);
+
+                return $this->error(
+                    'Pemeriksaan status pembayaran belum dapat diselesaikan. Silakan coba kembali beberapa saat lagi.',
+                    'BTN_INQUIRY_VA_RECONCILIATION_REQUIRED',
+                    409,
+                    [
+                        'payment_attempt_status' => FinancePaymentAttempt::query()
+                            ->where('tenant_id', $student->tenant_id)
+                            ->where('finance_bill_id', $billRecord->getKey())
+                            ->latest('created_at')
+                            ->value('status') ?? 'pending',
+                        'inquiry_request_sent' => false,
+                    ],
+                );
+            }
+
+            return $this->studentBillBtnInquiryResponse($billRecord, $operation);
+        }
+
+        if ($priorOperation?->operation === 'status') {
+            Log::info('BTN student bill payment is resuming a prior Status operation.', $logContext + [
+                'operation_id' => $priorOperation->getKey(),
+                'operation_status' => $priorOperation->status->value,
+            ]);
+            $account = BtnVirtualAccount::query()
+                ->where('tenant_id', $student->tenant_id)
+                ->whereKey($priorOperation->btn_va_lifecycle_account_id)
+                ->where('finance_bill_id', $billRecord->getKey())
+                ->first();
+
+            if (! $account instanceof BtnVirtualAccount) {
+                throw new ApiException('PAYMENT_STATUS_REVIEW_REQUIRED', 'Data status pembayaran tidak sesuai dengan tagihan yang diminta.', 409);
+            }
+
+            try {
+                $operation = app(BtnVirtualAccountLifecycle::class)->checkPaymentStatus($account, $idempotencyKey);
+            } catch (BtnStatusInquiryIdentifierUnavailable) {
+                return $this->studentBillInquiryIdentifierUnavailableResponse($billRecord);
+            }
+
+            return $this->studentBillBtnStatusResponse($billRecord, $operation);
+        }
+
+        $previousActiveAccount = BtnVirtualAccount::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('status', 'active')
+            ->where('finance_bill_id', '!=', $billRecord->getKey())
+            ->whereHas('payerIdentity', fn (Builder $query): Builder => $query
+                ->where('payer_type', 'student')
+                ->where('payer_id', $student->getKey()))
+            ->latest('updated_at')
+            ->first();
+
+        if ($previousActiveAccount instanceof BtnVirtualAccount) {
+            $previousBill = FinanceBill::query()
+                ->where('tenant_id', $student->tenant_id)
+                ->whereKey($previousActiveAccount->finance_bill_id)
+                ->first();
+            $previousAttempt = $previousActiveAccount->finance_payment_attempt_id === null
+                ? null
+                : FinancePaymentAttempt::query()
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('finance_bill_id', $previousActiveAccount->finance_bill_id)
+                    ->whereKey($previousActiveAccount->finance_payment_attempt_id)
+                    ->first();
+            $previousInvoiceIsPaid = $previousBill instanceof FinanceBill
+                && $previousBill->status === 'paid'
+                && $previousBill->payments()->exists()
+                && $previousAttempt instanceof FinancePaymentAttempt
+                && $previousAttempt->status === 'paid'
+                && $previousAttempt->payment()->exists();
+
+            Log::info('BTN previous active VA found for student.', $logContext + [
+                'previous_bill_id' => $previousActiveAccount->finance_bill_id,
+                'previous_va_id' => $previousActiveAccount->getKey(),
+                'previous_va_status' => $previousActiveAccount->status->value,
+                'previous_bill_status' => $previousBill?->status,
+                'previous_attempt_id' => $previousAttempt?->getKey(),
+                'previous_attempt_status' => $previousAttempt?->status,
+                'previous_invoice_already_paid' => $previousInvoiceIsPaid,
+            ]);
+
+            if (! $previousInvoiceIsPaid) {
+                $inquiryKey = $this->studentBillPreviousVaInquiryKey($idempotencyKey, $previousActiveAccount);
+
+                try {
+                    $previousInquiry = app(BtnVirtualAccountLifecycle::class)
+                        ->refreshPaymentStatus($previousActiveAccount, $inquiryKey);
+                } catch (BtnSnapException $exception) {
+                    Log::warning('BTN previous VA Inquiry threw an exception.', $logContext + [
+                        'previous_bill_id' => $previousActiveAccount->finance_bill_id,
+                        'previous_va_id' => $previousActiveAccount->getKey(),
+                        'exception' => $exception::class,
+                        'exception_message' => $exception->getMessage(),
+                        'provider_http_status' => $exception->httpStatus,
+                        'provider_response_code' => $exception->responseCode,
+                    ]);
+
+                    return $this->error(
+                        'Status tagihan sebelumnya belum dapat diverifikasi. Tagihan baru belum dapat diproses.',
+                        'BTN_PREVIOUS_INVOICE_CHECK_FAILED',
+                        409,
+                        [
+                            'blocking_invoice_id' => $previousActiveAccount->finance_bill_id,
+                            'payment_attempt_status' => $previousAttempt?->refresh()->status,
+                            'inquiry_request_sent' => false,
+                        ],
+                    );
+                }
+
+                $previousBill?->refresh();
+                $previousAttempt?->refresh();
+                $previousInvoiceIsPaid = $previousBill instanceof FinanceBill
+                    && $previousBill->status === 'paid'
+                    && $previousBill->payments()->exists()
+                    && $previousAttempt?->status === 'paid';
+
+                $previousProviderData = $previousInquiry->response_payload_encrypted['virtualAccountData'] ?? [];
+                $previousAdditionalInfo = is_array($previousProviderData) ? ($previousProviderData['additionalInfo'] ?? null) : null;
+                $previousPaidBill = is_array($previousProviderData)
+                    ? ($previousProviderData['paidBill'] ?? (is_array($previousAdditionalInfo) ? ($previousAdditionalInfo['paidBill'] ?? null) : null))
+                    : null;
+                Log::info('BTN previous VA Inquiry completed.', $logContext + [
+                    'previous_bill_id' => $previousActiveAccount->finance_bill_id,
+                    'previous_va_id' => $previousActiveAccount->getKey(),
+                    'inquiry_operation_id' => $previousInquiry->getKey(),
+                    'inquiry_operation_status' => $previousInquiry->status->value,
+                    'inquiry_response_code' => $previousInquiry->response_code,
+                    'provider_paid_amount' => is_scalar($previousPaidBill) ? (string) $previousPaidBill : null,
+                    'expected_amount' => (string) $previousActiveAccount->total_amount,
+                    'updated_attempt_status' => $previousAttempt?->status,
+                    'updated_bill_status' => $previousBill?->status,
+                ]);
+
+                if (! $previousInvoiceIsPaid) {
+                    $previousPaidCents = is_string($previousPaidBill) ? BtnPaymentAmount::cents($previousPaidBill) : null;
+                    $previousAmountCents = BtnPaymentAmount::cents((string) $previousActiveAccount->total_amount);
+                    $isFullPayment = $previousInquiry->status === BtnVaOperationStatus::Succeeded
+                        && $previousPaidCents !== null
+                        && $previousAmountCents !== null
+                        && $previousPaidCents === $previousAmountCents;
+                    $isConfirmedUnpaid = $previousInquiry->status === BtnVaOperationStatus::Succeeded
+                        && $previousPaidCents === 0
+                        && $previousAmountCents !== null
+                        && $previousAmountCents > 0;
+                    $errorCode = $isFullPayment
+                        ? 'BTN_PREVIOUS_INVOICE_RECONCILIATION_REQUIRED'
+                        : ($isConfirmedUnpaid ? 'BTN_PREVIOUS_INVOICE_UNPAID' : 'BTN_PREVIOUS_INVOICE_STATUS_REVIEW_REQUIRED');
+                    $message = match ($errorCode) {
+                        'BTN_PREVIOUS_INVOICE_RECONCILIATION_REQUIRED' => 'Pembayaran pada tagihan sebelumnya terdeteksi, tetapi pencatatannya belum selesai. Tagihan baru belum dapat diproses.',
+                        'BTN_PREVIOUS_INVOICE_UNPAID' => 'VA lama terkonfirmasi belum menerima pembayaran dan akan diperbarui untuk tagihan baru.',
+                        default => 'Status tagihan sebelumnya belum dapat dipastikan. Tagihan baru belum dapat diproses.',
+                    };
+
+                    if ($isConfirmedUnpaid) {
+                        Log::info('BTN previous VA is confirmed unpaid; continuing with Update VA for the new invoice.', $logContext + [
+                            'previous_bill_id' => $previousActiveAccount->finance_bill_id,
+                            'previous_va_id' => $previousActiveAccount->getKey(),
+                            'target_bill_id' => $billRecord->getKey(),
+                            'inquiry_operation_id' => $previousInquiry->getKey(),
+                            'provider_paid_amount' => $previousPaidBill,
+                            'expected_amount' => (string) $previousActiveAccount->total_amount,
+                        ]);
+                    } else {
+                        Log::warning('BTN previous VA blocked checkout for new invoice.', $logContext + [
+                            'blocking_bill_id' => $previousActiveAccount->finance_bill_id,
+                            'error_code' => $errorCode,
+                            'inquiry_operation_status' => $previousInquiry->status->value,
+                            'inquiry_response_code' => $previousInquiry->response_code,
+                            'provider_paid_amount' => is_scalar($previousPaidBill) ? (string) $previousPaidBill : null,
+                            'expected_amount' => (string) $previousActiveAccount->total_amount,
+                            'attempt_status' => $previousAttempt?->status,
+                        ]);
+
+                        return $this->error(
+                            $message,
+                            $errorCode,
+                            409,
+                            [
+                                'blocking_invoice_id' => $previousActiveAccount->finance_bill_id,
+                                'payment_attempt_status' => $previousAttempt?->status,
+                                'provider_paid_amount' => $previousPaidBill,
+                                'inquiry_operation_status' => $previousInquiry->status->value,
+                                'inquiry_response_code' => $previousInquiry->response_code,
+                            ],
+                        );
+                    }
+                }
+            }
+        }
+
+        $existingActiveAccount = BtnVirtualAccount::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('finance_bill_id', $billRecord->getKey())
+            ->where('status', 'active')
+            ->first();
+
+        $attempt = null;
+
+        try {
+            $attempt = app(PrepareBtnStudentBillPaymentAttempt::class)->prepare(
+                $billRecord,
+                $idempotencyKey,
+                $clientIdempotencyKey,
+            );
+            Log::info('BTN Finance payment attempt prepared.', $logContext + [
+                'payment_attempt_id' => $attempt->getKey(),
+                'attempt_status' => $attempt->status,
+                'attempt_amount' => (string) $attempt->amount,
+                'existing_va_id' => $existingActiveAccount?->getKey(),
+            ]);
+            app(BtnVirtualAccountLifecycle::class)->createStudentBill($billRecord, $idempotencyKey, $attempt);
+        } catch (BtnSnapException $exception) {
+            Log::error('BTN VA create or update flow failed.', $logContext + [
+                'payment_attempt_id' => $attempt?->getKey(),
+                'exception' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+                'provider_http_status' => $exception->httpStatus,
+                'provider_response_code' => $exception->responseCode,
+            ]);
+            if ($attempt instanceof FinancePaymentAttempt) {
+                $operation = BtnVaOperation::query()
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('finance_bill_id', $billRecord->getKey())
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+
+                if ($operation === null || $operation->status === BtnVaOperationStatus::Rejected) {
+                    FinancePaymentAttempt::query()
+                        ->where('tenant_id', $student->tenant_id)
+                        ->whereKey($attempt->getKey())
+                        ->where('status', 'pending')
+                        ->whereDoesntHave('payment')
+                        ->update(['status' => 'failed']);
+                }
+            }
+
+            throw new ApiException(
+                'PAYMENT_NOT_AVAILABLE',
+                'Pembayaran belum dapat diproses saat ini. Periksa status tagihan atau coba kembali beberapa saat lagi.',
+                409,
+            );
+        }
+
+        $paymentStatus = app(StudentBillPaymentStatus::class)->statusFor($billRecord->refresh());
+        Log::info('BTN payment status after create or update flow.', $logContext + [
+            'payment_attempt_id' => $attempt?->getKey(),
+            'payment_status' => $paymentStatus['payment_status'],
+            'payment_attempt_status' => $paymentStatus['payment_attempt_status'],
+            'latest_operation' => $paymentStatus['latest_operation'],
+            'latest_operation_status' => $paymentStatus['latest_operation_status'],
+            'provider_response_code' => $paymentStatus['provider_response_code'],
+        ]);
+        if ($paymentStatus['payment_status'] === 'rejected') {
+            $errorCode = match ($paymentStatus['latest_operation']) {
+                'update' => 'BTN_UPDATE_REJECTED',
+                'delete' => 'BTN_DELETE_REJECTED',
+                default => 'BTN_CREATE_REJECTED',
+            };
+
+            return $this->error(
+                'Permintaan Virtual Account belum dapat diproses oleh penyedia pembayaran.',
+                $errorCode,
+                502,
+                [
+                    'payment_status' => 'rejected',
+                    'operation' => $paymentStatus['latest_operation'],
+                    'provider_response_code' => $paymentStatus['provider_response_code'],
+                    'provider_response_message' => $paymentStatus['provider_response_message'],
+                    'retry_requires_new_idempotency_key' => true,
+                ],
+            );
+        }
+
+        if (in_array($paymentStatus['payment_status'], ['processing', 'unknown'], true)) {
+            return $this->success($paymentStatus, 'Permintaan pembayaran sedang diproses. Silakan periksa kembali statusnya beberapa saat lagi.', 202);
+        }
+
+        if ($paymentStatus['payment_status'] !== 'active') {
+            throw new ApiException('PAYMENT_STATUS_REVIEW_REQUIRED', 'Status pembayaran belum dapat dipastikan. Silakan periksa kembali sebelum melanjutkan.', 409);
+        }
+
+        $operationForKey = BtnVaOperation::query()
+            ->where('tenant_id', $student->tenant_id)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+
+        if ($existingActiveAccount instanceof BtnVirtualAccount && $operationForKey === null) {
+            try {
+                $inquiryOperation = app(BtnVirtualAccountLifecycle::class)->refreshPaymentStatus($existingActiveAccount, $idempotencyKey);
+            } catch (BtnStatusReconciliationRequired) {
+                return $this->error(
+                    'Pemeriksaan status pembayaran belum dapat diselesaikan. Silakan coba kembali beberapa saat lagi.',
+                    'BTN_INQUIRY_VA_RECONCILIATION_REQUIRED',
+                    409,
+                    [
+                        'payment_attempt_status' => $attempt?->refresh()->status ?? 'pending',
+                        'inquiry_request_sent' => false,
+                    ],
+                );
+            } catch (BtnSnapException) {
+                $hasUnresolvedInquiry = BtnVaOperation::query()
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('btn_va_lifecycle_account_id', $existingActiveAccount->getKey())
+                    ->where('operation', 'inquiry')
+                    ->whereIn('status', [
+                        BtnVaOperationStatus::Prepared,
+                        BtnVaOperationStatus::Sending,
+                        BtnVaOperationStatus::Unknown,
+                    ])
+                    ->exists();
+                if ($hasUnresolvedInquiry) {
+                    return $this->error(
+                        'Pemeriksaan status pembayaran belum dapat diselesaikan. Silakan coba kembali beberapa saat lagi.',
+                        'BTN_INQUIRY_VA_RECONCILIATION_REQUIRED',
+                        409,
+                        [
+                            'payment_attempt_status' => $attempt?->refresh()->status ?? 'pending',
+                            'inquiry_request_sent' => false,
+                        ],
+                    );
+                }
+
+                return $this->error(
+                    'Status pembayaran belum dapat diperiksa saat ini. Pembayaran tetap menunggu konfirmasi.',
+                    'BTN_INQUIRY_VA_CHECK_FAILED',
+                    502,
+                    ['payment_attempt_status' => $attempt?->refresh()->status ?? 'pending'],
+                );
+            }
+
+            return $this->studentBillBtnInquiryResponse($billRecord, $inquiryOperation);
+        }
+
+        return $this->success($paymentStatus, 'Virtual Account berhasil disiapkan.');
+    }
+
+    private function studentBillBtnStatusResponse(FinanceBill $bill, BtnVaOperation $operation): JsonResponse
+    {
+        $paymentStatus = app(StudentBillPaymentStatus::class)->statusFor($bill->refresh());
+        $providerData = $operation->response_payload_encrypted['virtualAccountData'] ?? [];
+        $flag = is_array($providerData) && is_string($providerData['paymentFlagStatus'] ?? null)
+            ? $providerData['paymentFlagStatus']
+            : null;
+        $reason = is_array($providerData) && is_array($providerData['paymentFlagReason'] ?? null)
+            ? $providerData['paymentFlagReason']
+            : null;
+        $providerPaymentStatus = $paymentStatus['payment_attempt_status'] === 'paid'
+            ? 'paid'
+            : ($flag === '01' ? 'pending' : ($operation->status === BtnVaOperationStatus::Succeeded ? 'review_required' : 'unknown'));
+
+        return $this->success([
+            ...$paymentStatus,
+            'provider_payment_status' => $providerPaymentStatus,
+            'provider_payment_flag' => $flag,
+            'provider_payment_reason' => $reason,
+            'provider_paid_amount' => is_array($providerData) ? ($providerData['paidAmount'] ?? null) : null,
+            'provider_total_amount' => is_array($providerData) ? ($providerData['totalAmount'] ?? null) : null,
+            'status_operation_status' => $operation->status->value,
+            'status_response_code' => $operation->response_code,
+            'status_response_message' => $operation->response_message,
+        ], 'Status pembayaran berhasil diperiksa.');
+    }
+
+    private function studentBillBtnInquiryResponse(FinanceBill $bill, BtnVaOperation $operation): JsonResponse
+    {
+        $paymentStatus = app(StudentBillPaymentStatus::class)->statusFor($bill->refresh());
+        $providerData = $operation->response_payload_encrypted['virtualAccountData'] ?? [];
+        $inquirySucceeded = $operation->status === BtnVaOperationStatus::Succeeded;
+        $additionalInfo = is_array($providerData) ? ($providerData['additionalInfo'] ?? null) : null;
+        $paidBill = $inquirySucceeded && is_array($providerData)
+            ? ($providerData['paidBill'] ?? (is_array($additionalInfo) ? ($additionalInfo['paidBill'] ?? null) : null))
+            : null;
+        $totalAmount = $inquirySucceeded && is_array($providerData) ? ($providerData['totalAmount'] ?? null) : null;
+        $paidCents = is_string($paidBill) ? BtnPaymentAmount::cents($paidBill) : null;
+        $providerPaymentStatus = $paymentStatus['payment_attempt_status'] === 'paid'
+            ? 'paid'
+            : ($inquirySucceeded && $paidCents === 0
+                ? 'pending'
+                : 'review_required');
+
+        $message = $operation->status === BtnVaOperationStatus::Rejected
+            ? 'Pemeriksaan status pembayaran belum berhasil. Status pembayaran belum dapat dipastikan.'
+            : 'Pemeriksaan status pembayaran berhasil.';
+
+        return $this->success([
+            ...$paymentStatus,
+            'provider_payment_status' => $providerPaymentStatus,
+            'provider_paid_amount' => $paidBill,
+            'provider_total_amount' => $totalAmount,
+            'inquiry_operation_status' => $operation->status->value,
+            'inquiry_response_code' => $operation->response_code,
+            'inquiry_response_message' => $operation->response_message,
+        ], $message);
+    }
+
+    private function studentBillInquiryIdentifierUnavailableResponse(FinanceBill $bill): JsonResponse
+    {
+        $paymentStatus = app(StudentBillPaymentStatus::class)->statusFor($bill->refresh());
+
+        return $this->error(
+            'Status pembayaran belum dapat diperiksa karena referensi transaksi belum tersedia. Pembayaran tetap menunggu konfirmasi.',
+            'BTN_INQUIRY_IDENTIFIER_UNAVAILABLE',
+            409,
+            [
+                'payment_status' => $paymentStatus['payment_status'],
+                'payment_attempt_status' => $paymentStatus['payment_attempt_status'],
+                'status_request_sent' => false,
+            ],
+        );
+    }
+
+    private function studentBillPreviousVaInquiryKey(string $idempotencyKey, BtnVirtualAccount $account): string
+    {
+        return 'prior-va-inquiry:' . hash('sha256', $idempotencyKey . '|' . $account->getKey());
+    }
+
+    private function studentBillPaymentIdempotencyKey(FinanceBill $bill, string $clientIdempotencyKey): string
+    {
+        $legacyOperation = BtnVaOperation::query()
+            ->where('tenant_id', $bill->tenant_id)
+            ->where('idempotency_key', $clientIdempotencyKey)
+            ->first();
+
+        if ($legacyOperation !== null
+            && (string) $legacyOperation->finance_bill_id === (string) $bill->getKey()) {
+            return $clientIdempotencyKey;
+        }
+
+        return 'student-bill:' . $bill->getKey() . ':' . hash('sha256', $clientIdempotencyKey);
     }
 
     public function studentBillPayments(Request $request, string $bill): JsonResponse
@@ -676,7 +1376,7 @@ trait StudentPwaEndpoints
         $query = FinancePayment::query()
             ->where('tenant_id', $student->tenant_id)
             ->where('finance_bill_id', $billRecord->id)
-            ->with('paymentAttempt')
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
             ->latest('paid_at');
 
         return $this->financePaymentsResponse($query, $request);
@@ -688,7 +1388,7 @@ trait StudentPwaEndpoints
         $query = FinancePayment::query()
             ->where('tenant_id', $student->tenant_id)
             ->whereHas('financeBill', fn (Builder $billQuery): Builder => $billQuery->where('student_id', $student->id))
-            ->with(['paymentAttempt', 'financeBill'])
+            ->with(['paymentAttempt.paymentMethod', 'financeBill'])
             ->latest('paid_at');
 
         return $this->financePaymentsResponse($query, $request);
@@ -696,7 +1396,7 @@ trait StudentPwaEndpoints
 
     public function studentBillReceipt(Request $request, string $bill): JsonResponse
     {
-        [, $student] = $this->studentActor($request);
+        [$user, $student] = $this->studentActor($request);
         $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
@@ -708,12 +1408,14 @@ trait StudentPwaEndpoints
         }
 
         return $this->success([
+            'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
-            'receipt_url' => route('api.student.bills.receipt', ['bill' => $billRecord->id]),
-            'download_url' => route('api.student.bills.receipt.download', ['bill' => $billRecord->id]),
-            'download_format' => 'html',
-            'download_note' => 'File HTML siap cetak ke PDF dari browser.',
+            'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
+            'receipt_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
+            'download_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
+            'download_format' => 'pdf',
+            'download_note' => 'File PDF dibuat saat pertama kali diminta dan digunakan kembali dari cache.',
         ]);
     }
 
@@ -730,11 +1432,7 @@ trait StudentPwaEndpoints
             throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
         }
 
-        $html = view('finance.bills.receipt', app(FinanceBillReceiptService::class)->viewData($billRecord, $user))->render();
-
-        return response($html)
-            ->header('Content-Type', 'text/html; charset=UTF-8')
-            ->header('Content-Disposition', 'attachment; filename="kwitansi-' . app(FinanceBillReceiptService::class)->receiptNumber($billRecord) . '.html"');
+        return app(FinanceBillReceiptPdfService::class)->download($billRecord, $user);
     }
 
     public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse
@@ -746,8 +1444,18 @@ trait StudentPwaEndpoints
             throw $this->notFound('Tagihan tidak ditemukan');
         }
 
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], 'channel' => ['required', 'string', 'max:30'], 'idempotency_key' => ['required', 'string', 'max:120']]);
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'payment_method_id' => [
+                'required',
+                'uuid',
+                Rule::exists('payment_methods', 'id')
+                    ->where('tenant_id', $student->tenant_id)
+                    ->where('is_active', true),
+            ],
+        ]);
         $attempt = app(CreateFinancePaymentAttempt::class)($user, $billRecord, $data);
+        $attempt->load(['financeBill', 'paymentMethod']);
 
         return $this->success((new FinancePaymentAttemptResource($attempt))->resolve($request), 'Permintaan pembayaran berhasil dibuat', 201);
     }
@@ -759,6 +1467,23 @@ trait StudentPwaEndpoints
             ->where('tenant_id', $student->tenant_id)
             ->where('student_id', $student->id)
             ->whereIn('status', ['issued', 'partially_paid', 'paid', 'overdue', 'cancelled']);
+    }
+
+    /**
+     * @param  Collection<int, FinanceBill>  $bills
+     * @return array<int, array<string, mixed>>
+     */
+    private function studentFinanceBillPayloads(Collection $bills, Request $request): array
+    {
+        $payloads = FinanceBillResource::collection($bills)->resolve($request);
+        $paymentStatuses = app(StudentBillPaymentStatus::class)->summaries($bills);
+
+        foreach ($bills->values() as $index => $bill) {
+            $payloads[$index]['billing_cycle'] = $bill->billType?->billing_cycle;
+            $payloads[$index] = [...$payloads[$index], ...$paymentStatuses[(string) $bill->getKey()]];
+        }
+
+        return $payloads;
     }
 
     /** @param Builder<FinancePayment> $query */

@@ -15,25 +15,10 @@ return new class extends Migration
             return;
         }
 
-        if (Schema::getConnection()->getDriverName() === 'pgsql') {
-            DB::statement('DROP INDEX IF EXISTS users_tenant_username_unique');
-            DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_login_identifier_check');
-        } else {
-            try {
-                Schema::table('users', function (Blueprint $table): void {
-                    $table->dropUnique('users_tenant_username_unique');
-                });
-            } catch (Throwable) {
-            }
+        DB::statement('DROP INDEX IF EXISTS users_tenant_username_unique');
 
-            try {
-                DB::statement('ALTER TABLE users DROP CHECK users_login_identifier_check');
-            } catch (Throwable) {
-                try {
-                    DB::statement('ALTER TABLE users DROP CONSTRAINT users_login_identifier_check');
-                } catch (Throwable) {
-                }
-            }
+        if (Schema::getConnection()->getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_login_identifier_check');
         }
 
         Schema::table('users', function (Blueprint $table): void {

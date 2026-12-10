@@ -1,0 +1,20 @@
+meta {
+  name: List User Passkeys
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/auth/passkeys
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Menampilkan passkey yang sudah terdaftar pada user/token aktif.
+}

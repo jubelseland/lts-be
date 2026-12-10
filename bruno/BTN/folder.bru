@@ -1,0 +1,18 @@
+meta {
+  name: BTN
+  seq: 6
+}
+
+docs {
+  Koleksi request BTN SNAP VA Collections untuk callback inbound ke SSB dan
+  pengecekan outbound manual ke BTN DEV.
+  
+  Request 01-02 adalah contoh callback inbound dengan body sintetis. Inbound
+  authenticator saat ini fail-closed. Request 03-04 adalah Inquiry VA outbound
+  ke BTN DEV dan memerlukan access token serta header SNAP signature yang valid.
+  Request outbound tidak dikirim otomatis; periksa identitas VA dan trxId sebelum
+  mengirim.
+  
+  Folder 03-student-pwa-billing adalah salinan request PWA Student Billing yang
+  menggunakan lifecycle BTN. Request tersebut memanggil API SSB, bukan endpoint BTN.
+}

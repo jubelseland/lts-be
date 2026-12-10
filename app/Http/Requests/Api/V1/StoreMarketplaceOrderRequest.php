@@ -20,6 +20,7 @@ class StoreMarketplaceOrderRequest extends FormRequest
             'items.*.product_id' => ['required', 'uuid'],
             'items.*.variant_id' => ['nullable', 'uuid'],
             'items.*.variant_size_id' => ['nullable', 'uuid', 'required_with:items.*.variant_id'],
+            'items.*.product_size_id' => ['nullable', 'uuid'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'use_cart' => ['sometimes', 'boolean'],
         ];

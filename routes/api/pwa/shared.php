@@ -11,16 +11,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware(['tenant', 'api-access:allow-admin'])->prefix('pwa')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/ssb-profile', [SharedController::class, 'ssbProfile']);
+        Route::get('/admin-contacts', [SharedController::class, 'adminContacts']);
         Route::get('/home/banners', [SharedController::class, 'banners']);
         Route::get('/home/banners/{banner}', [SharedController::class, 'banner']);
         Route::post('/push-tokens', [SharedController::class, 'markPushToken']);
-        Route::delete('/push-tokens/{token}', [SharedController::class, 'removePushToken']);
+        Route::delete('/push-tokens/{registration}', [SharedController::class, 'removePushToken']);
 
         Route::get('/announcements', [AnnouncementController::class, 'index']);
         Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show']);
 
         Route::prefix('marketplace')->group(function (): void {
             Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
+            Route::get('/products/search', [MarketplaceController::class, 'marketplaceProductSearch']);
             Route::get('/products', [MarketplaceController::class, 'marketplaceProducts']);
             Route::get('/products/{product}', [MarketplaceController::class, 'marketplaceProduct']);
             Route::get('/qris', [MarketplaceController::class, 'marketplaceQris']);

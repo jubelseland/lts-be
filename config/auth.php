@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LtsUser;
 use App\Models\PlatformUser;
 use App\Models\User;
 
@@ -48,6 +49,11 @@ return [
             'driver' => 'session',
             'provider' => 'platform_users',
         ],
+
+        'lts' => [
+            'driver' => 'session',
+            'provider' => 'lts_users',
+        ],
     ],
 
     /*
@@ -76,6 +82,11 @@ return [
         'platform_users' => [
             'driver' => 'eloquent',
             'model' => PlatformUser::class,
+        ],
+
+        'lts_users' => [
+            'driver' => 'eloquent',
+            'model' => LtsUser::class,
         ],
 
         // 'users' => [

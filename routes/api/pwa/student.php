@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/student/sessions', [StudentController::class, 'studentSessions']);
             Route::get('/student/sessions/{session}', [StudentController::class, 'studentSession']);
             Route::post('/student/attendance/scan', [StudentController::class, 'studentAttendanceScan']);
+            Route::post('/student/sessions/{session}/attendance/check-in', [StudentController::class, 'studentAttendanceCheckIn']);
             Route::get('/student/attendance', [StudentController::class, 'studentAttendance']);
             Route::get('/student/attendance/summary', [StudentController::class, 'studentAttendanceSummary']);
             Route::get('/student/leaves', [StudentController::class, 'studentLeaves']);
@@ -45,10 +46,17 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/student/injuries', [StudentController::class, 'storeStudentInjury']);
             Route::get('/student/bills/summary', [StudentController::class, 'studentBillsSummary'])->name('api.student.bills.summary');
             Route::get('/student/bills', [StudentController::class, 'studentBills']);
+            Route::get('/student/payment-methods', [StudentController::class, 'studentPaymentMethods']);
             Route::get('/student/bills/{bill}', [StudentController::class, 'studentBill']);
+            Route::post('/student/bills/{bill}/payment', [StudentController::class, 'startStudentBillPayment'])->name('api.student.bills.pay');
+            Route::get('/student/bills/{bill}/payment-status', [StudentController::class, 'studentBillPaymentStatus'])->name('api.student.bills.payment-status');
             Route::get('/student/bills/{bill}/payments', [StudentController::class, 'studentBillPayments']);
             Route::get('/student/bills/{bill}/receipt', [StudentController::class, 'studentBillReceipt'])->name('api.student.bills.receipt');
+            Route::get('/student/bills/{bill}/receipt.pdf', [StudentController::class, 'downloadStudentBillReceipt'])->name('api.student.bills.receipt.pdf');
             Route::get('/student/bills/{bill}/receipt/download', [StudentController::class, 'downloadStudentBillReceipt'])->name('api.student.bills.receipt.download');
+            Route::get('/student/bills/{bill}/payment-quote', [StudentController::class, 'studentBillQrisQuote'])->name('api.student.bills.payment-quote');
+            Route::get('/student/bills/{bill}/payment-proofs', [StudentController::class, 'studentBillPaymentProofs'])->name('api.student.bills.payment-proofs.index');
+            Route::post('/student/bills/{bill}/payment-proofs', [StudentController::class, 'storeStudentBillPaymentProof'])->name('api.student.bills.payment-proofs.store');
             Route::post('/student/bills/{bill}/payment-attempts', [StudentController::class, 'storeBillPaymentAttempt']);
             Route::get('/student/payment-history', [StudentController::class, 'studentPaymentHistory']);
         });

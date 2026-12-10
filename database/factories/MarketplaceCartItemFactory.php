@@ -19,6 +19,7 @@ class MarketplaceCartItemFactory extends Factory
             'marketplace_product_id' => MarketplaceProduct::factory(),
             'marketplace_product_variant_id' => null,
             'marketplace_product_variant_size_id' => null,
+            'marketplace_product_size_id' => null,
             'quantity' => 1,
         ];
     }

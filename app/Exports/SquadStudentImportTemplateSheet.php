@@ -2,13 +2,16 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class SquadStudentImportTemplateSheet implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+final class SquadStudentImportTemplateSheet implements FromArray, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function array(): array
     {
         return [];

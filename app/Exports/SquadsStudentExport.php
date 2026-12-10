@@ -18,8 +18,24 @@ final class SquadsStudentExport implements Export, WithMultipleSheets
 
     public function sheets(): array
     {
+        $usedTitles = [];
+
         return $this->squads
-            ->map(fn (Squad $squad): SquadStudentExport => new SquadStudentExport($this->actor, $squad))
+            ->map(function (Squad $squad) use (&$usedTitles): SquadStudentExport {
+                $baseTitle = SquadStudentExport::titleForSquad($squad);
+                $title = $baseTitle;
+                $suffix = 2;
+
+                while (isset($usedTitles[mb_strtolower($title)])) {
+                    $suffixLabel = " ({$suffix})";
+                    $title = mb_substr($baseTitle, 0, 31 - mb_strlen($suffixLabel)) . $suffixLabel;
+                    $suffix++;
+                }
+
+                $usedTitles[mb_strtolower($title)] = true;
+
+                return new SquadStudentExport($this->actor, $squad, $title);
+            })
             ->all();
     }
 }

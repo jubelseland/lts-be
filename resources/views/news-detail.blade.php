@@ -1,11 +1,19 @@
 @extends('layouts.marketing')
 
+@section('meta_title', $metaTitle ?? $article['title'])
+@section('meta_description', $metaDescription ?? $article['summary'] ?? '')
+@section('canonical_url', $canonicalUrl ?? route('news.detail', ['slug' => $article['slug']]))
+@section('og_type', 'article')
+@if (!empty($metaImage ?? $article['image'] ?? null))
+    @section('meta_image', $metaImage ?? $article['image'])
+@endif
+
 @section('content')
     <x-marketing.header />
 
     <main
         id="main-content"
-        class="min-h-screen bg-[#F8FAFC] text-[#172033] selection:bg-[#293B91] selection:text-white pt-24 md:pt-28 pb-20"
+        class="min-h-screen bg-[#F3F4F6] text-[#18202C] selection:bg-[#293B91] selection:text-white pt-24 md:pt-28 pb-16"
         x-data="{
             copied: false,
             readingProgress: 0,
@@ -37,16 +45,39 @@
                 window.addEventListener('scroll', update, { passive: true });
                 update();
 
-                // Observe sections for Table of Contents
-                const observer = new IntersectionObserver((entries) => {
-                    entries.forEach(entry => {
-                        if (entry.isIntersecting) {
-                            this.activeToc = entry.target.id;
-                        }
-                    });
-                }, { rootMargin: '-20% 0px -65% 0px', threshold: 0 });
+                this.articleSections = Array.from(document.querySelectorAll('[data-article-section]'));
+                this.updateActiveToc();
+                this.scrollListener = () => {
+                    if (this.tocFrame !== null) return;
 
-                document.querySelectorAll('[data-article-section]').forEach(sec => observer.observe(sec));
+                    this.tocFrame = window.requestAnimationFrame(() => {
+                        this.updateActiveToc();
+                        this.tocFrame = null;
+                    });
+                };
+                window.addEventListener('scroll', this.scrollListener, { passive: true });
+            },
+            articleSections: [],
+            tocFrame: null,
+            updateActiveToc() {
+                if (this.articleSections.length === 0) return;
+
+                const marker = Math.min(window.innerHeight * 0.3, 240);
+                let currentSection = this.articleSections[0];
+
+                for (const section of this.articleSections) {
+                    if (section.getBoundingClientRect().top > marker) break;
+                    currentSection = section;
+                }
+
+                const reachedPageEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+                this.activeToc = reachedPageEnd
+                    ? this.articleSections[this.articleSections.length - 1].id
+                    : currentSection.id;
+            },
+            destroy() {
+                window.removeEventListener('scroll', this.scrollListener);
+                if (this.tocFrame !== null) window.cancelAnimationFrame(this.tocFrame);
             }
         }"
         x-init="initScrollProgress()"
@@ -59,7 +90,7 @@
             ></div>
         </div>
 
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-[1320px] bg-white px-4 py-7 sm:px-7 sm:py-9 lg:px-12">
             {{-- Breadcrumb Navigation --}}
             <nav class="flex items-center flex-wrap gap-2 text-xs sm:text-sm font-medium text-slate-500 mb-6" aria-label="Breadcrumb">
                 <a href="{{ route('home') }}" class="hover:text-[#293B91] transition-colors flex items-center gap-1">
@@ -93,7 +124,7 @@
                         </div>
 
                         {{-- Main Title --}}
-                        <h1 class="text-2xl sm:text-3xl md:text-4xl lg:text-4xl font-extrabold text-[#172033] tracking-tight leading-[1.2]">
+                        <h1 class="max-w-4xl text-balance font-serif text-3xl sm:text-4xl lg:text-[2.7rem] font-bold text-[#20252D] tracking-tight leading-tight">
                             {{ $article['title'] }}
                         </h1>
 
@@ -139,34 +170,7 @@
                             {{-- Share Buttons --}}
                             <div class="flex items-center gap-2">
                                 <span class="text-xs font-semibold text-slate-400 mr-1 hidden sm:inline">Bagikan:</span>
-                                
-                                {{-- WhatsApp --}}
-                                <a
-                                    href="https://api.whatsapp.com/send?text={{ rawurlencode($article['title'] . ' ' . url()->current()) }}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="size-8 rounded-full bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white flex items-center justify-center transition-all duration-200 shadow-2xs"
-                                    title="Bagikan ke WhatsApp"
-                                    aria-label="Bagikan ke WhatsApp"
-                                >
-                                    <svg class="size-4 fill-current" viewBox="0 0 24 24">
-                                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2m.01 1.67c4.54 0 8.24 3.7 8.24 8.24 0 2.2-.86 4.27-2.42 5.82a8.19 8.19 0 0 1-5.82 2.42c-1.5 0-2.97-.4-4.26-1.16l-.3-.18-3.16.83.84-3.08-.2-.32a8.17 8.17 0 0 1-1.26-4.33c0-4.54 3.7-8.24 8.24-8.24m4.52 11.64c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.02-1.25-.75-.67-1.26-1.5-1.4-1.75-.15-.25-.02-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1 0 1.24.9 2.44 1.03 2.61.13.17 1.77 2.7 4.29 3.79.6.26 1.07.41 1.44.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.06-.11-.23-.17-.48-.3"/>
-                                    </svg>
-                                </a>
 
-                                {{-- X / Twitter --}}
-                                <a
-                                    href="https://twitter.com/intent/tweet?text={{ rawurlencode($article['title']) }}&url={{ rawurlencode(url()->current()) }}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="size-8 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-900 hover:text-white flex items-center justify-center transition-all duration-200 shadow-2xs"
-                                    title="Bagikan ke X"
-                                    aria-label="Bagikan ke X"
-                                >
-                                    <svg class="size-3.5 fill-current" viewBox="0 0 24 24">
-                                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                                    </svg>
-                                </a>
 
                                 {{-- Copy Link Button --}}
                                 <button
@@ -264,7 +268,7 @@
 
                             {{-- Editorial Quote Callout if present in section --}}
                             @if (!empty($section['quote']))
-                                <div class="my-6 relative pl-6 border-l-4 border-[#293B91] bg-white p-5 rounded-r-2xl shadow-xs border-y border-r border-slate-200/70">
+                                <div class="my-6 relative rounded-2xl border border-slate-200 bg-slate-50/70 p-5 shadow-xs">
                                     <svg class="size-7 text-[#293B91]/30 mb-2" fill="currentColor" viewBox="0 0 24 24">
                                         <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z"/>
                                     </svg>
@@ -297,34 +301,10 @@
 
                     {{-- Bottom Share Bar --}}
                     <div class="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-                        <div class="font-bold text-sm text-[#172033]">
-                            Suka dengan artikel ini? Bagikan ke tim dan komunitas Anda!
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <a
-                                href="https://api.whatsapp.com/send?text={{ rawurlencode($article['title'] . ' ' . url()->current()) }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs"
-                            >
-                                <span>WhatsApp</span>
-                            </a>
-                            <a
-                                href="https://twitter.com/intent/tweet?text={{ rawurlencode($article['title']) }}&url={{ rawurlencode(url()->current()) }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-[#172033] text-white hover:bg-black transition-colors shadow-xs"
-                            >
-                                <span>X (Twitter)</span>
-                            </a>
-                            <button
-                                type="button"
-                                @click="copyUrl()"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer"
-                            >
-                                <span x-text="copied ? 'Tautan Tersalin!' : 'Salin Tautan'">Salin Tautan</span>
-                            </button>
-                        </div>
+                        <div class="font-bold text-sm text-[#172033]">Bagikan artikel ini ke tim dan komunitas Anda.</div>
+                        <button type="button" @click="copyUrl()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer">
+                            <span x-text="copied ? 'Tautan Tersalin!' : 'Salin Tautan'">Salin Tautan</span>
+                        </button>
                     </div>
 
                     {{-- Sequential Article Navigation (Prev & Next) --}}
@@ -382,6 +362,7 @@
                             @foreach ($article['content_sections'] as $sec)
                                 <a
                                     href="#{{ $sec['id'] }}"
+                                    :aria-current="activeToc === '{{ $sec['id'] }}' ? 'location' : null"
                                     :class="activeToc === '{{ $sec['id'] }}' ? 'bg-[#293B91]/10 text-[#293B91] font-bold border-l-2 border-[#293B91] pl-3' : 'text-slate-600 hover:text-[#293B91] hover:bg-slate-50 pl-3 border-l-2 border-transparent'"
                                     class="block py-1.5 text-xs transition-all duration-150 rounded-r-lg"
                                 >
@@ -406,7 +387,7 @@
                             <div class="space-y-4">
                                 @foreach ($relatedArticles as $rel)
                                     <article class="group flex gap-3.5 items-start">
-                                        <a href="{{ route('news.detail', $rel['slug']) }}" class="shrink-0 overflow-hidden rounded-xl size-18 bg-slate-100">
+                                        <a href="{{ route('news.detail', $rel['slug']) }}" class="block shrink-0 overflow-hidden rounded-xl size-18 bg-slate-100">
                                             <img
                                                 src="{{ $rel['image'] }}"
                                                 alt="{{ $rel['title'] }}"
@@ -445,7 +426,7 @@
                                 Nikmati kemudahan rapor digital, manajemen siswa terpadu, dan akses resmi turnamen bergengsi tingkat nasional.
                             </p>
                             <a
-                                href="{{ url('/app/login') }}"
+                                href="{{ url('/gabung-ssb') }}"
                                 class="inline-flex items-center justify-center w-full rounded-full bg-[#C91D2E] hover:bg-[#a81524] text-white font-bold text-xs py-2.5 px-4 transition-all shadow-md active:scale-95"
                             >
                                 <span>Bergabung Bersama LTS</span>

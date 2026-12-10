@@ -5,6 +5,8 @@ namespace App\Filament\App\Resources\MarketplaceOrders;
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
+use App\Models\MarketplaceOrderItem;
+use App\Models\MarketplaceProduct;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -12,12 +14,17 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -43,19 +50,91 @@ class MarketplaceOrderResource extends TenantResource
 
     protected static array $formFields = ['order_number' => 'text', 'buyer_user_id' => ['type' => 'relation', 'model' => 'App\Models\User', 'display' => 'email'], 'status' => 'badge', 'payment_method' => 'badge', 'sale_note' => 'textarea', 'completed_at' => 'datetime'];
 
-    protected static array $tableFields = ['order_number' => 'text', 'buyer.email' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
+    protected static array $tableFields = ['order_number' => 'text', 'buyer.student.student_code' => 'text', 'buyer.student.name' => 'text', 'status' => 'badge', 'payment_method' => 'badge', 'completed_at' => 'datetime'];
 
     protected static array $filters = ['status' => ['pending' => 'Menunggu', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'], 'payment_method' => ['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS']];
 
     public static function form(Schema $schema): Schema
     {
+        return $schema->components(static::completionFormComponents());
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
         return $schema->components([
+            Section::make('Informasi pesanan')
+                ->schema([
+                    TextEntry::make('order_number')->label('Nomor pesanan'),
+                    TextEntry::make('buyer.email')->label('Pembeli'),
+                    TextEntry::make('status')
+                        ->label('Status pesanan')
+                        ->formatStateUsing(fn (?string $state): string => static::statusLabels()[$state] ?? '-')
+                        ->badge()
+                        ->color(fn (?string $state): string => static::statusColor($state)),
+                    TextEntry::make('payment_method')
+                        ->label('Metode pembayaran')
+                        ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
+                        ->badge(),
+                    TextEntry::make('created_at')
+                        ->label('Tanggal pesanan')
+                        ->dateTime('d M Y, H:i')
+                        ->timezone(fn (): string => static::tenantTimezone()),
+                    TextEntry::make('completed_at')
+                        ->label('Tanggal selesai')
+                        ->dateTime('d M Y, H:i')
+                        ->timezone(fn (): string => static::tenantTimezone())
+                        ->placeholder('-'),
+                    TextEntry::make('sale_note')
+                        ->label('Catatan penjualan')
+                        ->placeholder('-')
+                        ->columnSpanFull(),
+                ])
+                ->columns(2)
+                ->columnSpanFull(),
+        ]);
+    }
+
+    /** @return array<int, Component> */
+    public static function completionFormComponents(): array
+    {
+        return [
             Select::make('payment_method')
                 ->label('Metode pembayaran')
                 ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
                 ->required(),
             Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
-        ]);
+        ];
+    }
+
+    public static function completeAction(): Action
+    {
+        return Action::make('complete')
+            ->label('Acc pesanan')
+            ->color('success')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->tooltip('Acc pesanan')
+            ->requiresConfirmation()
+            ->schema(static::completionFormComponents())
+            ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
+                && $record->status === 'pending'
+                && ($user = auth()->user()) instanceof User
+                && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
+            ->action(function (MarketplaceOrder $record, array $data): void {
+                $user = auth()->user();
+
+                if (! $user instanceof User) {
+                    abort(403);
+                }
+
+                app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
+                $record->refresh();
+
+                Notification::make()
+                    ->success()
+                    ->title('Pesanan berhasil di-ACC')
+                    ->body('Pesanan ' . $record->order_number . ' sudah ditandai selesai.')
+                    ->send();
+            });
     }
 
     public static function table(Table $table): Table
@@ -66,18 +145,30 @@ class MarketplaceOrderResource extends TenantResource
                     ->label('Nomor pesanan')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('buyer.email')
-                    ->label('Pembeli')
+                TextColumn::make('buyer.student.student_code')
+                    ->label('Kode siswa')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('buyer.student.name')
+                    ->label('Siswa')
+                    ->state(fn (MarketplaceOrder $record): string => $record->buyer?->student?->name ?? $record->buyer?->email ?? '-')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('order_items_count')
-                    ->label('Item')
-                    ->counts('orderItems')
+                TextColumn::make('product_summary')
+                    ->label('Produk, varian & ukuran')
+                    ->state(fn (MarketplaceOrder $record): string => $record->orderItems
+                        ->map(fn (MarketplaceOrderItem $item): string => static::orderItemSummary($item))
+                        ->implode(', '))
+                    ->limit(60, '...')
+                    ->lineClamp(1),
+                TextColumn::make('total_quantity')
+                    ->label('Total unit')
+                    ->state(fn (MarketplaceOrder $record): int => (int) $record->orderItems->sum('quantity'))
                     ->numeric(),
                 TextColumn::make('status')
                     ->label('Status pesanan')
                     ->formatStateUsing(fn (string $state): string => static::statusLabels()[$state] ?? $state)
-                    ->badge(),
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('payment_method')
                     ->label('Metode pembayaran')
                     ->formatStateUsing(fn (?string $state): string => static::paymentMethodLabels()[$state] ?? '-')
@@ -96,6 +187,14 @@ class MarketplaceOrderResource extends TenantResource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->groups([
+                Group::make('buyer.student.name')
+                    ->label('Siswa')
+                    ->collapsible()
+                    ->titlePrefixedWithLabel(false),
+            ])
+            ->defaultGroup('buyer.student.name')
+            ->groupingSettingsHidden()
             ->filters([
                 SelectFilter::make('status')
                     ->label('Status')
@@ -103,6 +202,12 @@ class MarketplaceOrderResource extends TenantResource
                 SelectFilter::make('payment_method')
                     ->label('Metode pembayaran')
                     ->options(static::$filters['payment_method']),
+                SelectFilter::make('product')
+                    ->label('Produk yang dipesan')
+                    ->options(fn (): array => static::orderedProductOptions())
+                    ->searchable()
+                    ->preload()
+                    ->query(fn (Builder $query, array $data): Builder => static::applyProductFilter($query, $data['value'] ?? null)),
                 static::dateRangeFilter(),
             ])
             ->filtersFormColumns(1)
@@ -111,34 +216,11 @@ class MarketplaceOrderResource extends TenantResource
                 ViewAction::make()
                     ->icon(Heroicon::OutlinedEye)
                     ->iconButton()
-                    ->tooltip('Lihat detail pesanan'),
-                Action::make('complete')
-                    ->label('Selesaikan')
-                    ->color('success')
-                    ->icon(Heroicon::OutlinedCheckCircle)
-                    ->iconButton()
-                    ->tooltip('Tandai pesanan selesai')
-                    ->requiresConfirmation()
-                    ->schema([
-                        Select::make('payment_method')
-                            ->label('Metode pembayaran')
-                            ->options(['cash' => 'Tunai', 'transfer' => 'Transfer', 'qris' => 'QRIS'])
-                            ->required(),
-                        Textarea::make('sale_note')->label('Catatan penjualan')->rows(3),
-                    ])
-                    ->visible(fn (Model $record): bool => $record instanceof MarketplaceOrder
-                        && $record->status === 'pending'
-                        && ($user = auth()->user()) instanceof User
-                        && ($user->hasRole('admin') || $user->hasPermission('marketplace.order.complete')))
-                    ->action(function (MarketplaceOrder $record, array $data): void {
-                        $user = auth()->user();
-
-                        if (! $user instanceof User) {
-                            abort(403);
-                        }
-
-                        app(CompleteMarketplaceOrder::class)($user, $record->getKey(), $data);
-                    }),
+                    ->tooltip('Lihat detail pesanan')
+                    ->modalHeading('Detail pesanan')
+                    ->modalWidth(Width::SevenExtraLarge),
+                static::completeAction()
+                    ->iconButton(),
             ])
             ->poll('10s');
     }
@@ -166,7 +248,7 @@ class MarketplaceOrderResource extends TenantResource
     public static function dateRangeFilter(): Filter
     {
         return Filter::make('date_range')
-            ->label('Range tanggal')
+            ->label('Rentang tanggal')
             ->schema([
                 DatePicker::make('date_from')->label('Dari tanggal')->native(false),
                 DatePicker::make('date_until')->label('Sampai tanggal')->native(false)->afterOrEqual('date_from'),
@@ -202,6 +284,33 @@ class MarketplaceOrderResource extends TenantResource
         return $query->when(filled($paymentMethod), fn (Builder $orderQuery): Builder => $orderQuery->where('marketplace_orders.payment_method', $paymentMethod));
     }
 
+    /** @param Builder<MarketplaceOrder> $query */
+    public static function applyProductFilter(Builder $query, ?string $productId): Builder
+    {
+        return $query->when(filled($productId), fn (Builder $orderQuery): Builder => $orderQuery->whereHas(
+            'orderItems',
+            fn (Builder $itemQuery): Builder => $itemQuery->where('marketplace_product_id', $productId),
+        ));
+    }
+
+    /** @return array<string, string> */
+    private static function orderedProductOptions(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return MarketplaceProduct::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereHas('orderItems')
+            ->orderBy('name->id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(fn (MarketplaceProduct $product): array => [(string) $product->getKey() => $product->name_id ?? 'Produk tanpa nama'])
+            ->all();
+    }
+
     /** @return array<int, string> */
     private static function dateRangeIndicators(array $data): array
     {
@@ -228,9 +337,63 @@ class MarketplaceOrderResource extends TenantResource
         return [RelationManagers\MarketplaceOrderItemsRelationManager::class];
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $incompleteOrderCount = static::getEloquentQuery()
+            ->where('status', '!=', 'completed')
+            ->count();
+
+        return $incompleteOrderCount > 0 ? (string) $incompleteOrderCount : null;
+    }
+
+    public static function getNavigationBadgeColor(): string | array | null
+    {
+        return 'warning';
+    }
+
     /** @return Builder<MarketplaceOrder> */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['buyer'])->withCount('orderItems');
+        return parent::getEloquentQuery()
+            ->with([
+                'buyer.student',
+                'orderItems:id,marketplace_order_id,product_name_snapshot,variant_name_snapshot,size_snapshot,unit_price_snapshot,quantity',
+            ])
+            ->withCount('orderItems')
+            ->orderByDesc('marketplace_orders.created_at')
+            ->orderByDesc('marketplace_orders.id');
+    }
+
+    private static function snapshotLabel(mixed $snapshot): string
+    {
+        if (is_array($snapshot)) {
+            return (string) (data_get($snapshot, 'id')
+                ?? data_get($snapshot, 'en')
+                ?? '-');
+        }
+
+        return filled($snapshot) ? (string) $snapshot : '-';
+    }
+
+    private static function orderItemSummary(MarketplaceOrderItem $item): string
+    {
+        $attributes = array_values(array_filter([
+            static::snapshotLabel($item->variant_name_snapshot),
+            static::snapshotLabel($item->size_snapshot),
+        ], fn (string $value): bool => $value !== '-'));
+        $product = static::snapshotLabel($item->product_name_snapshot);
+        $details = $attributes === [] ? '' : ' - ' . implode(' / ', $attributes);
+
+        return $product . $details . ' (' . number_format((int) $item->quantity, 0, ',', '.') . ' unit)';
+    }
+
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'completed' => 'success',
+            'pending' => 'warning',
+            'cancelled' => 'danger',
+            default => 'gray',
+        };
     }
 }

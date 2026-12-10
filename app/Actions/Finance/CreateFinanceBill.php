@@ -10,10 +10,12 @@ use App\Models\Scholarship;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
+use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 final class CreateFinanceBill
@@ -34,16 +36,18 @@ final class CreateFinanceBill
     public function __invoke(User $user, array $data): FinanceBill
     {
         $this->assertCanCreate($user);
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $bill = DB::transaction(function () use ($user, $data): FinanceBill {
             $student = $this->studentQuery($user, $data)->first();
             $billType = $this->billType($user, $data);
+            $this->assertManualBillType($billType);
 
             if ($student === null) {
                 throw new ApiException('RESOURCE_NOT_FOUND', 'Student atau jenis tagihan tidak ditemukan', 404);
             }
 
-            return $this->createBill($user, $student, $billType, $data);
+            return $this->createBill((string) $user->tenant_id, $student, $billType, $data);
         });
 
         $this->notify($bill);
@@ -58,6 +62,7 @@ final class CreateFinanceBill
     public function createMany(User $user, array $data): Collection
     {
         $this->assertCanCreate($user);
+        $data = $this->normalizeTranslatedAttributes($data);
 
         $students = $this->studentQuery($user, $data)->get();
 
@@ -67,8 +72,9 @@ final class CreateFinanceBill
 
         $bills = DB::transaction(function () use ($user, $data, $students): Collection {
             $billType = $this->billType($user, $data);
+            $this->assertManualBillType($billType);
 
-            return $students->map(fn (Student $student): FinanceBill => $this->createBill($user, $student, $billType, $data));
+            return $students->map(fn (Student $student): FinanceBill => $this->createBill((string) $user->tenant_id, $student, $billType, $data));
         });
 
         $bills->each(fn (FinanceBill $bill): FinanceBill => $this->notify($bill));
@@ -76,10 +82,84 @@ final class CreateFinanceBill
         return $bills;
     }
 
+    public function createRecurringForStudent(
+        BillType $billType,
+        Student $student,
+        string $periodKey,
+        string $dueDate,
+        ?TrainingPeriod $trainingPeriod,
+        string $title,
+    ): FinanceBill {
+        try {
+            $bill = DB::transaction(function () use ($billType, $student, $periodKey, $dueDate, $trainingPeriod, $title): FinanceBill {
+                $existingBill = FinanceBill::query()
+                    ->where('tenant_id', $billType->tenant_id)
+                    ->where('student_id', $student->getKey())
+                    ->where('bill_type_id', $billType->getKey())
+                    ->where('period_key', $periodKey)
+                    ->where('status', '!=', 'cancelled')
+                    ->first();
+
+                if ($existingBill !== null) {
+                    return $existingBill;
+                }
+
+                $legacyBill = FinanceBill::query()
+                    ->where('tenant_id', $billType->tenant_id)
+                    ->where('student_id', $student->getKey())
+                    ->where('bill_type_id', $billType->getKey())
+                    ->whereNull('period_key')
+                    ->whereDate('due_date', $dueDate)
+                    ->where('status', '!=', 'cancelled')
+                    ->first();
+
+                if ($legacyBill !== null) {
+                    return $legacyBill;
+                }
+
+                return $this->createBill((string) $billType->tenant_id, $student, $billType, [
+                    'title' => $title,
+                    'due_date' => $dueDate,
+                    'training_period_id' => $trainingPeriod?->getKey(),
+                    'period_key' => $periodKey,
+                ]);
+            });
+        } catch (QueryException $exception) {
+            $bill = FinanceBill::query()
+                ->where('tenant_id', $billType->tenant_id)
+                ->where('student_id', $student->getKey())
+                ->where('bill_type_id', $billType->getKey())
+                ->where('period_key', $periodKey)
+                ->where('status', '!=', 'cancelled')
+                ->first();
+
+            if ($bill === null) {
+                throw $exception;
+            }
+        }
+
+        if ($bill->wasRecentlyCreated) {
+            $this->notify($bill);
+        }
+
+        return $bill;
+    }
+
     private function assertCanCreate(User $user): void
     {
         if (blank($user->tenant_id) || (! $user->hasRole('admin') && ! $user->hasPermission('finance_bill.create'))) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin membuat tagihan', 403);
+        }
+    }
+
+    private function assertManualBillType(BillType $billType): void
+    {
+        if ($billType->billing_cycle !== 'one_time') {
+            throw new ApiException(
+                'RECURRING_BILL_TYPE_AUTOMATIC',
+                'Jenis tagihan bersiklus diterbitkan otomatis. Pilih jenis tagihan sekali (non-siklus) untuk menerbitkan tagihan manual.',
+                422,
+            );
         }
     }
 
@@ -106,7 +186,9 @@ final class CreateFinanceBill
             self::TARGET_SQUAD => $query->whereHas('squadMemberships', fn (Builder $membershipQuery): Builder => $membershipQuery
                 ->where('tenant_id', $user->tenant_id)
                 ->where('status', 'active')
-                ->where('squad_id', $data['squad_id'] ?? null)),
+                ->where('squad_id', $data['squad_id'] ?? null)
+                ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery
+                    ->where('tenant_id', $user->tenant_id))),
             default => throw new ApiException('INVALID_BILL_RECIPIENT', 'Penerima tagihan tidak valid', 422),
         };
     }
@@ -127,11 +209,11 @@ final class CreateFinanceBill
     }
 
     /** @param array<string, mixed> $data */
-    private function createBill(User $user, Student $student, BillType $billType, array $data): FinanceBill
+    private function createBill(string $tenantId, Student $student, BillType $billType, array $data): FinanceBill
     {
         $amount = (float) $billType->default_amount;
         $membership = $student->squadMemberships()
-            ->where('tenant_id', $user->tenant_id)
+            ->where('tenant_id', $tenantId)
             ->where('status', 'active')
             ->with('squad')
             ->first();
@@ -139,24 +221,30 @@ final class CreateFinanceBill
         $squadId = $membership?->getAttribute('squad_id');
         $ageClassId = $squad instanceof Squad ? $squad->getAttribute('age_class_id') : null;
         $override = StudentFeeOverride::query()
-            ->where('tenant_id', $user->tenant_id)
+            ->where('tenant_id', $tenantId)
             ->where('student_id', $student->id)
             ->where('bill_type_id', $billType->id)
             ->where('is_active', true)
+            ->where(fn (Builder $query): Builder => $query->whereNull('starts_on')->orWhereDate('starts_on', '<=', $data['due_date'] ?? now()->toDateString()))
+            ->where(fn (Builder $query): Builder => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['due_date'] ?? now()->toDateString()))
+            ->latest('starts_on')
             ->first();
 
-        if ($override !== null) {
+        if ($override !== null && $override->amount !== null) {
             $amount = (float) $override->amount;
         } else {
             $rule = $membership === null ? null : BillingRule::query()
-                ->where('tenant_id', $user->tenant_id)
+                ->where('tenant_id', $tenantId)
                 ->where('bill_type_id', $billType->id)
                 ->where('is_active', true)
+                ->where(fn (Builder $query): Builder => $query->whereNull('starts_on')->orWhereDate('starts_on', '<=', $data['due_date'] ?? now()->toDateString()))
+                ->where(fn (Builder $query): Builder => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['due_date'] ?? now()->toDateString()))
                 ->where(function (Builder $query) use ($squadId, $ageClassId): void {
                     $query->where('squad_id', $squadId)
                         ->orWhere('age_class_id', $ageClassId);
                 })
                 ->orderByRaw('CASE WHEN squad_id IS NOT NULL THEN 1 ELSE 2 END')
+                ->orderByDesc('starts_on')
                 ->first();
 
             if ($rule !== null) {
@@ -178,9 +266,11 @@ final class CreateFinanceBill
         }
 
         return FinanceBill::query()->create([
-            'tenant_id' => $user->tenant_id,
+            'tenant_id' => $tenantId,
             'student_id' => $student->id,
             'bill_type_id' => $billType->id,
+            'training_period_id' => $data['training_period_id'] ?? null,
+            'period_key' => $data['period_key'] ?? null,
             'title' => $data['title'],
             'original_amount' => $amount,
             'discount_amount' => min($discount, $amount),
@@ -203,12 +293,31 @@ final class CreateFinanceBill
                 $user,
                 'finance_bill_issued',
                 ['id' => 'Tagihan baru', 'en' => 'New bill'],
-                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title . '.', 'en' => 'A new bill has been issued: ' . $bill->title . '.'],
+                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title_id . '.', 'en' => 'A new bill has been issued: ' . $bill->title_id . '.'],
                 ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status, 'amount_due' => (string) $bill->amount_due],
                 $bill,
             );
         }
 
         return $bill;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeTranslatedAttributes(array $data): array
+    {
+        foreach (['title', 'notes'] as $attribute) {
+            $localizedAttribute = $attribute . '_id';
+
+            if (array_key_exists($localizedAttribute, $data) && ! array_key_exists($attribute, $data)) {
+                $data[$attribute] = $data[$localizedAttribute];
+            }
+
+            unset($data[$localizedAttribute]);
+        }
+
+        return $data;
     }
 }

@@ -33,8 +33,8 @@ final class StudentValueLabel
         'draft' => 'Draf', 'scheduled' => 'Terjadwal', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan',
         'pending' => 'Menunggu', 'submitted' => 'Diajukan', 'coach_approved' => 'Disetujui Pelatih',
         'approved' => 'Disetujui', 'auto_approved' => 'Disetujui otomatis', 'rejected' => 'Ditolak',
-        'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'issued' => 'Terbit', 'overdue' => 'Jatuh tempo', 'paid' => 'Lunas',
-        'partially_paid' => 'Sebagian dibayar', 'reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan',
+        'active' => 'Aktif', 'inactive' => 'Tidak aktif', 'ended' => 'Berakhir', 'issued' => 'Terbit', 'overdue' => 'Jatuh tempo', 'paid' => 'Lunas',
+        'partially_paid' => 'Sebagian dibayar', 'failed' => 'Gagal', 'expired' => 'Kedaluwarsa', 'reported' => 'Dilaporkan', 'monitoring' => 'Pemantauan',
         'referred' => 'Dirujuk', 'recovered' => 'Pulih', 'closed' => 'Ditutup', 'planned' => 'Direncanakan',
         'ongoing' => 'Berlangsung', 'present' => 'Hadir', 'absent' => 'Tidak hadir',
     ];
@@ -45,7 +45,7 @@ final class StudentValueLabel
     private const ACHIEVEMENT_TYPES = ['individual' => 'Individu', 'team' => 'Tim'];
 
     /** @var array<string, string> */
-    private const SOURCES = ['qr' => 'QR Code', 'manual' => 'Manual', 'promotion' => 'Promosi', 'transfer' => 'Mutasi'];
+    private const SOURCES = ['qr' => 'QR Code', 'manual' => 'Manual', 'selfie' => 'Selfie + Radius', 'promotion' => 'Promosi', 'transfer' => 'Mutasi'];
 
     /** @var array<string, string> */
     private const ASSIGNMENT_TYPES = ['head' => 'Pelatih utama', 'assistant' => 'Asisten pelatih'];
@@ -83,6 +83,12 @@ final class StudentValueLabel
         return self::lookup($value, self::RELIGIONS);
     }
 
+    /** @return array<string, string> */
+    public static function religionOptions(): array
+    {
+        return self::RELIGIONS;
+    }
+
     public static function registrationStatus(?string $value): ?string
     {
         return self::lookup($value, self::REGISTRATION_STATUSES);
@@ -101,6 +107,17 @@ final class StudentValueLabel
     public static function status(?string $value): ?string
     {
         return self::lookup($value, self::STATUSES);
+    }
+
+    public static function statusColor(?string $value): string
+    {
+        return match (strtolower(trim((string) $value))) {
+            'active', 'approved', 'auto_approved', 'completed', 'paid', 'present', 'recovered', 'ongoing' => 'success',
+            'pending', 'submitted', 'coach_approved', 'partially_paid', 'in_treatment', 'late', 'monitoring', 'planned' => 'warning',
+            'issued', 'scheduled', 'referred', 'reported' => 'info',
+            'rejected', 'cancelled', 'failed', 'overdue', 'absent' => 'danger',
+            default => 'gray',
+        };
     }
 
     public static function severity(?string $value): ?string

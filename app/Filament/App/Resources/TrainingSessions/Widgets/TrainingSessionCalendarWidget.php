@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\TrainingSessions\Widgets;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\AgeClass;
 use App\Models\Squad;
+use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
@@ -20,11 +21,13 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Guava\Calendar\Contracts\HasCalendar;
 use Guava\Calendar\Enums\CalendarViewType;
 use Guava\Calendar\Filament\CalendarWidget;
+use Guava\Calendar\ValueObjects\DateClickInfo;
 use Guava\Calendar\ValueObjects\EventClickInfo;
 use Guava\Calendar\ValueObjects\FetchInfo;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,7 +41,7 @@ class TrainingSessionCalendarWidget extends CalendarWidget
 
     protected CalendarViewType $calendarView = CalendarViewType::DayGridMonth;
 
-    protected bool $dateClickEnabled = false;
+    protected bool $dateClickEnabled = true;
 
     protected bool $eventClickEnabled = true;
 
@@ -49,6 +52,17 @@ class TrainingSessionCalendarWidget extends CalendarWidget
     protected ?string $locale = 'id';
 
     protected string | HtmlString | null | bool $heading = false;
+
+    protected $queryString = [
+        'selectedAgeClassId' => [
+            'as' => 'age_class_id',
+            'except' => '',
+        ],
+        'selectedSquadId' => [
+            'as' => 'squad_id',
+            'except' => '',
+        ],
+    ];
 
     public ?string $selectedAgeClassId = null;
 
@@ -64,6 +78,8 @@ class TrainingSessionCalendarWidget extends CalendarWidget
         $sessionId = request()->query('notification_session_id');
 
         if (! $user instanceof User || ! is_string($sessionId) || blank($sessionId)) {
+            $this->normalizeSelectionFromQueryString();
+
             return;
         }
 
@@ -74,6 +90,8 @@ class TrainingSessionCalendarWidget extends CalendarWidget
             ->first();
 
         if (! $session instanceof TrainingSession || ! TrainingSessionResource::canView($session)) {
+            $this->normalizeSelectionFromQueryString();
+
             return;
         }
 
@@ -81,6 +99,29 @@ class TrainingSessionCalendarWidget extends CalendarWidget
         $this->notificationDate = $session->session_date?->toDateString();
         $this->selectedSquadId = $session->squad_id;
         $this->selectedAgeClassId = $session->squad?->age_class_id;
+    }
+
+    private function normalizeSelectionFromQueryString(): void
+    {
+        if (blank($this->selectedAgeClassId)) {
+            $this->selectedSquadId = null;
+
+            return;
+        }
+
+        if ($this->selectedAgeClass() === null) {
+            $this->selectedAgeClassId = null;
+            $this->selectedSquadId = null;
+
+            return;
+        }
+
+        if (
+            filled($this->selectedSquadId)
+            && $this->selectedSquad() === null
+        ) {
+            $this->selectedSquadId = null;
+        }
     }
 
     public function openSessionFromNotification(string $sessionId): void
@@ -103,11 +144,121 @@ class TrainingSessionCalendarWidget extends CalendarWidget
         $this->mountAction('sessionDetails');
     }
 
+    protected function onDateClick(DateClickInfo $info): void
+    {
+        if (! TrainingSessionResource::canCreate()) {
+            return;
+        }
+
+        if ($this->selectedSquad() === null) {
+            Notification::make()
+                ->warning()
+                ->title('Pilih tim terlebih dahulu')
+                ->body('Pilih kelompok usia dan tim sebelum menambahkan jadwal custom.')
+                ->send();
+
+            return;
+        }
+
+        $user = auth()->user();
+
+        if ($user instanceof User && TrainingSession::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('squad_id', $this->selectedSquadId)
+            ->whereDate('session_date', $info->date->toDateString())
+            ->where('status', TrainingSession::STATUS_SCHEDULED)
+            ->exists()) {
+            Notification::make()
+                ->warning()
+                ->title('Sesi sudah tersedia')
+                ->body('Tim ini sudah memiliki sesi latihan pada tanggal tersebut.')
+                ->send();
+
+            return;
+        }
+
+        $this->mountAction('createSession');
+    }
+
+    public function createSessionAction(): Action
+    {
+        return Action::make('createSession')
+            ->label('Tambah Jadwal Custom')
+            ->modalHeading('Tambah Jadwal Custom')
+            ->modalDescription('Jadwal ini hanya berlaku pada tanggal yang dipilih.')
+            ->modalSubmitActionLabel('Simpan Jadwal')
+            ->schema([
+                Hidden::make('squad_id')
+                    ->required(),
+                Hidden::make('training_period_id'),
+                Placeholder::make('selected_squad_label')
+                    ->label('Tim')
+                    ->content(fn (): string => $this->selectedSquad()?->name ?? '-'),
+                ...TrainingSessionResource::snapshotFormComponents(),
+            ])
+            ->mountUsing(function (Schema $schema): void {
+                $calendarContext = $this->getCalendarContextInfo();
+
+                $schema->fill([
+                    'squad_id' => $this->selectedSquadId,
+                    'training_period_id' => TrainingPeriod::query()
+                        ->where('tenant_id', auth()->user()?->tenant_id)
+                        ->where('is_active', true)
+                        ->value('id'),
+                    'session_date' => $calendarContext instanceof DateClickInfo
+                        ? $calendarContext->date->toDateString()
+                        : null,
+                ]);
+            })
+            ->visible(fn (): bool => TrainingSessionResource::canCreate()
+                && $this->selectedSquad() !== null)
+            ->action(function (array $data): void {
+                $user = auth()->user();
+
+                abort_unless(
+                    $user instanceof User
+                    && TrainingSessionResource::canCreate()
+                    && $this->selectedSquad() !== null,
+                    403,
+                );
+
+                $data['squad_id'] = $this->selectedSquadId;
+                $data['tournament_team_id'] = null;
+
+                TrainingSessionResource::runSessionAction(
+                    fn (): TrainingSession => app(TrainingSessionService::class)->create($user, $data),
+                    'Jadwal custom berhasil dibuat',
+                );
+            })
+            ->after(function (HasCalendar $livewire): void {
+                $livewire->refreshRecords();
+            });
+    }
+
     protected function onEventClick(EventClickInfo $info, Model $event, ?string $action = null): void
     {
-        abort_unless($event instanceof TrainingSession && TrainingSessionResource::canView($event), 403);
+        abort_unless($event instanceof TrainingSession, 404);
 
+        $session = $this->getEloquentQuery(TrainingSession::class)
+            ->whereKey($event->getKey())
+            ->firstOrFail();
+        abort_unless($session instanceof TrainingSession && TrainingSessionResource::canView($session), 403);
+
+        $this->setEventRecord($session);
         $this->mountAction('sessionDetails');
+    }
+
+    public function getEventRecord(): ?Model
+    {
+        $record = parent::getEventRecord();
+
+        if (! $record instanceof TrainingSession) {
+            return $record;
+        }
+
+        return $this->getEloquentQuery(TrainingSession::class)
+            ->whereKey($record->getKey())
+            ->firstOrFail();
     }
 
     public function sessionDetailsAction(): Action
@@ -177,9 +328,24 @@ class TrainingSessionCalendarWidget extends CalendarWidget
             return new Collection;
         }
 
+        $activePeriodId = $this->activeTrainingPeriodId($user);
+
+        if ($activePeriodId === null) {
+            return new Collection;
+        }
+
         return AgeClass::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->where('is_active', true)
+            ->select(['age_classes.id', 'age_classes.tenant_id', 'age_classes.name', 'age_classes.age'])
+            ->where('age_classes.tenant_id', $user->tenant_id)
+            ->where('age_classes.is_active', true)
+            ->whereHas('squads', function (Builder $squadQuery) use ($user, $activePeriodId): void {
+                $squadQuery
+                    ->where('squads.tenant_id', $user->tenant_id)
+                    ->where('squads.is_active', true)
+                    ->whereHas('scheduleTemplates', fn (Builder $scheduleQuery): Builder => $scheduleQuery
+                        ->where('training_schedule_templates.tenant_id', $user->tenant_id)
+                        ->where('training_schedule_templates.training_period_id', $activePeriodId));
+            })
             ->orderBy('age')
             ->orderBy('name')
             ->get();
@@ -200,12 +366,30 @@ class TrainingSessionCalendarWidget extends CalendarWidget
             return new Collection;
         }
 
+        $activePeriodId = $this->activeTrainingPeriodId($user);
+
+        if ($activePeriodId === null) {
+            return new Collection;
+        }
+
         return Squad::query()
-            ->where('tenant_id', $user->tenant_id)
+            ->select(['squads.id', 'squads.tenant_id', 'squads.age_class_id', 'squads.name'])
+            ->where('squads.tenant_id', $user->tenant_id)
             ->where('age_class_id', $this->selectedAgeClassId)
-            ->where('is_active', true)
+            ->where('squads.is_active', true)
+            ->whereHas('scheduleTemplates', fn (Builder $scheduleQuery): Builder => $scheduleQuery
+                ->where('training_schedule_templates.tenant_id', $user->tenant_id)
+                ->where('training_schedule_templates.training_period_id', $activePeriodId))
             ->orderBy('name')
             ->get();
+    }
+
+    private function activeTrainingPeriodId(User $user): ?string
+    {
+        return TrainingPeriod::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->value('id');
     }
 
     public function selectedAgeClass(): ?AgeClass
@@ -222,6 +406,8 @@ class TrainingSessionCalendarWidget extends CalendarWidget
 
     public function updatedSelectedAgeClassId(?string $value = null): void
     {
+        $this->selectedSquadId = null;
+
         if (
             filled($value)
             && $this->ageClasses()->firstWhere('id', $value) === null
@@ -235,16 +421,33 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                 ->send();
         }
 
-        $this->selectedSquadId = null;
-
         $this->refreshRecords();
     }
 
     public function updatedSelectedSquadId(?string $value = null): void
     {
+        if (blank($value)) {
+            $this->refreshRecords();
+
+            return;
+        }
+
+        if (blank($this->selectedAgeClassId)) {
+            $this->selectedSquadId = null;
+
+            Notification::make()
+                ->warning()
+                ->title('Kelompok usia belum dipilih')
+                ->body('Pilih kelompok usia terlebih dahulu sebelum memilih tim.')
+                ->send();
+
+            $this->refreshRecords();
+
+            return;
+        }
+
         if (
-            filled($value)
-            && $this->selectedSquad() === null
+            $this->selectedSquad() === null
         ) {
             $this->selectedSquadId = null;
 
@@ -376,9 +579,9 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                     'start_time',
                     'end_time',
                     'location',
-                    'training_focus',
-                    'training_focus_description',
-                    'notes',
+                    'training_focus_id',
+                    'training_focus_description_id',
+                    'notes_id',
                 ])
             )
             ->visible(
@@ -800,8 +1003,21 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                 ->whereRaw('1 = 0');
         }
 
-        return app(TrainingSessionService::class)
+        $query = app(TrainingSessionService::class)
             ->queryForWeb($user);
+
+        if (blank($this->selectedSquadId)) {
+            return $query;
+        }
+
+        return $query
+            ->where('squad_id', $this->selectedSquadId)
+            ->whereHas(
+                'squad',
+                fn (Builder $squadQuery): Builder => $squadQuery
+                    ->where('age_class_id', $this->selectedAgeClassId)
+                    ->where('is_active', true),
+            );
     }
 
     /*

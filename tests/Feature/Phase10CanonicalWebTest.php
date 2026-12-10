@@ -9,6 +9,7 @@ use App\Filament\App\Resources\Roles\Pages\ManageRoles;
 use App\Filament\App\Resources\Roles\RoleResource;
 use App\Filament\App\Resources\Squads\SquadResource;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
+use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Filament\App\Resources\Students\RelationManagers\StudentGuardiansRelationManager;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
@@ -134,6 +135,21 @@ test('student resource exposes identifiers and keeps scholarships on the student
         ->toBe('Orang Tua / Wali');
 });
 
+test('student table groups by age and colors registration and player statuses', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $component = Livewire::actingAs($this->admin)->test(ManageStudents::class);
+    $table = $component->instance()->getTable();
+
+    expect($table->getDefaultGroup()?->getId())->toBe('age')
+        ->and($table->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($table->areGroupingSettingsHidden())->toBeTrue()
+        ->and($table->getColumn('registration_status')->getColor('accepted'))->toBe('success')
+        ->and($table->getColumn('registration_status')->getColor('rejected'))->toBe('danger')
+        ->and($table->getColumn('player_status')->getColor('active'))->toBe('success')
+        ->and($table->getColumn('player_status')->getColor('inactive'))->toBe('gray');
+});
+
 test('role management uses user-friendly labels and shows role user counts', function (): void {
     Role::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -226,8 +242,8 @@ test('new custom roles receive complete permissions for coach dashboard modules'
 test('age and team codes are generated in lowercase with underscores', function (): void {
     expect(AgeClassResource::codeFromName('Under 12'))->toBe('under_12')
         ->and(SquadResource::codeFromName('Kecil Yaa'))->toBe('kecil_yaa')
-        ->and(SquadResource::getNavigationLabel())->toBe('Tim')
-        ->and(SquadResource::getModelLabel())->toBe('Tim');
+        ->and(SquadResource::getNavigationLabel())->toBe('Data Tim')
+        ->and(SquadResource::getModelLabel())->toBe('Data Tim');
 });
 
 test('user management uses clear labels and a single role action', function (): void {
@@ -356,7 +372,11 @@ test('coach Web query is restricted to assigned squad context', function (): voi
 
 test('training session Web service exposes canonical snapshot mutations and rejects invalid owner', function (): void {
     $service = app(TrainingSessionService::class);
-    $period = TrainingPeriod::factory()->create(['tenant_id' => $this->tenant->id]);
+    $period = TrainingPeriod::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => now()->subMonth()->toDateString(),
+        'end_date' => now()->addMonths(4)->toDateString(),
+    ]);
     $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
 

@@ -4,6 +4,7 @@ use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAtte
 use App\Filament\App\Resources\Squads\StudentAttendances\StudentAttendanceResource;
 use App\Filament\App\Widgets\EmployeeSummaryStats;
 use App\Filament\App\Widgets\StudentSummaryStats;
+use App\Models\AgeClass;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Squad;
@@ -44,14 +45,14 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/employee-leaves' => [
             'insight' => 'Total pengajuan',
             'removed' => 'Status pengajuan izin personel dalam data SSB.',
-            'breadcrumb' => 'Data Izin Official & Pelatih',
-            'title' => 'Daftar Izin Official & Pelatih',
+            'breadcrumb' => 'Daftar Izin Official & Pelatih',
+            'title' => 'Daftar Izin Dan Cuti Official & Pelatih',
         ],
-        '/app/list-teams' => [
+        '/app/squads' => [
             'insight' => 'Tim aktif',
             'removed' => 'Komposisi tim dan siswa aktif dalam SSB.',
-            'breadcrumb' => 'Data Manajemen Tim',
-            'title' => 'Daftar Manajemen Tim',
+            'breadcrumb' => 'Data Tim',
+            'title' => 'Daftar Data Tim',
         ],
         '/app/student-attendances' => [
             'insight' => 'Catatan hari ini',
@@ -62,7 +63,7 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/student-leaves' => [
             'insight' => 'Total pengajuan',
             'removed' => 'Pantau pengajuan izin dan status persetujuannya.',
-            'breadcrumb' => 'Data Izin Siswa',
+            'breadcrumb' => 'Izin Siswa',
             'title' => 'Daftar Izin Siswa',
         ],
         '/app/students' => [
@@ -74,8 +75,8 @@ test('module list pages display their relevant summary cards', function (): void
         '/app/injuries' => [
             'insight' => 'Siswa cedera aktif',
             'removed' => 'Kondisi penanganan cedera siswa yang tercatat.',
-            'breadcrumb' => 'Data Siswa Cedera',
-            'title' => 'Daftar Siswa Cedera',
+            'breadcrumb' => 'Riwayat Cidera',
+            'title' => 'Daftar Cidera Siswa',
         ],
     ];
 
@@ -135,8 +136,24 @@ test('student attendance page does not display manual record attendance action',
 });
 
 test('student attendance shows latest sessions first without correction action', function (): void {
-    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    $ageClass = AgeClass::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age' => 12,
+        'name' => 'U12',
+    ]);
+    $squad = Squad::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'age_class_id' => $ageClass->id,
+        'name' => 'Tim U12',
+    ]);
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+    $squad->memberships()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'starts_at' => now()->toDateString(),
+        'status' => 'active',
+        'source' => 'manual',
+    ]);
     $olderSession = TrainingSession::factory()->create([
         'tenant_id' => $this->tenant->id,
         'squad_id' => $squad->id,
@@ -179,7 +196,34 @@ test('student attendance shows latest sessions first without correction action',
 
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
-    Livewire::actingAs($this->admin)
+    $component = Livewire::actingAs($this->admin)
         ->test(ManageStudentAttendances::class)
-        ->assertTableActionDoesNotExist('editAttendance');
+        ->assertTableActionDoesNotExist('editAttendance')
+        ->assertSee('U12')
+        ->assertSee('Tim U12');
+
+    expect($component->instance()->getTable()->getToolbarActions()[0]->getTooltip())
+        ->toContain('Presentase Siswa: (Hadir + Terlambat) / Total sesi latihan x 100%');
+
+    expect(collect($component->instance()->getTable()->getColumns())->keys()->all())
+        ->toContain('student_age_class', 'student_squad');
+
+    expect($component->instance()->getTable()->getDefaultGroup()?->getId())->toBe('student.name')
+        ->and($component->instance()->getTable()->getDefaultGroup()?->isCollapsible())->toBeTrue()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeTrue();
+
+    $statusColumn = $component->instance()->getTable()->getColumn('status');
+
+    expect($statusColumn->getColor('hadir'))->toBe('success')
+        ->and($statusColumn->getColor('terlambat'))->toBe('warning')
+        ->and($statusColumn->getColor('izin'))->toBe('info')
+        ->and($statusColumn->getColor('sakit'))->toBe('info')
+        ->and($statusColumn->getColor('alpa'))->toBe('danger')
+        ->and(StudentAttendanceResource::statusOptions())->toMatchArray([
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'alpa' => 'Alpa',
+        ]);
 });

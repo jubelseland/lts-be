@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -78,7 +79,7 @@ abstract class TenantResource extends Resource
 
         foreach (static::$tableFields as $name => $type) {
             $column = TextColumn::make($name)
-                ->label(str($name)->replace('.', ' ')->headline()->toString())
+                ->label(static::tableColumnLabel($name))
                 ->searchable(! static::isVirtualTranslatedField($name))
                 ->sortable(! static::isVirtualTranslatedField($name));
 
@@ -98,6 +99,24 @@ abstract class TenantResource extends Resource
 
             if ($type === 'badge') {
                 $column->badge();
+            }
+
+            if ($name === 'is_active') {
+                $column
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray');
+            }
+
+            if ($name === 'status') {
+                $column
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->color(fn (?string $state): string => static::statusColor($state));
+            }
+
+            if ($name === 'result') {
+                $column
+                    ->formatStateUsing(fn (?string $state): string => static::resultLabel($state))
+                    ->color(fn (?string $state): string => static::resultColor($state));
             }
 
             if (in_array($name, static::$mobileHiddenTableFields, true)) {
@@ -139,6 +158,66 @@ abstract class TenantResource extends Resource
         }
 
         return parent::getEloquentQuery()->where('tenant_id', $user->tenant_id);
+    }
+
+    protected static function tableColumnLabel(string $name): string
+    {
+        return match ($name) {
+            'name' => 'Nama',
+            'name_id' => 'Nama',
+            'title_id' => 'Judul',
+            'description_id' => 'Deskripsi',
+            'is_active' => 'Status',
+            'status' => 'Status',
+            'student.name' => 'Siswa',
+            'user.email' => 'Pengguna',
+            'employee.full_name' => 'Nama',
+            'ageClass.name' => 'Kelompok usia',
+            'billType.name' => 'Jenis tagihan',
+            'squad.name' => 'Tim',
+            'tournament.name' => 'Turnamen',
+            'tournamentTeam.name' => 'Tim turnamen',
+            'facility_type' => 'Jenis fasilitas',
+            'starts_on' => 'Mulai berlaku',
+            'ends_on' => 'Berakhir',
+            'start_date' => 'Mulai',
+            'end_date' => 'Selesai',
+            'match_date' => 'Tanggal pertandingan',
+            'effective_date' => 'Tanggal efektif',
+            'read_at' => 'Dibaca pada',
+            'type' => 'Jenis',
+            'result' => 'Hasil',
+            'amount' => 'Nominal',
+            'due_day' => 'Tanggal jatuh tempo khusus',
+            'payment_method' => 'Metode pembayaran',
+            'order_number' => 'Nomor pesanan',
+            default => str($name)->replace('.', ' ')->headline()->toString(),
+        };
+    }
+
+    protected static function statusColor(?string $status): string
+    {
+        return StudentValueLabel::statusColor($status);
+    }
+
+    protected static function resultLabel(?string $result): string
+    {
+        return match (strtolower(trim((string) $result))) {
+            'win', 'won', 'menang' => 'Menang',
+            'draw', 'tie', 'seri' => 'Seri',
+            'loss', 'lost', 'kalah' => 'Kalah',
+            default => filled($result) ? (string) $result : '-',
+        };
+    }
+
+    protected static function resultColor(?string $result): string
+    {
+        return match (strtolower(trim((string) $result))) {
+            'win', 'won', 'menang' => 'success',
+            'draw', 'tie', 'seri' => 'warning',
+            'loss', 'lost', 'kalah' => 'danger',
+            default => 'gray',
+        };
     }
 
     public static function canViewAny(): bool
@@ -349,13 +428,15 @@ abstract class TenantResource extends Resource
                 ->image()
                 ->disk('s3')
                 ->visibility($visibility)
+                ->previewable(false)
                 ->maxSize(ImageStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                ->helperText(ImageStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWithVisibility($file, $directory, $visibility))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, $directory));
 
             if (is_array($definition) && isset($definition['helperText'])) {
-                $image->helperText((string) $definition['helperText']);
+                $image->helperText(trim((string) $definition['helperText']) . ' ' . ImageStorage::uploadHelperText());
             }
 
             if (is_array($definition) && isset($definition['imagePreviewHeight'])) {
@@ -389,13 +470,19 @@ abstract class TenantResource extends Resource
                 ->label($label)
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes($acceptedMimeTypes)
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, $directory))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, $directory));
 
             if (is_array($definition) && isset($definition['file_name_field'])) {
                 $document->storeFileNamesIn((string) $definition['file_name_field']);
+            }
+
+            if (is_array($definition) && isset($definition['helperText'])) {
+                $document->helperText(trim((string) $definition['helperText']) . ' ' . DocumentStorage::uploadHelperText());
             }
 
             if (is_array($definition) && ($definition['required'] ?? false) === true) {

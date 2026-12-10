@@ -24,6 +24,7 @@ function employeeWithLeaveAccess(Tenant $tenant): array
 }
 
 test('student can submit only one leave request per day', function (): void {
+    Carbon::setTestNow(Carbon::parse('2035-09-10 10:00:00', 'Asia/Jakarta'));
     $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $token = $user->createToken('student-leave-policy')->plainTextToken;
     $payload = ['start_date' => '2035-09-10', 'end_date' => '2035-09-12', 'reason' => 'Sakit'];
@@ -31,20 +32,29 @@ test('student can submit only one leave request per day', function (): void {
     $this->withToken($token)->postJson('/api/v1/pwa/student/leaves', $payload)->assertCreated();
     $this->withToken($token)->postJson('/api/v1/pwa/student/leaves', $payload)
         ->assertStatus(409)
-        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT');
+        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT')
+        ->assertJsonPath('message', 'Anda sudah mengajukan izin hari ini (2035-09-10). Pengajuan berikutnya dapat dilakukan pada 2035-09-11.')
+        ->assertJsonMissingPath('errors.today')
+        ->assertJsonMissingPath('errors.next_allowed_submission_date');
+
+    Carbon::setTestNow();
 
     expect(StudentLeaveRequest::query()->where('student_id', $user->student->id)->count())->toBe(1);
 });
 
 test('employee can submit again on the next day but not twice on the same day', function (): void {
+    Carbon::setTestNow(Carbon::parse('2035-09-10 10:00:00', 'Asia/Jakarta'));
     [$user, $employee] = employeeWithLeaveAccess($this->tenant);
     $token = $user->createToken('employee-leave-policy')->plainTextToken;
     $payload = ['start_date' => '2035-10-10', 'end_date' => '2035-10-12', 'reason' => 'Cuti'];
 
-    Carbon::setTestNow(Carbon::parse('2035-09-10 10:00:00', 'Asia/Jakarta'));
     $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
     $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)
-        ->assertStatus(409)->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT');
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT')
+        ->assertJsonPath('message', 'Anda sudah mengajukan izin hari ini (2035-09-10). Pengajuan berikutnya dapat dilakukan pada 2035-09-11.')
+        ->assertJsonMissingPath('errors.today')
+        ->assertJsonMissingPath('errors.next_allowed_submission_date');
 
     Carbon::setTestNow(Carbon::parse('2035-09-11 10:00:00', 'Asia/Jakarta'));
     $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
@@ -73,6 +83,7 @@ test('rejected leave is also subject to the daily submission limit', function ()
 });
 
 test('coach uses the same one-submission-per-day employee policy', function (): void {
+    Carbon::setTestNow(Carbon::parse('2035-12-10 10:00:00', 'Asia/Jakarta'));
     $coach = User::factory()->asCoach()->create(['tenant_id' => $this->tenant->id]);
     $token = $coach->createToken('coach-leave')->plainTextToken;
     $payload = ['start_date' => '2035-12-10', 'end_date' => '2035-12-12', 'reason' => 'Keperluan keluarga'];
@@ -81,5 +92,10 @@ test('coach uses the same one-submission-per-day employee policy', function (): 
         ->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
     $this->withToken($token)->withHeaders(['X-Active-Actor' => 'coach'])
         ->postJson('/api/v1/pwa/employee/leaves', $payload)
-        ->assertStatus(409)->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT');
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT')
+        ->assertJsonPath('message', 'Anda sudah mengajukan izin hari ini (2035-12-10). Pengajuan berikutnya dapat dilakukan pada 2035-12-11.')
+        ->assertJsonMissingPath('errors.today')
+        ->assertJsonMissingPath('errors.next_allowed_submission_date');
+    Carbon::setTestNow();
 });

@@ -8,7 +8,10 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "~8.3.37",
+        "achyutn/filament-log-viewer": "2.5",
+        "aliziodev/laravel-wilayah": "^1.0.73",
+        "barryvdh/laravel-dompdf": "^3.1",
         "charrafimed/global-search-modal": "^5.0",
         "f9webltd/simple-qrcode": "^5.0",
         "fakerphp/faker": "^1.9.1",
@@ -16,10 +19,11 @@
         "filament/spatie-laravel-media-library-plugin": "^5.0",
         "filament/spatie-laravel-settings-plugin": "^5.0",
         "filament/spatie-laravel-tags-plugin": "^5.0",
-        "flowframe/laravel-trend": "^0.5.0",
+        "giggsey/libphonenumber-for-php": "^9.0",
         "guava/calendar": "^3.0",
         "guzzlehttp/guzzle": "^7.2",
         "intervention/image": "^4.3",
+        "kreait/firebase-php": "8.5",
         "laravel/framework": "^13.0",
         "laravel/octane": "^2.15",
         "laravel/sanctum": "^4.0",
@@ -27,15 +31,13 @@
         "league/flysystem-aws-s3-v3": "^3.32",
         "maatwebsite/excel": "4.0",
         "spatie/laravel-flare": "^2.2",
-        "squirephp/countries-en": "^3.3",
-        "squirephp/currencies-en": "^3.3"
+        "spatie/laravel-passkeys": "^1.8"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.4",
         "larastan/larastan": "^3.1",
         "laravel/boost": "^2.5",
         "laravel/pint": "^1.0",
-        "laravel/sail": "^1.18",
         "mockery/mockery": "^1.4.4",
         "nunomaduro/collision": "^8.0",
         "pestphp/pest": "^3.0",
@@ -99,7 +101,7 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "platform": {
-            "php": "8.3.33"
+            "php": "8.3.37"
         },
         "allow-plugins": {
             "composer/package-versions-deprecated": true,

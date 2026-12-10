@@ -6,8 +6,8 @@ use App\Models\Employee;
 use App\Models\Squad;
 use App\Models\Tenant;
 
-test('name-based identifiers are generated with unique six-digit suffixes', function (): void {
-    $tenant = Tenant::factory()->create();
+test('name-based identifiers include the tenant prefix and remain unique', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Bina Banua']);
     $ageClass = AgeClass::query()->create([
         'tenant_id' => $tenant->id,
         'name' => 'Kelompok Usia 12',
@@ -36,7 +36,7 @@ test('name-based identifiers are generated with unique six-digit suffixes', func
         'tenant_id' => $tenant->id,
         'name' => 'Iuran Bulanan',
         'default_amount' => 500000,
-        'billing_cycle' => 'monthly',
+        'billing_cycle' => 'four_monthly',
         'is_active' => true,
     ]);
     $employee = Employee::query()->create([
@@ -45,12 +45,12 @@ test('name-based identifiers are generated with unique six-digit suffixes', func
         'is_active' => true,
     ]);
 
-    expect($ageClass->code)->toMatch('/^[a-z0-9_]+_\d{6}$/')
-        ->and($secondAgeClass->code)->toMatch('/^[a-z0-9_]+_\d{6}$/')
+    expect($ageClass->code)->toMatch('/^[a-z0-9_]+_66\d{4}$/')
+        ->and($secondAgeClass->code)->toMatch('/^[a-z0-9_]+_66\d{4}$/')
         ->and($ageClass->code)->not->toBe($secondAgeClass->code)
-        ->and($squad->code)->toMatch('/^tim_utama_\d{6}$/')
-        ->and($secondSquad->code)->toMatch('/^tim_utama_\d{6}$/')
+        ->and($squad->code)->toMatch('/^tim_utama_66\d{4}$/')
+        ->and($secondSquad->code)->toMatch('/^tim_utama_66\d{4}$/')
         ->and($squad->code)->not->toBe($secondSquad->code)
-        ->and($billType->code)->toMatch('/^iuran_bulanan_\d{6}$/')
-        ->and($employee->employee_number)->toMatch('/^official_\d{6}$/');
+        ->and($billType->code)->toMatch('/^iuran_bulanan_66\d{4}$/')
+        ->and($employee->employee_number)->toMatch('/^official_66\d{4}$/');
 });

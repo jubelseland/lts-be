@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\CoachAttendances;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\CoachAttendanceEntry;
+use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\ImageStorage;
 use BackedEnum;
@@ -58,13 +59,27 @@ class CoachAttendanceResource extends TenantResource
         return ['present' => 'Hadir', 'absent' => 'Tidak hadir', 'late' => 'Terlambat'];
     }
 
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            'present' => 'success',
+            'late' => 'warning',
+            'absent' => 'danger',
+            default => 'gray',
+        };
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->columns([
                 TextColumn::make('trainingSession.session_date')->label('Tanggal')->date()->sortable(),
-                TextColumn::make('coachProfile.employee.full_name')->label('Coach')->searchable()->sortable(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable()->sortable(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): string => static::statusOptions()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => static::statusColor($state)),
                 TextColumn::make('check_in_at')->label('Check-in')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_out_at')->label('Check-out')->dateTime()->timezone(fn (): string => static::tenantTimezone())->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('check_in_distance_meters')->label('Jarak masuk (m)')->toggleable(isToggledHiddenByDefault: true),
@@ -129,7 +144,14 @@ class CoachAttendanceResource extends TenantResource
             });
         }
 
-        return $query;
+        return $query
+            ->with(['trainingSession', 'coachProfile.employee'])
+            ->orderByDesc(
+                TrainingSession::select('session_date')
+                    ->whereColumn('training_sessions.id', 'coach_attendance_entries.training_session_id'),
+            )
+            ->orderByDesc('coach_attendance_entries.check_in_at')
+            ->orderByDesc('coach_attendance_entries.created_at');
     }
 
     protected static function recordIsAccessible(Model $record): bool

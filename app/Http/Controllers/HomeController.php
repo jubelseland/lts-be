@@ -2,10 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\AdministrativeRegionProvider;
+use App\Enums\CmsPublicationStatus;
+use App\Models\Banner;
+use App\Models\NewsArticle;
+use App\Models\Sponsor;
 use App\Models\Student;
 use App\Models\Tenant;
-use App\Support\NewsArticles;
+use App\Models\TenantCmsProfile;
+use App\Models\User;
+use App\Services\TenantReviewService;
+use App\Services\TenantSsbPageData;
+use App\Support\TenantLogoStorage;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Throwable;
 
@@ -14,7 +24,7 @@ class HomeController extends Controller
     /**
      * Display the landing page with football images for the Image Stream Hero.
      */
-    public function index(): View
+    public function index(AdministrativeRegionProvider $regions): View
     {
         $images = [
             [
@@ -79,8 +89,9 @@ class HomeController extends Controller
             [
                 'id' => '1',
                 'slug' => 'bina-banua',
-                'external_url' => 'https://staging-ssb.jubelse.com/',
+                'external_url' => 'https://binnabanuafc.com/',
                 'name' => 'Bina Banua FC',
+                'regency_code' => '31.74',
                 'city' => 'Jakarta Selatan',
                 'province' => 'DKI Jakarta',
                 'homebase' => 'Lapangan Blok S Jakarta Selatan',
@@ -89,12 +100,15 @@ class HomeController extends Controller
                 'active_students' => '145 Siswa Aktif',
                 'rating' => '4.9',
                 'reviews_count' => '142 ulasan',
+                'registration_available' => false,
+                'trial_enabled' => false,
+                'trial_duration_days' => null,
                 'badge' => 'TERSEDIA',
                 'updated_at' => 'Diperbarui 5 mnt lalu',
                 'tagline' => 'Lebih dari Sekadar Pertandingan',
                 'description' => 'Program pembinaan usia dini terpadu di Jakarta Selatan dengan monitoring kehadiran, kurikulum AFC berjenjang, dan pelaporan rapor digital berkala.',
                 'features' => ['Rapor Digital', 'Pelatih Lisensi AFC', 'Jadwal Rutin'],
-                'image' => asset('images/landing/sec3.png'),
+                'image' => asset('images/landing/sec3.jpg'),
                 'logo' => asset('images/landing/bb-logo.png'),
                 'verified' => true,
             ],
@@ -102,6 +116,7 @@ class HomeController extends Controller
                 'id' => '2',
                 'slug' => 'young-tigers',
                 'name' => 'Young Tigers Football Club',
+                'regency_code' => '36.74',
                 'city' => 'Tangerang Selatan',
                 'province' => 'Banten',
                 'homebase' => 'Sport Center BSD City',
@@ -110,6 +125,9 @@ class HomeController extends Controller
                 'active_students' => '165 Siswa Aktif',
                 'rating' => '4.7',
                 'reviews_count' => '75 ulasan',
+                'registration_available' => false,
+                'trial_enabled' => false,
+                'trial_duration_days' => null,
                 'badge' => 'TERSEDIA',
                 'updated_at' => 'Diperbarui 5 mnt lalu',
                 'tagline' => 'Young Tigers BSD',
@@ -123,6 +141,7 @@ class HomeController extends Controller
                 'id' => '3',
                 'slug' => 'bina-taruna',
                 'name' => 'Bina Taruna Football Academy',
+                'regency_code' => '31.75',
                 'city' => 'Jakarta Timur',
                 'province' => 'DKI Jakarta',
                 'homebase' => 'Stadion Bea Cukai Rawamangun',
@@ -131,6 +150,9 @@ class HomeController extends Controller
                 'active_students' => '290 Siswa Aktif',
                 'rating' => '4.8',
                 'reviews_count' => '130 ulasan',
+                'registration_available' => false,
+                'trial_enabled' => false,
+                'trial_duration_days' => null,
                 'badge' => 'TERSEDIA',
                 'updated_at' => 'Diperbarui 5 mnt lalu',
                 'tagline' => 'Tradisi Juara Jakarta Timur',
@@ -143,25 +165,149 @@ class HomeController extends Controller
         ];
 
         $ssbList = $defaultSsbList;
-        $cities = $defaultCities;
+        $cities = array_map(
+            static fn (string $name): array => ['code' => '', 'name' => $name],
+            $defaultCities,
+        );
 
-        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities'));
+        try {
+            $wilayahCities = $regions->allRegencies();
+
+            if ($wilayahCities !== []) {
+                $cities = $wilayahCities;
+            }
+        } catch (Throwable) {
+            // fallback gracefully to default city list when wilayah table is unavailable
+        }
+
+        try {
+            $tenants = Tenant::query()
+                ->where('status', 'active')
+                ->with('location')
+                ->with('cmsProfile')
+                ->withAvg('reviews', 'rating')
+                ->withCount('reviews')
+                ->withCount(['students as active_students_count' => fn (Builder $query): Builder => $query
+                    ->where('registration_status', 'accepted')
+                    ->where('player_status', 'active')])
+                ->withCount(['students as public_registration_applicants_count' => fn (Builder $query): Builder => $query
+                    ->whereNotNull('registration_consent_at')
+                    ->whereIn('registration_status', ['submitted', 'under_review', 'accepted', 'waitlisted'])])
+                ->orderByDesc('created_at')
+                ->orderBy('name')
+                ->get();
+
+            if ($tenants->isNotEmpty()) {
+                $databaseSsbList = $tenants->map(function (Tenant $tenant): array {
+                    $location = $tenant->location;
+                    $profile = $tenant->cmsProfile;
+                    $registrationUrl = $profile?->status === CmsPublicationStatus::Published
+                        && $profile->registration_open
+                        && ($profile->registration_deadline === null
+                            || $profile->registration_deadline->isToday()
+                            || $profile->registration_deadline->isFuture())
+                        && ($profile->registration_quota === null
+                            || $tenant->public_registration_applicants_count < $profile->registration_quota)
+                        ? route('tenant-portal.registration.create', ['subdomain' => $tenant->subdomain])
+                        : null;
+                    $registrationAvailable = $registrationUrl !== null;
+                    $trialEnabled = $registrationAvailable
+                        && $profile?->status === CmsPublicationStatus::Published
+                        && $profile->trial_enabled
+                        && ($profile->trial_duration_days ?? 0) > 0;
+
+                    return [
+                        'id' => (string) $tenant->getKey(),
+                        'slug' => $tenant->slug,
+                        'portal_url' => route('tenant-portal.show', ['subdomain' => $tenant->subdomain]),
+                        'name' => $tenant->name,
+                        'regency_code' => filled($tenant->main_regency_code) ? trim((string) $tenant->main_regency_code) : null,
+                        'city' => filled($tenant->main_regency_code) && filled($tenant->main_city)
+                            ? trim((string) $tenant->main_city)
+                            : ($location?->city ?? $tenant->main_city ?? 'Indonesia'),
+                        'province' => filled($tenant->main_province_code) && filled($tenant->main_province)
+                            ? trim((string) $tenant->main_province)
+                            : ($location?->province ?? $tenant->main_province ?? 'Indonesia'),
+                        'homebase' => $location?->name ?? $location?->address ?? $tenant->main_address ?? $tenant->address ?? 'Informasi lokasi belum tersedia',
+                        'ku' => 'Kelompok usia pemain',
+                        'head_coach' => 'Informasi pelatih tersedia di profil',
+                        'active_students' => number_format($tenant->active_students_count, 0, ',', '.') . ' Siswa',
+                        'rating' => $tenant->reviews_avg_rating === null
+                            ? '—'
+                            : number_format((float) $tenant->reviews_avg_rating, 1, '.', ','),
+                        'reviews_count' => $tenant->reviews_count > 0
+                            ? number_format((int) $tenant->reviews_count, 0, ',', '.') . ' ulasan'
+                            : 'Belum ada ulasan',
+                        'badge' => 'TERSEDIA',
+                        'updated_at' => 'Akademi terdaftar di Liga TopSkor',
+                        'tagline' => $tenant->official_nickname ?: 'Pembinaan sepak bola usia dini',
+                        'description' => $tenant->description ?: 'Informasi akademi dan program latihan tersedia melalui profil SSB.',
+                        'registration_url' => $registrationUrl,
+                        'registration_available' => $registrationAvailable,
+                        'trial_enabled' => $trialEnabled,
+                        'trial_duration_days' => $trialEnabled ? $profile->trial_duration_days : null,
+                        'features' => ['Program Pembinaan', 'Jadwal Latihan', 'Profil Akademi'],
+                        'image' => asset('images/landing/sec3.jpg'),
+                        'logo' => TenantLogoStorage::url($tenant->logo_path) ?: asset('images/landing/bb-logo.png'),
+                        'verified' => true,
+                    ];
+                })->all();
+
+                $databaseSsbList = array_values(array_filter(
+                    $databaseSsbList,
+                    fn (array $ssb): bool => $ssb['slug'] !== 'bina-banua',
+                ));
+
+                $ssbList = [$defaultSsbList[0], ...$databaseSsbList];
+            }
+        } catch (Throwable) {
+        }
+
+        $banners = Banner::query()
+            ->visible()
+            ->whereHas('media', fn (Builder $query): Builder => $query->where('collection_name', 'image'))
+            ->with('media')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->limit(5)
+            ->get();
+
+        $newsArticles = NewsArticle::query()
+            ->published()
+            ->with(['category', 'media'])
+            ->orderByDesc('published_at')
+            ->orderByDesc('created_at')
+            ->limit(3)
+            ->get();
+
+        $sponsors = Sponsor::query()
+            ->visible()
+            ->where('show_in_sponsors_section', true)
+            ->whereHas('media', fn (Builder $query): Builder => $query->where('collection_name', 'logo'))
+            ->with('media')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->limit(8)
+            ->get();
+
+        $ecosystemSponsors = Sponsor::query()
+            ->visible()
+            ->where('show_in_ecosystem_strip', true)
+            ->whereHas('media', fn (Builder $query): Builder => $query->where('collection_name', 'logo'))
+            ->with('media')
+            ->orderBy('sort_order')
+            ->orderBy('created_at')
+            ->get();
+
+        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities', 'banners', 'newsArticles', 'sponsors', 'ecosystemSponsors'));
     }
 
     /**
      * Display the detailed profile page for a specific football academy (SSB).
      */
-    public function showSsb(string $slug): View | RedirectResponse
+    public function showSsb(TenantReviewService $reviewService, string $subdomain): View | RedirectResponse
     {
-        $normalizedSlug = strtolower(trim($slug));
-
-        if (
-            in_array($normalizedSlug, ['bina-banua', 'bina-banua-fc', 'bina-bennua', 'bina-bennua-fc', 'bina-banua-football-club', 'bina-bennua-football-club'], true)
-            || str_contains($normalizedSlug, 'banua')
-            || str_contains($normalizedSlug, 'bennua')
-        ) {
-            return redirect()->away('https://staging-ssb.jubelse.com/');
-        }
+        $normalizedSubdomain = strtolower(trim($subdomain));
 
         $database = [
             'young-tigers' => [
@@ -724,6 +870,45 @@ class HomeController extends Controller
             ],
         ];
 
+        try {
+            $tenantQuery = Tenant::query()->where('status', 'active');
+            if (request()->routeIs('tenant-portal.show')) {
+                $tenantQuery->where('subdomain', $normalizedSubdomain);
+            } else {
+                $tenantQuery->where('slug', $normalizedSubdomain);
+            }
+
+            $tenant = $tenantQuery->with(['location', 'cmsProfile'])->first();
+        } catch (Throwable) {
+            $tenant = null;
+        }
+
+        if ($tenant instanceof Tenant) {
+            if (! request()->routeIs('tenant-portal.show')) {
+                return redirect()->route('tenant-portal.show', ['subdomain' => $tenant->subdomain], 301);
+            }
+
+            $profile = $tenant->cmsProfile;
+            $publishedProfile = $profile?->status === CmsPublicationStatus::Published ? $profile : null;
+            $ssb = app(TenantSsbPageData::class)->build($tenant, $publishedProfile);
+            $registrationIsAvailable = $ssb['registration']['is_open'];
+
+            if ($registrationIsAvailable) {
+                $ssb['registration_url'] = route('tenant-portal.registration.create', ['subdomain' => $tenant->subdomain]);
+            }
+
+            return view('ssb-detail', [
+                'ssb' => $ssb,
+                'cmsPreview' => false,
+                'tenant' => $tenant,
+                'hasReviewed' => $reviewService->hasReviewed($tenant, request()->ip()),
+            ]);
+        }
+
+        if (request()->routeIs('tenant-portal.show')) {
+            abort(404);
+        }
+
         // Slug aliases
         $aliases = [
             'young-tigers-football-club' => 'young-tigers',
@@ -733,41 +918,36 @@ class HomeController extends Controller
             'bina-banua-fc' => 'bina-banua',
         ];
 
-        if (isset($aliases[$normalizedSlug])) {
-            $normalizedSlug = $aliases[$normalizedSlug];
+        if (isset($aliases[$normalizedSubdomain])) {
+            $normalizedSubdomain = $aliases[$normalizedSubdomain];
         }
 
-        $ssb = $database[$normalizedSlug] ?? $database['young-tigers'];
+        abort_unless(isset($database[$normalizedSubdomain]), 404);
+
+        $ssb = $database[$normalizedSubdomain];
 
         return view('ssb-detail', compact('ssb'));
     }
 
-    /**
-     * Display the detailed news article page.
-     */
-    public function showNews(string $slug): View
+    public function previewSsb(string $slug, TenantSsbPageData $pageData): View
     {
-        $article = NewsArticles::find($slug);
+        $user = auth()->user();
+        abort_unless($user instanceof User && $user->tenant_id !== null, 403);
 
-        if (! $article) {
-            abort(404, 'Artikel berita tidak ditemukan.');
-        }
+        $tenant = Tenant::query()
+            ->where('slug', strtolower(trim($slug)))
+            ->whereKey($user->tenant_id)
+            ->with(['location', 'cmsProfile'])
+            ->firstOrFail();
 
-        $relatedArticles = NewsArticles::related($article['id'], 2);
-        $allArticles = NewsArticles::all();
+        abort_unless($user->hasRole('admin') || $user->hasPermission('tenant.profile.view') || $user->hasPermission('tenant.profile.update'), 403);
 
-        $currentIndex = 0;
-        foreach ($allArticles as $idx => $art) {
-            if ($art['id'] === $article['id']) {
-                $currentIndex = $idx;
+        $profile = $tenant->cmsProfile;
+        abort_unless($profile instanceof TenantCmsProfile, 404);
 
-                break;
-            }
-        }
-        $totalArticles = count($allArticles);
-        $prevArticle = $allArticles[($currentIndex - 1 + $totalArticles) % $totalArticles];
-        $nextArticle = $allArticles[($currentIndex + 1) % $totalArticles];
-
-        return view('news-detail', compact('article', 'relatedArticles', 'prevArticle', 'nextArticle'));
+        return view('ssb-detail', [
+            'ssb' => $pageData->build($tenant, $profile),
+            'cmsPreview' => true,
+        ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use Guava\Calendar\Contracts\Eventable;
 use Guava\Calendar\ValueObjects\CalendarEvent as CalendarEventValueObject;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
 class TrainingSession extends Model implements Eventable
 {
     use HasFactory;
+    use HasTranslatedAttributes;
     use HasUuids;
     use ManagesRichEditorAttachments;
 
@@ -24,14 +26,68 @@ class TrainingSession extends Model implements Eventable
 
     public const STATUS_CANCELLED = 'cancelled';
 
-    protected $fillable = ['tenant_id', 'schedule_template_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_description', 'status', 'attendance_opened_at', 'attendance_opened_by', 'attendance_closed_at', 'attendance_qr_code', 'notes'];
+    protected $fillable = ['tenant_id', 'schedule_template_id', 'training_period_id', 'squad_id', 'tournament_team_id', 'coach_profile_id', 'session_date', 'start_time', 'end_time', 'location', 'training_focus', 'training_focus_id', 'training_focus_description', 'training_focus_description_id', 'status', 'attendance_opened_at', 'attendance_opened_by', 'attendance_closed_at', 'attendance_qr_code', 'notes', 'notes_id'];
 
-    protected $casts = ['session_date' => 'date', 'attendance_opened_at' => 'datetime', 'attendance_closed_at' => 'datetime'];
+    protected $casts = ['training_focus' => 'array', 'training_focus_description' => 'array', 'notes' => 'array', 'session_date' => 'date', 'attendance_opened_at' => 'datetime', 'attendance_closed_at' => 'datetime'];
 
     /** @return list<string> */
     protected static function richEditorAttachmentAttributes(): array
     {
         return ['training_focus_description'];
+    }
+
+    /** @return array<string, string> */
+    protected static function translatedAttributeFormats(): array
+    {
+        return ['training_focus_description' => 'html'];
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setTrainingFocusAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('training_focus', $value);
+    }
+
+    public function getTrainingFocusIdAttribute(): ?string
+    {
+        return $this->translated('training_focus');
+    }
+
+    public function setTrainingFocusIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('training_focus', $value);
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setTrainingFocusDescriptionAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('training_focus_description', $value);
+    }
+
+    public function getTrainingFocusDescriptionIdAttribute(): ?string
+    {
+        return $this->translated('training_focus_description');
+    }
+
+    public function setTrainingFocusDescriptionIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('training_focus_description', $value);
+    }
+
+    /** @param string|array{id?: string|null, en?: string|null}|null $value */
+    public function setNotesAttribute(string | array | null $value): void
+    {
+        $this->setTranslatedAttribute('notes', $value);
+    }
+
+    public function getNotesIdAttribute(): ?string
+    {
+        return $this->translated('notes');
+    }
+
+    public function setNotesIdAttribute(?string $value): void
+    {
+        $this->setTranslatedAttribute('notes', $value);
     }
 
     public function tenant(): BelongsTo
@@ -106,7 +162,7 @@ class TrainingSession extends Model implements Eventable
             ->allDay()
             ->backgroundColor($color)
             ->textColor('#ffffff')
-            ->extendedProp('trainingFocus', $this->training_focus)
+            ->extendedProp('trainingFocus', $this->training_focus_id)
             ->extendedProp('attendanceStatus', $this->attendanceStatus())
             ->classNames([
                 'ssb-training-session-event',

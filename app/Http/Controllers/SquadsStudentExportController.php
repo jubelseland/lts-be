@@ -18,12 +18,18 @@ final class SquadsStudentExportController extends Controller
             && $user->tenant_id !== null
             && ($user->hasRole('admin') || $user->hasPermission('squad.view')), 403);
 
-        $requestedIds = collect($request->input('squads', []))
+        $validated = $request->validate([
+            'squads' => ['nullable', 'array'],
+            'squads.*' => ['string'],
+        ]);
+
+        $requestedIds = collect($validated['squads'] ?? [])
             ->filter(fn (mixed $id): bool => is_string($id) && filled($id))
             ->values();
 
         $query = SquadResource::getEloquentQuery()
-            ->orderBy('name');
+            ->select(['id', 'tenant_id', 'age_class_id', 'name'])
+            ->with('ageClass:id,name,age');
 
         if ($requestedIds->isNotEmpty()) {
             $query->whereIn('id', $requestedIds->all());

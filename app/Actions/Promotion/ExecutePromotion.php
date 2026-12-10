@@ -19,16 +19,17 @@ final class ExecutePromotion
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin menjalankan promotion', 403);
         }
 
-        $existing = PromotionRun::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->where('idempotency_key', $data['idempotency_key'])
-            ->first();
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
         return DB::transaction(function () use ($user, $data): PromotionRun {
+            $existing = PromotionRun::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereDate('effective_date', $data['effective_date'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                throw new ApiException('PROMOTION_ALREADY_EXECUTED', 'Kenaikan untuk tanggal tersebut sudah pernah dijalankan', 409);
+            }
+
             $overrides = collect($data['overrides'] ?? [])
                 ->mapWithKeys(fn (array $override): array => [$override['student_id'] => $override['squad_id']])
                 ->all();
@@ -97,7 +98,6 @@ final class ExecutePromotion
             return PromotionRun::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'effective_date' => $data['effective_date'],
-                'idempotency_key' => $data['idempotency_key'],
                 'executed_by' => $user->id,
                 'executed_at' => now(),
                 'promoted_count' => count($summary['promoted']),

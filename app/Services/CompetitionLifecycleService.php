@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\CompetitionBracketStatus;
+use App\Enums\CompetitionEntryStatus;
+use App\Enums\CompetitionStatus;
+use App\Enums\CompetitionType;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CompetitionLifecycleService
+{
+    public function transition(Competition $competition, CompetitionStatus $target): Competition
+    {
+        return DB::transaction(function () use ($competition, $target): Competition {
+            $record = Competition::query()->lockForUpdate()->whereKey((string) $competition->getKey())->firstOrFail();
+
+            if (! $record->status->canTransitionTo($target)) {
+                throw ValidationException::withMessages(['status' => 'Perubahan status kompetisi tidak diperbolehkan.']);
+            }
+
+            if ($record->type === CompetitionType::Tournament && $target === CompetitionStatus::Registration
+                && (! $record->categories()->where('is_active', true)->exists()
+                    || $record->categories()->where('is_active', true)->where(fn ($query) => $query->whereNull('competition_template_id')->orWhereNull('team_limit'))->exists())) {
+                throw ValidationException::withMessages(['status' => 'Sebelum membuka pendaftaran CUP, tambahkan kelompok usia dan tentukan template serta batas tim untuk setiap kelompok usia aktif.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
+                && CompetitionEntry::query()
+                    ->whereIn('status', [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview])
+                    ->whereHas('category', fn (Builder $query): Builder => $query->where('competition_id', $record->getKey()))
+                    ->exists()) {
+                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada pendaftaran yang menunggu peninjauan.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
+                && $record->type === CompetitionType::Tournament
+                && $record->categories()->where('is_active', true)
+                    ->whereHas('entries', fn ($query) => $query->approved(), '>=', 2)
+                    ->whereDoesntHave('bracket', fn ($query) => $query->where('status', CompetitionBracketStatus::Locked->value))
+                    ->exists()) {
+                throw ValidationException::withMessages(['status' => 'Kunci bagan CUP setiap kelompok usia aktif yang memiliki minimal dua tim disetujui sebelum kompetisi dimulai.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
+                && $record->hasPendingRosterVerification()) {
+                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada roster peserta yang menunggu verifikasi.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
+                && $record->hasUnassignedApprovedEntriesInGroupedCategories()) {
+                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada peserta disetujui dalam kategori bergrup yang belum ditetapkan.']);
+            }
+
+            if ($record->status === CompetitionStatus::Active && $target === CompetitionStatus::Completed
+                && $record->hasMatchesWithoutConfirmedResults()) {
+                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat diselesaikan selama masih ada pertandingan aktif tanpa hasil resmi terkonfirmasi.']);
+            }
+
+            $record->status = $target;
+            $record->authorizeLifecycleTransition();
+            $record->save();
+
+            return $record;
+        });
+    }
+}

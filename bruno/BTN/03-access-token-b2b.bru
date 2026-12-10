@@ -1,0 +1,32 @@
+meta {
+  name: BTN DEV Access Token B2B (Manual)
+  type: http
+  seq: 1
+}
+
+post {
+  url: https://devapi.btn.co.id/snap/v1/access-token/b2b
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  X-CLIENT-KEY: 9f382286-efa3-4fe1-bfed-8417094dd6be
+  X-TIMESTAMP: 2026-10-19T16:58:22+07:00
+  X-SIGNATURE: IGBUy9629Z/1c8TArcsijIOVwDAh7OKJD1QOQcHPaRtiSH618+TeWXnlSkYpYXzpj8MAq+FObFlS+pviX18AOoBQ2eR1/rExhqdBAbEweIJB0rqqNHMbJPLzlD50G4B0n5ljCjjA5f8FJr3+f3vf0ehRJqELownSimcjUzUDb07GtIXfgvQ0N3btHRwil1aVEqGgrmhwJOhaj4swesw73augwxcce7divrRn/RvpG+ELLW6Cs8GV+gmJ7oL6JttzQYyKwv8v2kjbkjejF3clsU1piokz1nZldLhYJHnPLXLaCINXLVwL1TDdyYu5Z0SDPzDAxYa88AGrMmTQ3BeW7Q==
+  Origin: http://ssb.test
+}
+
+body:json {
+  {
+    "grantType": "client_credentials",
+    "additionalInfo": {}
+  }
+}
+
+docs {
+  Request manual untuk mengambil access token BTN DEV.
+  Isi X-TIMESTAMP dan X-SIGNATURE dengan nilai baru sebelum setiap pengiriman.
+}

@@ -10,7 +10,7 @@
 
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
     <div
-        class="lts-role-permissions-table"
+        class="ssb-role-permissions-table"
         x-data="{
             state: $wire.{{ $applyStateBindingModifiers("\$entangle('{$statePath}')") }},
             moduleIsFullySelected(moduleIndex) {
@@ -37,8 +37,8 @@
             },
         }"
     >
-        <div class="lts-role-permissions-table__scroll">
-            <table class="lts-role-permissions-table__grid">
+        <div class="ssb-role-permissions-table__scroll">
+            <table class="ssb-role-permissions-table__grid">
                 <thead>
                     <tr>
                         <th scope="col">Modul Sidebar</th>
@@ -49,24 +49,24 @@
                 <tbody>
                     @foreach ($rows as $index => $row)
                         <tr wire:key="role-permission-module-{{ $index }}">
-                            <td class="lts-role-permissions-table__module">
+                            <td class="ssb-role-permissions-table__module">
                                 {{ $row['module'] }}
                             </td>
-                            <td class="lts-role-permissions-table__access">
-                                <div class="lts-role-permissions-table__features">
+                            <td class="ssb-role-permissions-table__access">
+                                <div class="ssb-role-permissions-table__features">
                                     @foreach ($row['features'] as $featureIndex => $feature)
                                         @if (filled($feature['feature'] ?? null) && is_array($feature['access_options'] ?? null) && $feature['access_options'] !== [])
-                                            <div class="lts-role-permissions-table__feature">
-                                                <span class="lts-role-permissions-table__feature-name">
+                                            <div class="ssb-role-permissions-table__feature">
+                                                <span class="ssb-role-permissions-table__feature-name">
                                                     {{ $feature['feature'] }}
                                                 </span>
                                                 @foreach ($feature['access_options'] as $permissionId => $label)
-                                                    <label class="lts-role-permissions-table__option">
+                                                    <label class="ssb-role-permissions-table__option">
                                                         <input
                                                             type="checkbox"
                                                             value="{{ $permissionId }}"
                                                             x-model="state[{{ $index }}].features[{{ $featureIndex }}].access"
-                                                            class="lts-role-permissions-table__checkbox"
+                                                            class="ssb-role-permissions-table__checkbox"
                                                         >
                                                         <span>{{ $label }}</span>
                                                     </label>
@@ -76,14 +76,14 @@
                                     @endforeach
                                 </div>
                             </td>
-                            <td class="lts-role-permissions-table__all">
-                                <label class="lts-role-permissions-table__toggle">
+                            <td class="ssb-role-permissions-table__all">
+                                <label class="ssb-role-permissions-table__toggle">
                                     <input
                                         type="checkbox"
                                         :checked="moduleIsFullySelected({{ $index }})"
                                         x-on:change="toggleModule({{ $index }}, $event.target.checked)"
                                         aria-label="Aktifkan semua akses modul {{ $row['module'] }}"
-                                        class="lts-role-permissions-table__checkbox"
+                                        class="ssb-role-permissions-table__checkbox"
                                     >
                                     <span>Aktifkan semua</span>
                                 </label>

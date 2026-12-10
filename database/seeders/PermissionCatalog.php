@@ -5,7 +5,7 @@ namespace Database\Seeders;
 final class PermissionCatalog
 {
     /** @var list<string> */
-    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'notification'];
+    private const CONTENT_MANAGEMENT_MODULES = ['announcement', 'home_banner', 'gallery', 'notification'];
 
     /** @var array<string, list<string>> */
     private const GROUPS = [
@@ -63,12 +63,14 @@ final class PermissionCatalog
         'finance_bill' => ['finance_bill.view', 'finance_bill.create', 'finance_bill.update', 'finance_bill.cancel'],
         'scholarship' => ['scholarship.view', 'scholarship.manage'],
         'finance_payment' => ['finance_payment.view', 'finance_payment.record'],
+        'payment_method' => ['payment_method.view', 'payment_method.manage'],
         'marketplace.category' => ['marketplace.category.view', 'marketplace.category.manage'],
         'marketplace.product' => ['marketplace.product.view', 'marketplace.product.manage', 'marketplace.product.stock_update'],
         'marketplace.order' => ['marketplace.order.view', 'marketplace.order.complete'],
         'marketplace.qris' => ['marketplace.qris.view', 'marketplace.qris.manage'],
         'announcement' => ['announcement.view', 'announcement.create', 'announcement.update', 'announcement.delete', 'announcement.publish'],
         'home_banner' => ['home_banner.view', 'home_banner.create', 'home_banner.update', 'home_banner.delete'],
+        'gallery' => ['gallery.view', 'gallery.create', 'gallery.update', 'gallery.delete'],
         'notification' => ['notification.view'],
     ];
 
@@ -121,7 +123,7 @@ final class PermissionCatalog
             'dashboard.view', 'age_class.view', 'student.view', 'squad.view', 'schedule.view', 'session.view', 'session.update',
             'session.complete', 'session.attendance.open', 'session.attendance.view',
             'session.attendance.close', 'training_period.view', 'calendar.view', 'student_attendance.view',
-            'student_attendance.create', 'student_attendance.update', 'student_leave.view', 'student_leave.review',
+            'student_attendance.create', 'student_attendance.update', 'student_attendance.override', 'student_leave.view', 'student_leave.review',
             'report.view', 'achievement_type.view', 'achievement.view', 'tournament.view', 'tournament.match.view',
             'injury.view', 'injury.update',
         ];

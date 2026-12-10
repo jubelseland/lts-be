@@ -1,11 +1,11 @@
 meta {
-  name: Remove Push Token
+  name: Remove Push Registration
   type: http
   seq: 20
 }
 
 delete {
-  url: {{baseUrl}}{{apiBasePath}}/pwa/push-tokens/{{pushTokenId}}
+  url: {{baseUrl}}{{apiBasePath}}/pwa/push-tokens/{{pushRegistrationId}}
   body: none
   auth: none
 }
@@ -13,5 +13,10 @@ delete {
 headers {
   Accept: application/json
   Authorization: Bearer {{token}}
+}
+
+docs {
+  Menonaktifkan registration milik user yang sedang login.
+  Gunakan pushRegistrationId dari response request Register Push Token.
 }
 

@@ -19,11 +19,24 @@ class SetSingleTenant
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        $tenant = $user instanceof User
-            ? $user->tenant
-            : Tenant::query()->first();
+        if ($user instanceof User) {
+            $user->loadMissing([
+                'tenant.settings',
+                'student:id,user_id,name',
+                'employee:id,user_id,full_name',
+            ]);
+            $user->load('roles');
+        }
 
-        abort_unless($tenant instanceof Tenant, 404);
+        $tenant = $user instanceof User ? $user->tenant : Tenant::query()->first();
+
+        if (! $tenant instanceof Tenant) {
+            if ($user === null && ($request->routeIs('filament.ssb.auth.*') || $request->is('livewire/*') || $request->is('livewire-*/*'))) {
+                return $next($request);
+            }
+
+            abort(404);
+        }
 
         Filament::setTenant($tenant, isQuiet: true);
 

@@ -1,0 +1,40 @@
+meta {
+  name: BTN Outbound Inquiry VA (Haris Riyoni Bill)
+  type: http
+  seq: 4
+}
+
+post {
+  url: https://devapi.btn.co.id/snap/v1/transfer-va/inquiry-va
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3NfdG9rZW4iOiIzMnMxN3paMDFKa1F3M01RRTR2ZGRnUE83N3cyMjZyN3RkZ2lSUzNLeFN6SjhUQmtTejUxMXgiLCJ0b2tlbl90eXBlIjoiQmVhcmVyIiwiZXhwaXJlc19pbiI6OTAwLCJzY29wZSI6InJlc291cmNlLldSSVRFIHJlc291cmNlLlJFQUQifQ.8bArz--W3Y4PK5Ml5tHHqhPMDj-Uoc8fkDRVAYUpEb0
+  X-TIMESTAMP: 2026-10-19T17:00:36+07:00
+  X-SIGNATURE: jreL8MX7ZeybzOzXfRMkdHdoM5/3F5A6NkabFnNVp5d2RlRCJsERizMG3nnCcryGrwYK0XKQju+77Q/YWRYTog==
+  X-PARTNER-ID: 4b8dd5ba-a07c-47f6-9399-92ba50fa63e9
+  X-EXTERNAL-ID: 20261019170036C4
+  CHANNEL-ID: 02030
+  Origin: http://ssb.test
+}
+
+body:json {
+  {
+    "partnerServiceId": "96788",
+    "customerNo": "085860149271",
+    "virtualAccountNo": "96788085860149271",
+    "trxId": "3076144673459850283"
+  }
+}
+
+docs {
+  Inquiry VA manual untuk bill Haris Riyoni.
+  Ganti Authorization, X-TIMESTAMP, X-SIGNATURE, dan X-EXTERNAL-ID dengan
+  nilai baru sebelum klik Send. Nilai partnerServiceId mengikuti contoh padding
+  PDF BTN; jika BTN DEV menolak formatnya, minta format terdaftar dari BTN.
+  Tidak ada script otomatis pada request ini.
+}

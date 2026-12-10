@@ -3,21 +3,28 @@
 namespace App\Imports;
 
 use App\Actions\Student\CreateStudentWithAccount;
+use App\Imports\Contracts\PreviewableImport;
 use App\Models\User;
 use App\Support\EmailNormalizer;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithValidation;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Throwable;
 
-final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
+final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollection, WithHeadingRow, WithMultipleSheets, WithValidation
 {
     private int $importedRows = 0;
 
@@ -32,27 +39,45 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
 
         DB::transaction(function () use ($action, $rows): void {
             foreach ($rows as $row) {
-                $data = [
-                    'name' => $row['nama_lengkap'],
-                    'birth_date' => $row['tanggal_lahir'],
-                    'birth_place' => $row['tempat_lahir'] ?? null,
-                    'religion' => $this->normalizeReligion($row['agama'] ?? null),
-                    'nik' => $row['nik'] ?? null,
-                    'nisn' => $row['nisn'] ?? null,
-                    'gender' => $row['jenis_kelamin'] ?? null,
-                    'address' => $row['alamat'] ?? null,
-                    'phone' => $row['no_telp'] ?? null,
-                    'join_date' => $row['tanggal_bergabung'] ?? null,
-                    'registration_status' => $row['status_pendaftaran'] ?? 'submitted',
-                    'player_status' => $row['status_pemain'] ?? 'pending',
-                    'account_mode' => 'create',
-                    'account_email' => $row['email_akun'] ?? null,
-                ];
-
-                $action($this->actor, $data);
+                $action($this->actor, $this->attributesFromRow($row));
                 $this->importedRows++;
             }
         });
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function importPreparedRows(array $rows): ImportResult
+    {
+        $action = app(CreateStudentWithAccount::class);
+        $imported = 0;
+        $failures = [];
+
+        foreach ($rows as $index => $row) {
+            try {
+                DB::transaction(fn () => $action($this->actor, $this->attributesFromRow($row)));
+                $imported++;
+            } catch (ValidationException $exception) {
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => collect($exception->errors())->flatten()->first() ?? 'Data siswa tidak dapat disimpan.',
+                ];
+            } catch (Throwable $exception) {
+                Log::error('Student import row failed.', ['row_number' => $index + 2, 'exception' => $exception]);
+
+                $failures[] = [
+                    'index' => $index,
+                    'row_number' => $index + 2,
+                    'message' => 'Data siswa tidak dapat disimpan. Silakan coba lagi.',
+                ];
+            }
+        }
+
+        $this->importedRows += $imported;
+
+        return new ImportResult($imported, $failures);
     }
 
     /** @return array<int, object> */
@@ -97,7 +122,7 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
     {
         return [
             'nama_lengkap' => ['required', 'string', 'max:150'],
-            'tanggal_lahir' => ['required', 'date'],
+            'tanggal_lahir' => ['required', 'date_format:Y-m-d'],
             'tempat_lahir' => ['nullable', 'string', 'max:150'],
             'agama' => ['nullable', 'string', 'max:50'],
             'nik' => [
@@ -116,10 +141,8 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
             ],
             'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
             'alamat' => ['nullable', 'string'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'tanggal_bergabung' => ['nullable', 'date'],
-            'status_pendaftaran' => [Rule::in(['draft', 'submitted', 'under_review', 'accepted', 'rejected', 'waitlisted'])],
-            'status_pemain' => [Rule::in(['pending', 'active', 'inactive', 'alumni'])],
+            'no_telp' => ['required', 'string', 'max:30'],
+            'tanggal_bergabung' => ['nullable', 'date_format:Y-m-d'],
             'email_akun' => [
                 'nullable',
                 'email',
@@ -136,6 +159,9 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         return [
             '*.nama_lengkap.required' => 'Nama lengkap siswa wajib diisi.',
             '*.tanggal_lahir.required' => 'Tanggal lahir siswa wajib diisi.',
+            '*.no_telp.required' => 'Nomor telepon siswa wajib diisi.',
+            '*.tanggal_lahir.date_format' => 'Tanggal lahir harus berupa tanggal Excel atau format YYYY-MM-DD. Jangan gunakan format tanggal teks lain yang ambigu.',
+            '*.tanggal_bergabung.date_format' => 'Tanggal bergabung harus berupa tanggal Excel atau format YYYY-MM-DD.',
             '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',
             '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
             '*.nisn.unique' => 'NISN sudah digunakan oleh siswa lain.',
@@ -193,13 +219,64 @@ final class StudentImport implements SkipsEmptyRows, ToCollection, WithHeadingRo
         return $this->importedRows;
     }
 
+    public static function defaultPasswordFromBirthDate(string $birthDate): string
+    {
+        return Carbon::parse($birthDate)->format('dmy');
+    }
+
+    /**
+     * @param  Collection<string, mixed>|array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function attributesFromRow(Collection | array $row): array
+    {
+        return [
+            'name' => $row['nama_lengkap'],
+            'birth_date' => $row['tanggal_lahir'],
+            'birth_place' => $row['tempat_lahir'] ?? null,
+            'religion' => $this->normalizeReligion($row['agama'] ?? null),
+            'nik' => $row['nik'] ?? null,
+            'nisn' => $row['nisn'] ?? null,
+            'gender' => $row['jenis_kelamin'] ?? null,
+            'address' => $row['alamat'] ?? null,
+            'phone' => $row['no_telp'] ?? null,
+            'join_date' => $row['tanggal_bergabung'] ?? null,
+            'registration_status' => 'accepted',
+            'player_status' => 'active',
+            'account_mode' => 'create',
+            'account_email' => $row['email_akun'] ?? null,
+            'account_password' => self::defaultPasswordFromBirthDate((string) $row['tanggal_lahir']),
+        ];
+    }
+
     private function normalizeDate(mixed $value): mixed
     {
-        if (is_numeric($value)) {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        if (is_int($value) || is_float($value)) {
             return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
         }
 
-        return $value;
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return $value;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        $errors = DateTimeImmutable::getLastErrors();
+
+        if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+            return $value;
+        }
+
+        return $date->format('Y-m-d');
     }
 
     private function normalizeString(mixed $value): ?string

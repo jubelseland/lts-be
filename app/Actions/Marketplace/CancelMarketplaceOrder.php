@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\NotificationService;
@@ -44,6 +45,12 @@ final class CancelMarketplaceOrder
                         ->whereKey($item->marketplace_product_variant_size_id)
                         ->lockForUpdate()
                         ->increment('stock_quantity', $item->quantity);
+                } elseif ($item->marketplace_product_size_id !== null) {
+                    MarketplaceProductSize::query()
+                        ->where('tenant_id', $buyer->tenant_id)
+                        ->whereKey($item->marketplace_product_size_id)
+                        ->lockForUpdate()
+                        ->increment('stock_quantity', $item->quantity);
                 } else {
                     MarketplaceProduct::query()
                         ->where('tenant_id', $buyer->tenant_id)
@@ -66,7 +73,7 @@ final class CancelMarketplaceOrder
             ->implode(', ');
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $buyer->tenant_id),
+            $this->notifications->marketplaceOrderReviewers((string) $buyer->tenant_id),
             'marketplace_order_cancelled',
             ['id' => 'Pesanan dibatalkan · ' . $buyerName, 'en' => 'Order cancelled · ' . $buyerName],
             ['id' => 'Siswa ' . $buyerName . ' membatalkan pesanan ' . $order->order_number . '.', 'en' => 'Student ' . $buyerName . ' cancelled order ' . $order->order_number . '.'],

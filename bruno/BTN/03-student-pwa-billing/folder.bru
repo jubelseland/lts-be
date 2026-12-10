@@ -1,0 +1,15 @@
+meta {
+  name: Student PWA Billing via BTN
+  seq: 2
+}
+
+docs {
+  Salinan request PWA Student Billing yang terhubung ke BTN Create VA. Base URL
+  mengarah ke backend SSB ({{baseUrl}}), bukan BTN. Request memakai Sanctum token
+  dan X-Active-Actor: student seperti koleksi 10-student/09-finance.
+  
+  POST 03-create-btn-va dapat mengirim Create VA ke BTN apabila BTN provider
+  diaktifkan pada backend. Gunakan hanya local/DEV dengan data dummy yang
+  diotorisasi. GET payment status bersifat read-only. Contoh ini tidak dijalankan
+  otomatis.
+}

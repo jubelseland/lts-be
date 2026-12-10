@@ -64,36 +64,19 @@ return new class extends Migration
             DB::statement("ALTER TABLE {$table} DROP CONSTRAINT IF EXISTS {$constraint}");
         }
 
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            foreach ([
-                'users_tenant_username_unique',
-                'users_tenant_email_unique',
-                'students_tenant_player_number_unique',
-                'students_tenant_nik_unique',
-                'students_tenant_nisn_unique',
-                'student_memberships_one_active_unique',
-                'coach_assignments_one_active_head_unique',
-                'coach_assignments_one_active_pair_unique',
-                'progression_rules_one_active_from_unique',
-                'training_periods_one_active_unique',
-            ] as $index) {
-                DB::statement("DROP INDEX IF EXISTS {$index}");
-            }
-        } else {
-            foreach ([
-                ['users', 'users_tenant_username_unique'],
-                ['users', 'users_tenant_email_unique'],
-                ['students', 'students_tenant_player_number_unique'],
-                ['students', 'students_tenant_nik_unique'],
-                ['students', 'students_tenant_nisn_unique'],
-            ] as [$tbl, $idx]) {
-                try {
-                    Schema::table($tbl, function (Blueprint $table) use ($idx): void {
-                        $table->dropUnique($idx);
-                    });
-                } catch (Throwable) {
-                }
-            }
+        foreach ([
+            'users_tenant_username_unique',
+            'users_tenant_email_unique',
+            'students_tenant_player_number_unique',
+            'students_tenant_nik_unique',
+            'students_tenant_nisn_unique',
+            'student_memberships_one_active_unique',
+            'coach_assignments_one_active_head_unique',
+            'coach_assignments_one_active_pair_unique',
+            'progression_rules_one_active_from_unique',
+            'training_periods_one_active_unique',
+        ] as $index) {
+            DB::statement("DROP INDEX IF EXISTS {$index}");
         }
     }
 
@@ -153,23 +136,15 @@ return new class extends Migration
             DB::statement($check);
         }
 
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            DB::statement('CREATE UNIQUE INDEX users_tenant_username_unique ON users (tenant_id, username) WHERE username IS NOT NULL');
-            DB::statement('CREATE UNIQUE INDEX users_tenant_email_unique ON users (tenant_id, email) WHERE email IS NOT NULL');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_player_number_unique ON students (tenant_id, player_number) WHERE player_number IS NOT NULL');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_nik_unique ON students (tenant_id, nik) WHERE nik IS NOT NULL');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_nisn_unique ON students (tenant_id, nisn) WHERE nisn IS NOT NULL');
-            DB::statement("CREATE UNIQUE INDEX student_memberships_one_active_unique ON student_squad_memberships (tenant_id, student_id) WHERE status = 'active'");
-            DB::statement("CREATE UNIQUE INDEX coach_assignments_one_active_head_unique ON coach_squad_assignments (tenant_id, squad_id) WHERE is_active = true AND assignment_type = 'head'");
-            DB::statement('CREATE UNIQUE INDEX coach_assignments_one_active_pair_unique ON coach_squad_assignments (tenant_id, coach_profile_id, squad_id) WHERE is_active = true');
-            DB::statement('CREATE UNIQUE INDEX progression_rules_one_active_from_unique ON squad_progression_rules (tenant_id, from_squad_id) WHERE is_active = true');
-            DB::statement('CREATE UNIQUE INDEX training_periods_one_active_unique ON training_periods (tenant_id) WHERE is_active = true');
-        } else {
-            DB::statement('CREATE UNIQUE INDEX users_tenant_username_unique ON users (tenant_id, username)');
-            DB::statement('CREATE UNIQUE INDEX users_tenant_email_unique ON users (tenant_id, email)');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_player_number_unique ON students (tenant_id, player_number)');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_nik_unique ON students (tenant_id, nik)');
-            DB::statement('CREATE UNIQUE INDEX students_tenant_nisn_unique ON students (tenant_id, nisn)');
-        }
+        DB::statement('CREATE UNIQUE INDEX users_tenant_username_unique ON users (tenant_id, username) WHERE username IS NOT NULL');
+        DB::statement('CREATE UNIQUE INDEX users_tenant_email_unique ON users (tenant_id, email) WHERE email IS NOT NULL');
+        DB::statement('CREATE UNIQUE INDEX students_tenant_player_number_unique ON students (tenant_id, player_number) WHERE player_number IS NOT NULL');
+        DB::statement('CREATE UNIQUE INDEX students_tenant_nik_unique ON students (tenant_id, nik) WHERE nik IS NOT NULL');
+        DB::statement('CREATE UNIQUE INDEX students_tenant_nisn_unique ON students (tenant_id, nisn) WHERE nisn IS NOT NULL');
+        DB::statement("CREATE UNIQUE INDEX student_memberships_one_active_unique ON student_squad_memberships (tenant_id, student_id) WHERE status = 'active'");
+        DB::statement("CREATE UNIQUE INDEX coach_assignments_one_active_head_unique ON coach_squad_assignments (tenant_id, squad_id) WHERE is_active = true AND assignment_type = 'head'");
+        DB::statement('CREATE UNIQUE INDEX coach_assignments_one_active_pair_unique ON coach_squad_assignments (tenant_id, coach_profile_id, squad_id) WHERE is_active = true');
+        DB::statement('CREATE UNIQUE INDEX progression_rules_one_active_from_unique ON squad_progression_rules (tenant_id, from_squad_id) WHERE is_active = true');
+        DB::statement('CREATE UNIQUE INDEX training_periods_one_active_unique ON training_periods (tenant_id) WHERE is_active = true');
     }
 };

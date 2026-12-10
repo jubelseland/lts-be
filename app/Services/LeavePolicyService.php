@@ -52,7 +52,7 @@ final class LeavePolicyService
 
         throw new ApiException(
             'LEAVE_DAILY_LIMIT',
-            'Anda sudah mengajukan izin hari ini. Pengajuan berikutnya dapat dilakukan besok.',
+            'Anda sudah mengajukan izin hari ini (' . $today->toDateString() . '). Pengajuan berikutnya dapat dilakukan pada ' . $today->addDay()->toDateString() . '.',
             409,
             [
                 'leave_type' => $leaveType,

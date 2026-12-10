@@ -3,9 +3,11 @@
     use Guava\Calendar\Enums\Context;
     use Filament\Support\Facades\FilamentColor;
     use Filament\Support\View\Components\ButtonComponent;
+
+    $pollingAllowed = ! session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY);
 @endphp
 
-<x-filament-widgets::widget wire:poll.10s="refreshRecords">
+<x-filament-widgets::widget class="fi-wi-training-session-calendar" :wire:poll.10s="$pollingAllowed ? 'refreshRecords' : null">
     <x-filament::section
         :after-header="$this->getCachedHeaderActionsComponent()"
         :footer="$this->getCachedFooterActionsComponent()"
@@ -107,6 +109,7 @@
 
         <div
             wire:ignore
+            wire:key="training-session-calendar-{{ $selectedAgeClassId ?: 'none' }}-{{ $selectedSquadId ?: 'none' }}"
             data-calendar-widget
             data-training-session-calendar
             data-notification-session-id="{{ $notificationSessionId }}"
@@ -140,7 +143,9 @@
                     $this->isNoEventsClickEnabled()
                 ),
 
-                dateClickEnabled: false,
+                dateClickEnabled: @js(
+                    $this->isDateClickEnabled()
+                ),
 
                 dateSelectEnabled: @js(
                     $this->isDateSelectEnabled()

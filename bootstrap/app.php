@@ -18,9 +18,15 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
+        then: static function (Application $application): void {
+            require $application->basePath('routes/btn.php');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '172.16.9.0/24');
+        $middleware->trustProxies(at: [
+            '172.16.9.0/24',
+            '172.16.10.0/24',
+        ]);
         $middleware->alias([
             'tenant' => EnsureTenant::class,
             'api-access' => EnsureApiAccess::class,

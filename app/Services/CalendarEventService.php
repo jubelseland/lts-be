@@ -81,7 +81,7 @@ class CalendarEventService
 
     private function cancelAffectedSessions(CalendarEvent $event): void
     {
-        if (! $event->affects_training) {
+        if ($event->type !== CalendarEvent::TYPE_HOLIDAY && ! $event->affects_training) {
             return;
         }
 

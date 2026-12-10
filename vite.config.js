@@ -7,13 +7,15 @@ export default defineConfig({
         laravel({
             input: [
                 'resources/css/app.css',
+                'resources/css/marketing.css',
                 'resources/js/app.js',
+                'resources/js/filament-firebase-messaging.js',
+                'resources/js/lts-tenant-switcher.js',
                 'resources/js/landing.js',
                 'resources/css/filament/admin/theme.css',
+                'resources/css/filament/lts/theme.css',
                 'resources/css/filament/ssb/theme.css',
                 'resources/js/ssb-tour.js',
-                'resources/js/ssb-google-map-picker.js',
-                'resources/js/training-session-calendar.js',
             ],
             refresh: [
                 ...refreshPaths,

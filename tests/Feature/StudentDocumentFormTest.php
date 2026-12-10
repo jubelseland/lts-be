@@ -28,7 +28,11 @@ test('student document upload form only asks for type and file', function (): vo
         ->and($documentType->getOptions())
         ->toBe(StudentDocument::documentTypeOptions())
         ->and($file)
-        ->toBeInstanceOf(FileUpload::class);
+        ->toBeInstanceOf(FileUpload::class)
+        ->and($file->isPreviewable())
+        ->toBeFalse()
+        ->and($file->shouldFetchFileInformation())
+        ->toBeTrue();
 });
 
 test('student document web form uses the English WNA document types', function (): void {

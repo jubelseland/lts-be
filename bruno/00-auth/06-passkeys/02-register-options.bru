@@ -1,0 +1,20 @@
+meta {
+  name: Passkey Register Options
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiBasePath}}/auth/passkeys/register/options
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+}
+
+docs {
+  Membutuhkan token hasil login password. Ceremony registrasi tetap dijalankan di browser PWA dengan navigator.credentials.create().
+}

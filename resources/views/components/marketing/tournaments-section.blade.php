@@ -57,10 +57,9 @@
     ];
 @endphp
 
-{{-- SECTION 4: KOMPETISI & TURNAMEN (SOLID WHITE #FFFFFF) --}}
 <section
     id="turnamen"
-    class="landing-reveal scroll-mt-28 relative z-30 bg-[#FFFFFF] py-20 sm:py-28 overflow-hidden"
+    class="landing-reveal scroll-mt-28 relative bg-white py-20 sm:py-28 overflow-hidden"
     data-landing-reveal
     x-data="{
         activeFilter: 'all',
@@ -78,12 +77,22 @@
         <div class="absolute bottom-10 left-10 size-80 rounded-full bg-rose-100/40 blur-3xl"></div>
     </div>
 
+    {{-- FULL-WIDTH Sky and Clouds Animation Banner across Section Header --}}
+    <x-marketing.headline-clouds variant="light" class="pointer-events-none absolute top-0 inset-x-0 h-[480px] sm:h-[540px] md:h-[580px] z-0" />
+
     <div class="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {{-- Section Header --}}
         <div class="relative text-center max-w-3xl mx-auto py-2" data-headline-reveal>
             <div class="relative z-10">
                 {{-- Eyebrow Badge --}}
-                <x-marketing.brush-badge text="Ajang Prestasi Resmi" class="mb-4" />
+                <div class="reveal-badge inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#293B91]/10 via-[#293B91]/5 to-[#C91D2E]/10 px-4 py-1.5 border border-[#293B91]/15 mb-4 shadow-2xs">
+                    <svg class="size-4 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" />
+                    </svg>
+                    <span class="text-xs font-extrabold uppercase tracking-widest bg-gradient-to-r from-[#293B91] to-[#C91D2E] bg-clip-text text-transparent">
+                        Ajang Prestasi Resmi
+                    </span>
+                </div>
 
                 {{-- Headline 1 --}}
                 <h2 class="reveal-title text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-[#172033] leading-[1.15] uppercase">

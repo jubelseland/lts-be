@@ -52,6 +52,10 @@ class ManageMarketplaceOrders extends ManageTenantRecords
             $filters['payment_method'] = ['value' => data_get($this->tableFilters, 'payment_method.value')];
         }
 
+        if (filled(data_get($this->tableFilters, 'product.value'))) {
+            $filters['product'] = ['value' => data_get($this->tableFilters, 'product.value')];
+        }
+
         return $filters;
     }
 }

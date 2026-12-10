@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Injuries\RelationManagers;
 
+use App\Filament\App\Resources\InjuryReferrals\InjuryReferralResource;
 use App\Models\HealthPartner;
 use App\Models\Injury;
 use App\Models\InjuryReferral;
@@ -21,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -48,10 +50,17 @@ class InjuryReferralsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('healthPartner.name')->label('Mitra kesehatan')->searchable(),
-                TextColumn::make('referral_date')->label('Tanggal rujuk')->date(),
-                TextColumn::make('status')->label('Status')->badge(),
+                TextColumn::make('referral_date')->label('Tanggal rujuk')->date()->sortable(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): string => InjuryReferralResource::statusLabels()[$state] ?? '-')
+                    ->badge()
+                    ->color(fn (?string $state): string => InjuryReferralResource::statusColor($state)),
                 TextColumn::make('follow_up_notes')->label('Tindak lanjut')->limit(40)->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->orderByDesc('injury_referrals.referral_date')
+                ->orderByDesc('injury_referrals.id'))
             ->headerActions([
                 Action::make('createReferral')
                     ->label('Buat Rujukan')
@@ -106,8 +115,10 @@ class InjuryReferralsRelationManager extends RelationManager
                 ->label('Dokumen')
                 ->disk('s3')
                 ->visibility('private')
+                ->previewable(false)
                 ->maxSize(DocumentStorage::MAX_SIZE_KB)
                 ->acceptedFileTypes(DocumentStorage::acceptedMimeTypes())
+                ->helperText(DocumentStorage::uploadHelperText())
                 ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => DocumentStorage::store($file, 'injuries/referrals'))
                 ->dehydrateStateUsing(fn (mixed $state): mixed => DocumentStorage::guardPath($state, 'injuries/referrals')),
             Textarea::make('follow_up_notes')->label('Catatan tindak lanjut')->rows(3),

@@ -4,6 +4,7 @@ namespace App\Actions\Promotion;
 
 use App\Exceptions\ApiException;
 use App\Models\Squad;
+use App\Models\SquadProgressionRule;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
@@ -37,7 +38,7 @@ final class PreviewPromotion
 
         foreach ($memberships as $membership) {
             $override = $overrides[(string) $membership->student_id] ?? null;
-            $rule = $membership->squad->progressionRulesFrom->first(fn ($candidate): bool => $candidate->is_active);
+            $rule = $membership->squad->progressionRulesFrom->first(fn (SquadProgressionRule $candidate): bool => $candidate->is_active);
             $targetSquadId = $override ?? $rule?->to_squad_id;
             $targetSquad = $targetSquadId === null ? null : Squad::query()
                 ->where('tenant_id', $user->tenant_id)
@@ -52,7 +53,11 @@ final class PreviewPromotion
                 'student_id' => $membership->student_id,
                 'student_name' => $membership->student?->name,
                 'from_squad_id' => $membership->squad_id,
+                'from_squad_name' => $membership->squad?->name,
+                'from_age_class' => $this->ageClassLabel($membership->squad?->ageClass?->age),
                 'to_squad_id' => $isValidDestination ? $targetSquad->id : null,
+                'to_squad_name' => $targetSquad?->name,
+                'to_age_class' => $this->ageClassLabel($targetSquad?->ageClass?->age),
                 'status' => ! $isValidDestination ? 'skipped' : ($override === null ? 'ready' : 'overridden'),
             ];
         }
@@ -75,5 +80,10 @@ final class PreviewPromotion
         return $fromAge !== null
             && $toSquad->is_active
             && $toAge === $fromAge + 1;
+    }
+
+    private function ageClassLabel(?int $age): ?string
+    {
+        return $age === null ? null : 'U-' . $age;
     }
 }

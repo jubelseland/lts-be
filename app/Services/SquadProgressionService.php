@@ -26,9 +26,10 @@ final class SquadProgressionService
         $fromSquad->loadMissing('ageClass');
         $toSquad->loadMissing('ageClass');
 
-        if ($fromSquad->ageClass?->age === null
+        if (! $toSquad->is_active
+            || $fromSquad->ageClass?->age === null
             || $toSquad->ageClass?->age !== $fromSquad->ageClass->age + 1) {
-            throw new ApiException('PROGRESSION_DESTINATION_INVALID', 'Tim tujuan harus satu tingkat usia di atas Tim asal', 422);
+            throw new ApiException('PROGRESSION_DESTINATION_INVALID', 'Tim tujuan harus aktif dan satu tingkat usia di atas Tim asal', 422);
         }
 
         $duplicate = SquadProgressionRule::query()

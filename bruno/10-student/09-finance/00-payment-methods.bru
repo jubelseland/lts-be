@@ -1,0 +1,22 @@
+meta {
+  name: Student Payment Methods
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{baseUrl}}{{apiBasePath}}/pwa/student/payment-methods
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Authorization: Bearer {{token}}
+  X-Active-Actor: student
+}
+
+docs {
+  Mengembalikan daftar metode pembayaran aktif untuk tenant siswa.
+  Gunakan nilai `data[].id` sebagai `payment_method_id` saat membuat payment attempt.
+}

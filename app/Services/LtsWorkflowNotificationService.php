@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Services;
+
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
+use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
+use App\Models\CompetitionEntry;
+use App\Models\CompetitionInvoice;
+use App\Models\CompetitionMatch;
+use App\Models\LtsUser;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+
+class LtsWorkflowNotificationService
+{
+    public function __construct(private readonly LtsNotificationRecipientResolver $recipients) {}
+
+    public function entrySubmitted(string $entryId, ?LtsUser $actor = null): void
+    {
+        DB::afterCommit(function () use ($entryId, $actor): void {
+            $entry = CompetitionEntry::query()->with(['category.competition', 'tenant', 'tournamentTeam'])->find($entryId);
+
+            if (! $entry) {
+                return;
+            }
+
+            $category = $entry->category;
+            $competition = $category->competition;
+            $body = implode(' · ', [
+                $competition->name,
+                $category->name,
+                $entry->participantLabel(),
+            ]);
+
+            $this->sendToPermission(
+                'entries.manage',
+                'Pendaftaran baru menunggu peninjauan',
+                $body,
+                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
+                $actor,
+            );
+        });
+    }
+
+    public function matchAwaitingResult(string $matchId, ?LtsUser $actor = null): void
+    {
+        DB::afterCommit(function () use ($matchId, $actor): void {
+            $match = CompetitionMatch::query()->with([
+                'category.competition', 'round', 'homeEntry.tournamentTeam', 'awayEntry.tournamentTeam',
+            ])->find($matchId);
+
+            if (! $match) {
+                return;
+            }
+
+            $category = $match->category;
+            if (! $category) {
+                return;
+            }
+
+            $competition = $category->competition;
+
+            $homeEntry = $match->homeEntry;
+            $awayEntry = $match->awayEntry;
+
+            if (! $homeEntry || ! $awayEntry) {
+                return;
+            }
+
+            $competitionContext = $competition->name . ' · ' . $category->name;
+            $matchTitle = $match->match_number
+                ? 'Pertandingan #' . $match->match_number
+                : ($match->round->name ?? 'Pertandingan');
+            $body = $competitionContext . ' · ' . $matchTitle . ' · '
+                . $homeEntry->display_name . ' vs '
+                . $awayEntry->display_name;
+
+            $this->sendToPermission(
+                'results.manage',
+                'Pertandingan menunggu hasil resmi',
+                $body,
+                CompetitionMatchResource::getUrl('operations', ['record' => $match->getKey()], panel: 'lts'),
+                $actor,
+            );
+        });
+    }
+
+    public function invoiceSettled(string $invoiceId, ?LtsUser $actor = null): void
+    {
+        DB::afterCommit(function () use ($invoiceId, $actor): void {
+            $invoice = CompetitionInvoice::query()->with(['entry.category.competition', 'entry.tenant', 'entry.tournamentTeam'])->find($invoiceId);
+
+            if (! $invoice) {
+                return;
+            }
+
+            $entry = $invoice->entry;
+            if (! $entry) {
+                return;
+            }
+
+            $category = $entry->category;
+            $competition = $category->competition;
+            $body = $invoice->invoice_number . ' · ' . $competition->name . ' · '
+                . $entry->participantLabel() . ' · Lunas';
+
+            $this->sendToPermission(
+                'entries.manage',
+                'Tagihan pendaftaran telah lunas',
+                $body,
+                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
+                $actor,
+            );
+        });
+    }
+
+    private function sendToPermission(string $permission, string $title, string $body, string $url, ?LtsUser $actor): void
+    {
+        foreach ($this->recipients->forPermission($permission, $actor ? (string) $actor->getKey() : null) as $recipient) {
+            Notification::make()
+                ->title($title)
+                ->body($body)
+                ->actions([
+                    Action::make('open')
+                        ->label('Buka')
+                        ->url($url)
+                        ->button(),
+                ])
+                ->sendToDatabase($recipient);
+        }
+    }
+}

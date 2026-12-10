@@ -21,6 +21,8 @@ test('achievement certificate upload uses the private s3 webp image pipeline', f
     expect($certificate)
         ->toBeInstanceOf(FileUpload::class)
         ->and($certificate?->getDiskName())->toBe('s3')
+        ->and($certificate?->isPreviewable())->toBeFalse()
+        ->and($certificate?->shouldFetchFileInformation())->toBeTrue()
         ->and($certificate?->getAcceptedFileTypes())->toBe(ImageStorage::acceptedMimeTypes())
         ->and($path)->toStartWith('students/certificates/')->toEndWith('.webp');
 

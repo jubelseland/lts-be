@@ -37,14 +37,10 @@ test('coach profile returns the active teams instead of specialization', functio
     $this->withToken($token)
         ->getJson('/api/v1/pwa/coach/me')
         ->assertOk()
-        ->assertJsonPath('data.teams.0.id', $squad->id)
         ->assertJsonPath('data.teams.0.name', 'Tim U-12')
-        ->assertJsonPath('data.teams.0.code', 'U12')
-        ->assertJsonPath('data.teams.0.age_class_id', $ageClass->id)
-        ->assertJsonPath('data.teams.0.age_class.id', $ageClass->id)
-        ->assertJsonPath('data.teams.0.age_class.code', 'U12')
         ->assertJsonPath('data.teams.0.age_class.name', 'Under 12')
-        ->assertJsonPath('data.teams.0.age_class.age', 12)
+        ->assertJsonMissingPath('data.teams.0.id')
+        ->assertJsonMissingPath('data.teams.0.age_class.id')
         ->assertJsonMissingPath('data.specialization');
 
     $this->app['auth']->forgetGuards();
@@ -54,6 +50,7 @@ test('coach profile returns the active teams instead of specialization', functio
         ->assertOk()
         ->assertJsonPath('data.profiles.coach.teams.0.name', 'Tim U-12')
         ->assertJsonPath('data.profiles.coach.teams.0.age_class.name', 'Under 12')
+        ->assertJsonMissingPath('data.profiles.coach.teams.0.id')
         ->assertJsonMissingPath('data.profiles.coach.specialization');
 });
 
@@ -64,8 +61,10 @@ test('coach can update employee identity fields through the coach profile endpoi
     $this->withToken($token)
         ->patchJson('/api/v1/pwa/coach/me', [
             'full_name' => 'Nama sdasd',
+            'email' => 'coach.baru@example.com',
             'phone' => '08123456789',
             'address' => 'asdasd',
+            'birth_date' => '1990-05-20',
             'birth_place' => 'Bandung',
             'gender' => 'Perempuan',
             'religion' => 'islam',
@@ -73,6 +72,8 @@ test('coach can update employee identity fields through the coach profile endpoi
         ])
         ->assertOk()
         ->assertJsonPath('data.employee.full_name', 'Nama sdasd')
+        ->assertJsonPath('data.employee.email', 'coach.baru@example.com')
+        ->assertJsonPath('data.employee.birth_date', '1990-05-20')
         ->assertJsonPath('data.employee.birth_place', 'Bandung')
         ->assertJsonPath('data.employee.gender', 'Perempuan')
         ->assertJsonPath('data.employee.religion', 'Islam')
@@ -99,7 +100,9 @@ test('coach can update employee identity fields through the coach profile endpoi
             'birth_place' => 'Bandung',
             'gender' => 'perempuan',
             'religion' => 'islam',
-        ]);
+        ])
+        ->and($coach->employee->birth_date->toDateString())->toBe('1990-05-20')
+        ->and($this->coach->fresh()->email)->toBe('coach.baru@example.com');
 });
 
 test('coach team students include usable profile photo URLs', function (): void {

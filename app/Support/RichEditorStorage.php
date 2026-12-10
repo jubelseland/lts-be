@@ -6,11 +6,12 @@ use Filament\Forms\Components\RichEditor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\UnableToCheckFileExistence;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 final class RichEditorStorage
 {
-    public static function configure(RichEditor $editor, string $directory): RichEditor
+    public static function configure(RichEditor $editor, string $directory, ?string $guidance = null): RichEditor
     {
         return $editor
             ->fileAttachmentsDisk('s3')
@@ -18,6 +19,7 @@ final class RichEditorStorage
             ->fileAttachmentsVisibility('public')
             ->fileAttachmentsAcceptedFileTypes(ImageStorage::acceptedMimeTypes())
             ->fileAttachmentsMaxSize(ImageStorage::MAX_SIZE_KB)
+            ->helperText(trim(ImageStorage::uploadHelperText() . ' ' . ($guidance ?? '')))
             ->saveUploadedFileAttachmentUsing(fn (TemporaryUploadedFile $file): string => self::store($file, $directory))
             ->getFileAttachmentUrlUsing(fn (mixed $file): ?string => self::url($file, $directory))
             ->preventFileAttachmentPathTampering();
@@ -38,11 +40,21 @@ final class RichEditorStorage
             return Str::sanitizeUrl($file);
         }
 
-        if (! self::isSafePath($file, $directory)) {
+        if (self::isSafePath($file, $directory)) {
+            return ImageStorage::publicUrl($file);
+        }
+
+        if (! self::isLegacyPublicPath($file)) {
             return null;
         }
 
-        return ImageStorage::publicUrl($file);
+        try {
+            return Storage::disk('public')->exists($file)
+                ? Storage::disk('public')->url($file)
+                : null;
+        } catch (UnableToCheckFileExistence) {
+            return null;
+        }
     }
 
     /**
@@ -89,6 +101,12 @@ final class RichEditorStorage
             return [];
         }
 
+        $decoded = json_decode($content, true);
+
+        if (is_array($decoded)) {
+            return self::pathsInContent($decoded);
+        }
+
         preg_match_all('/["\'](rich-editor\/[A-Za-z0-9._\/-]+)["\']/', $content, $matches);
 
         return collect($matches[1] ?? [])
@@ -129,6 +147,13 @@ final class RichEditorStorage
     {
         return Str::startsWith($path, trim($directory, '/') . '/')
             && ! Str::contains($path, ['..', '\\'])
+            && preg_match('/[\x00-\x1F\x7F]/', $path) !== 1;
+    }
+
+    private static function isLegacyPublicPath(string $path): bool
+    {
+        return preg_match('/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,254}$/', $path) === 1
+            && ! Str::contains($path, '..')
             && preg_match('/[\x00-\x1F\x7F]/', $path) !== 1;
     }
 }

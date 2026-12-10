@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Repositories\Contracts\StudentRepositoryInterface;
 use App\Support\StudentPhotoStorage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
 
 class StudentService
@@ -36,7 +37,17 @@ class StudentService
     /** @param array<string, mixed> $attributes */
     public function updateProfile(User $user, array $attributes): Student
     {
-        return $this->students->update($this->profile($user), $attributes);
+        $hasEmail = array_key_exists('email', $attributes);
+        $email = Arr::pull($attributes, 'email');
+        $student = $this->students->update($this->profile($user), $attributes);
+
+        if ($hasEmail) {
+            $user->update(['email' => $email]);
+
+            return $student->refresh()->load('user');
+        }
+
+        return $student;
     }
 
     public function updatePhoto(User $user, ?UploadedFile $photo): Student

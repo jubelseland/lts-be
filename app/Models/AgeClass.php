@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class AgeClass extends Model
 {
@@ -31,6 +32,12 @@ class AgeClass extends Model
                 );
             }
         });
+
+        static::deleting(function (AgeClass $ageClass): void {
+            if ($ageClass->hasRelatedRecords()) {
+                throw new LogicException($ageClass->deletionRestrictionMessage());
+            }
+        });
     }
 
     public function tenant(): BelongsTo
@@ -41,5 +48,30 @@ class AgeClass extends Model
     public function squads(): HasMany
     {
         return $this->hasMany(Squad::class);
+    }
+
+    public function tournamentTeams(): HasMany
+    {
+        return $this->hasMany(TournamentTeam::class);
+    }
+
+    public function hasRelatedRecords(): bool
+    {
+        $hasSquads = array_key_exists('squads_count', $this->getAttributes())
+            ? (int) $this->getAttribute('squads_count') > 0
+            : $this->squads()->exists();
+
+        if ($hasSquads) {
+            return true;
+        }
+
+        return array_key_exists('tournament_teams_count', $this->getAttributes())
+            ? (int) $this->getAttribute('tournament_teams_count') > 0
+            : $this->tournamentTeams()->exists();
+    }
+
+    public function deletionRestrictionMessage(): string
+    {
+        return 'Kelompok usia tidak dapat dihapus karena sudah digunakan pada tim. Nonaktifkan kelompok usia.';
     }
 }

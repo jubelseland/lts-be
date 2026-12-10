@@ -22,6 +22,7 @@ class FinanceBillResource extends JsonResource
 
         return [
             'id' => (string) $this->id,
+            'invoice_number' => $this->invoice_number,
             'tenant_id' => (string) $this->tenant_id,
             'student_id' => (string) $this->student_id,
             'bill_type_id' => (string) $this->bill_type_id,
@@ -37,8 +38,8 @@ class FinanceBillResource extends JsonResource
             'status_code' => $this->status,
             'notes' => $this->notes,
             'receipt_available' => $this->status === 'paid',
-            'receipt_url' => $this->status === 'paid' ? route('api.student.bills.receipt', ['bill' => $this->id]) : null,
-            'download_url' => $this->status === 'paid' ? route('api.student.bills.receipt.download', ['bill' => $this->id]) : null,
+            'receipt_url' => $this->status === 'paid' ? route('api.student.bills.receipt.pdf', ['bill' => $this->id]) : null,
+            'download_url' => $this->status === 'paid' ? route('api.student.bills.receipt.pdf', ['bill' => $this->id]) : null,
             'student' => $student instanceof Student ? ['id' => (string) $student->id, 'name' => $student->name] : null,
             'bill_type' => $billType instanceof BillType ? ['id' => (string) $billType->id, 'name' => $billType->name, 'code' => $billType->code] : null,
             'payments' => $this->whenLoaded('payments', fn (): array => FinancePaymentResource::collection($this->payments)->resolve($request)),

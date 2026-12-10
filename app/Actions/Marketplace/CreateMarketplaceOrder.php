@@ -5,13 +5,13 @@ namespace App\Actions\Marketplace;
 use App\Exceptions\ApiException;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
+use App\Models\MarketplaceProductSize;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use App\Services\MarketplaceCartService;
 use App\Services\MarketplaceOrderService;
 use App\Services\NotificationService;
-use App\Support\TenantTimezone;
 use Illuminate\Support\Facades\DB;
 
 final class CreateMarketplaceOrder
@@ -23,15 +23,19 @@ final class CreateMarketplaceOrder
     ) {}
 
     /**
-     * @param  array{items: array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, quantity: int}>}  $data
+     * @param  array{items: array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, product_size_id?: string|null, quantity: int}>}  $data
      */
     public function __invoke(User $buyer, array $data): MarketplaceOrder
     {
-        return DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
+        $order = DB::transaction(function () use ($buyer, $data): MarketplaceOrder {
             $normalizedLines = $this->normalizeLines($data['items']);
             $items = [];
 
             foreach ($normalizedLines as $line) {
+                if (filled($line['variant_id'] ?? null) && filled($line['product_size_id'] ?? null)) {
+                    throw new ApiException('INVALID_PRODUCT_SELECTION', 'Ukuran produk utama tidak dapat dipilih bersama varian', 422);
+                }
+
                 $product = MarketplaceProduct::query()
                     ->where('tenant_id', $buyer->tenant_id)
                     ->where('is_active', true)
@@ -45,6 +49,7 @@ final class CreateMarketplaceOrder
 
                 $variant = null;
                 $variantSize = null;
+                $productSize = null;
 
                 if (filled($line['variant_id'] ?? null)) {
                     $variant = MarketplaceProductVariant::query()
@@ -76,7 +81,29 @@ final class CreateMarketplaceOrder
                     }
 
                     $variantSize->decrement('stock_quantity', $line['quantity']);
+                } elseif (filled($line['product_size_id'] ?? null)) {
+                    $productSize = MarketplaceProductSize::query()
+                        ->where('tenant_id', $buyer->tenant_id)
+                        ->where('marketplace_product_id', $product->id)
+                        ->where('is_active', true)
+                        ->whereKey($line['product_size_id'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($productSize === null) {
+                        throw new ApiException('RESOURCE_NOT_FOUND', 'Ukuran produk tidak ditemukan', 404);
+                    }
+
+                    if ($productSize->stock_quantity < $line['quantity']) {
+                        throw new ApiException('ORDER_OUT_OF_STOCK', 'Stok ukuran produk tidak mencukupi', 422);
+                    }
+
+                    $productSize->decrement('stock_quantity', $line['quantity']);
                 } else {
+                    if ($product->sizes()->where('is_active', true)->exists()) {
+                        throw new ApiException('PRODUCT_SIZE_REQUIRED', 'Ukuran produk wajib dipilih', 422);
+                    }
+
                     if ($product->variants()->where('is_active', true)->exists()) {
                         throw new ApiException('VARIANT_REQUIRED', 'Varian produk wajib dipilih', 422);
                     }
@@ -88,26 +115,27 @@ final class CreateMarketplaceOrder
                     $product->decrement('stock_quantity', $line['quantity']);
                 }
 
-                $items[] = [$product, $variant, $variantSize, $line['quantity']];
+                $items[] = [$product, $variant, $variantSize, $productSize, $line['quantity']];
             }
 
             $order = MarketplaceOrder::query()->create([
                 'tenant_id' => $buyer->tenant_id,
-                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id, TenantTimezone::forUser($buyer)),
+                'order_number' => $this->orderService->nextNumber((string) $buyer->tenant_id),
                 'buyer_user_id' => $buyer->id,
                 'status' => 'pending',
             ]);
 
-            foreach ($items as [$product, $variant, $variantSize, $quantity]) {
+            foreach ($items as [$product, $variant, $variantSize, $productSize, $quantity]) {
                 $order->orderItems()->create([
                     'tenant_id' => $buyer->tenant_id,
                     'marketplace_product_id' => $product->id,
                     'marketplace_product_variant_id' => $variant?->id,
                     'marketplace_product_variant_size_id' => $variantSize?->id,
+                    'marketplace_product_size_id' => $productSize?->id,
                     'product_name_snapshot' => $product->translationPayload('name'),
                     'variant_name_snapshot' => $variant?->name,
-                    'size_snapshot' => $variantSize?->size,
-                    'unit_price_snapshot' => $variantSize?->getRawOriginal('price') ?? $product->getRawOriginal('price'),
+                    'size_snapshot' => $variantSize?->size ?? $productSize?->size,
+                    'unit_price_snapshot' => $variantSize?->getRawOriginal('price') ?? $productSize?->getRawOriginal('price') ?? $product->getRawOriginal('price'),
                     'quantity' => $quantity,
                     'created_at' => now(),
                 ]);
@@ -115,7 +143,13 @@ final class CreateMarketplaceOrder
 
             $this->cartService->removeCheckedOutItems($buyer, $normalizedLines);
 
-            return $order->load(['orderItems.product', 'orderItems.variant', 'orderItems.variantSize']);
+            return $order->load([
+                'orderItems.product.sizes',
+                'orderItems.product.variants.sizes',
+                'orderItems.variant',
+                'orderItems.variantSize',
+                'orderItems.productSize',
+            ]);
         });
 
         $buyer->loadMissing('student');
@@ -125,7 +159,7 @@ final class CreateMarketplaceOrder
             ->implode(', ');
 
         $this->notifications->createForUsers(
-            $this->notifications->admins((string) $buyer->tenant_id),
+            $this->notifications->marketplaceOrderReviewers((string) $buyer->tenant_id),
             'marketplace_order_created',
             ['id' => 'Pesanan baru · ' . $buyerName, 'en' => 'New order · ' . $buyerName],
             ['id' => 'Siswa ' . $buyerName . ' membuat pesanan ' . $order->order_number . '. Isi pesanan: ' . $itemSummary . '.', 'en' => 'Student ' . $buyerName . ' placed order ' . $order->order_number . '. Order items: ' . $itemSummary . '.'],
@@ -145,26 +179,25 @@ final class CreateMarketplaceOrder
     }
 
     /**
-     * @param  array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, quantity: int}>  $lines
-     * @return array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, quantity: int}>
+     * @param  array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, product_size_id?: string|null, quantity: int}>  $lines
+     * @return array<int, array{product_id: string, variant_id?: string|null, variant_size_id?: string|null, product_size_id?: string|null, quantity: int}>
      */
     private function normalizeLines(array $lines): array
     {
         $normalized = [];
-        $modes = [];
 
         foreach ($lines as $line) {
             $variantId = $line['variant_id'] ?? null;
             $variantSizeId = $line['variant_size_id'] ?? null;
-            $key = $line['product_id'] . '|' . ($variantId ?? 'base') . '|' . ($variantSizeId ?? 'base');
-            $mode = filled($variantId) ? 'variant' : 'base';
-            $modes[$line['product_id']][$mode] = true;
+            $productSizeId = $line['product_size_id'] ?? null;
+            $key = $line['product_id'] . '|' . ($variantId ?? 'base') . '|' . ($variantSizeId ?? $productSizeId ?? 'base');
 
             if (! isset($normalized[$key])) {
                 $normalized[$key] = [
                     'product_id' => $line['product_id'],
                     'variant_id' => $variantId,
                     'variant_size_id' => $variantSizeId,
+                    'product_size_id' => $productSizeId,
                     'quantity' => $line['quantity'],
                 ];
 
@@ -172,12 +205,6 @@ final class CreateMarketplaceOrder
             }
 
             $normalized[$key]['quantity'] += $line['quantity'];
-        }
-
-        foreach ($modes as $productModes) {
-            if (isset($productModes['base'], $productModes['variant'])) {
-                throw new ApiException('MIXED_PRODUCT_VARIANTS', 'Produk dasar dan varian tidak dapat dibeli bersamaan', 422);
-            }
         }
 
         return array_values($normalized);

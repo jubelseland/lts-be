@@ -40,7 +40,7 @@ test('student profile and auth me expose the complete student profile', function
         ->assertJsonPath('data.gender', 'Laki-laki')
         ->assertJsonPath('data.gender_code', 'male')
         ->assertJsonPath('data.religion', 'Islam')
-        ->assertJsonPath('data.phone', '08123456789')
+        ->assertJsonPath('data.phone', '+628123456789')
         ->assertJsonPath('data.email', 'student-profile@example.com')
         ->assertJsonPath('data.age', $expectedAge);
 
@@ -164,10 +164,13 @@ test('student retains historical team achievements after changing squads', funct
         ->assertJsonFragment(['title' => 'Prestasi Tim Lama']);
 });
 
-test('student can update the newly supported profile fields', function (): void {
+test('student profile update ignores gender changes', function (): void {
+    $this->studentUser->student->update(['gender' => 'male']);
+
     $this->withToken($this->token)
         ->patchJson('/api/v1/pwa/student/me', [
             'name' => 'Siswa Diperbarui',
+            'email' => 'siswa.baru@example.com',
             'gender' => 'female',
             'address' => 'Alamat baru',
             'religion' => 'kristen',
@@ -177,21 +180,29 @@ test('student can update the newly supported profile fields', function (): void 
         ])
         ->assertOk()
         ->assertJsonPath('data.name', 'Siswa Diperbarui')
+        ->assertJsonPath('data.email', 'siswa.baru@example.com')
+        ->assertJsonPath('data.gender_code', 'male')
         ->assertJsonPath('data.religion', 'Kristen')
         ->assertJsonPath('data.birth_place', 'Bandung')
-        ->assertJsonPath('data.phone', '08987654321');
+        ->assertJsonPath('data.phone', '+628987654321');
 
     expect($this->studentUser->student->refresh()->only([
         'name', 'gender', 'address', 'religion', 'birth_date', 'birth_place', 'phone',
     ]))->toMatchArray([
         'name' => 'Siswa Diperbarui',
-        'gender' => 'female',
+        'gender' => 'male',
         'address' => 'Alamat baru',
         'religion' => 'kristen',
         'birth_date' => Carbon::parse('2013-02-10')->toDate(),
         'birth_place' => 'Bandung',
-        'phone' => '08987654321',
-    ]);
+        'phone' => '+628987654321',
+    ])
+        ->and($this->studentUser->fresh()->email)->toBe('siswa.baru@example.com');
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/me')
+        ->assertOk()
+        ->assertJsonPath('data.email', 'siswa.baru@example.com');
 });
 
 test('student can optionally upload and remove a profile photo', function (): void {

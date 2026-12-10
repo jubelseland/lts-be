@@ -1,4 +1,34 @@
 services:
+  application:
+    profiles: ["application"]
+    build:
+      context: .
+      target: runtime
+    image: ${LTS_APPLICATION_IMAGE:-liga-top-skor:local}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: pgsql
+      DB_PORT: 5432
+      LOG_CHANNEL: stack
+      LOG_STACK: daily
+      LOG_DAILY_DAYS: ${LOG_DAILY_DAYS:-30}
+      LOG_MAX_DISK_MB: ${LOG_MAX_DISK_MB:-1024}
+    ports:
+      - "127.0.0.1:${LTS_APPLICATION_PORT:-8080}:80"
+    volumes:
+      - "application-logs:/var/www/html/storage/logs"
+    depends_on:
+      pgsql:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   pgsql:
     image: postgres:16
     container_name: ssb-pgsql
@@ -18,4 +48,7 @@ services:
 
 volumes:
   pgsql-data:
+    driver: local
+  application-logs:
+    name: liga-top-skor-application-logs
     driver: local

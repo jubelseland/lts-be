@@ -72,14 +72,21 @@ final class ReviewStudentRegistration
 
             $record->update([
                 'registration_status' => $decision === 'accept' ? 'accepted' : 'rejected',
-                'player_status' => $decision === 'accept' ? 'active' : 'pending',
+                'player_status' => 'pending',
                 'registration_reviewed_at' => now(),
                 'registration_reviewed_by' => $admin->id,
             ]);
 
-            if ($decision === 'accept' && $record->user_id === null) {
-                $account = $this->createStudentAccount($admin->tenant_id, $record);
-                $record->update(['user_id' => $account->id]);
+            if ($decision === 'accept') {
+                if ($record->user_id === null) {
+                    $account = $this->createStudentAccount($admin->tenant_id, $record);
+                    $record->update(['user_id' => $account->id]);
+                }
+
+                User::query()
+                    ->where('tenant_id', $admin->tenant_id)
+                    ->whereKey($record->user_id)
+                    ->update(['is_active' => true]);
             }
 
             return $record->refresh();
@@ -88,13 +95,19 @@ final class ReviewStudentRegistration
 
     private function createStudentAccount(string $tenantId, Student $student): User
     {
+        if ($student->birth_date === null) {
+            throw ValidationException::withMessages([
+                'birth_date' => 'Tanggal lahir siswa wajib diisi untuk membuat akun.',
+            ]);
+        }
+
         $role = Role::query()
             ->where('tenant_id', $tenantId)
             ->where('code', 'siswa')
             ->firstOrFail();
 
         for ($attempt = 0; $attempt < 20; $attempt++) {
-            $username = $this->usernameGenerator->generate($tenantId, $student->name);
+            $username = $this->usernameGenerator->generateFromBirthDate($tenantId, $student->birth_date);
 
             try {
                 $account = DB::transaction(fn (): User => User::query()->create([
@@ -102,7 +115,7 @@ final class ReviewStudentRegistration
                     'username' => $username,
                     'email' => null,
                     'password' => $student->birth_date?->format('dmy'),
-                    'is_active' => true,
+                    'is_active' => false,
                 ]));
             } catch (QueryException $exception) {
                 if ($this->usernameGenerator->isCollision($exception)) {

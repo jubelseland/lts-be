@@ -1,7 +1,18 @@
 @extends('layouts.marketing')
 
+@section('meta_robots', ($cmsPreview ?? false) ? 'noindex,nofollow' : 'index,follow')
+@section('meta_title', $ssb['name'] . ' | Direktori SSB Liga TopSkor')
+@section('meta_description', $ssb['description'])
+@section('canonical_url', ($cmsPreview ?? false) ? route('ssb.detail', ['slug' => $ssb['slug']]) : url()->current())
+
 @section('content')
     <x-marketing.header />
+
+    @if ($cmsPreview ?? false)
+        <div class="relative z-50 bg-[#293B91] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+            Pratinjau profil SSB · Draft tenant ini hanya terlihat oleh Anda
+        </div>
+    @endif
 
     <main id="main-content" class="min-h-screen bg-slate-50 selection:bg-[#293B91] selection:text-white" x-data="{
         lightboxOpen: false,
@@ -116,12 +127,14 @@
                             {{-- Title, Tags, Location, Rating --}}
                             <div class="space-y-2.5">
                                 <div class="flex items-center gap-2.5 flex-wrap">
+                                    @if ($ssb['verified'] ?? false)
                                     <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-3 py-0.5 text-xs font-bold text-emerald-300">
                                         <svg class="size-3.5" fill="currentColor" viewBox="0 0 20 20">
                                             <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" />
                                         </svg>
                                         <span>Terverifikasi Resmi PSSI</span>
                                     </span>
+                                    @endif
                                     <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 border border-blue-400/30 px-3 py-0.5 text-xs font-semibold text-blue-200">
                                         <span class="size-1.5 rounded-full bg-blue-400"></span>
                                         <span>Rapor Digital LTS</span>
@@ -170,15 +183,21 @@
 
                         {{-- Right: CTA Buttons & Quick Badge --}}
                         <div class="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 lg:w-64">
-                            <a
-                                href="{{ url('/app/login') }}"
-                                class="group relative inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#C91D2E] via-[#D82638] to-[#A31624] px-7 py-3.5 text-sm sm:text-base font-bold text-white shadow-xl shadow-red-900/40 transition-all duration-300 hover:scale-[1.03] hover:shadow-2xl hover:shadow-red-900/60 active:scale-95 cursor-pointer text-center"
-                            >
-                                <span class="relative z-10">Daftar Akademi</span>
-                                <svg class="size-4.5 transition-transform duration-200 group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                </svg>
-                            </a>
+                            @if (isset($ssb['registration_url']))
+                                <a
+                                    href="{{ $ssb['registration_url'] }}"
+                                    class="group relative inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#C91D2E] via-[#D82638] to-[#A31624] px-7 py-3.5 text-sm sm:text-base font-bold text-white shadow-xl shadow-red-900/40 transition-all duration-300 hover:scale-[1.03] hover:shadow-2xl hover:shadow-red-900/60 active:scale-95 cursor-pointer text-center"
+                                >
+                                    <span class="relative z-10">Daftar Akademi</span>
+                                    <svg class="size-4.5 transition-transform duration-200 group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                                    </svg>
+                                </a>
+                            @else
+                                <button type="button" disabled class="inline-flex cursor-not-allowed items-center justify-center rounded-2xl border border-white/15 bg-white/10 px-7 py-3.5 text-center text-sm font-bold text-white/65 sm:text-base">
+                                    Pendaftaran Ditutup
+                                </button>
+                            @endif
 
                             <a
                                 href="#jadwal-lokasi"
@@ -235,7 +254,7 @@
         </aside>
 
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 md:py-16 space-y-16 sm:space-y-20">
-            
+
             {{-- 1. TENTANG SSB --}}
             <section id="tentang" class="scroll-mt-32">
                 <div class="flex items-center gap-3 mb-6">
@@ -295,42 +314,38 @@
                                 <div>
                                     <span class="text-xs font-bold uppercase tracking-wider text-blue-200">Standar Kurikulum</span>
                                     <h4 class="text-lg sm:text-xl font-bold mt-0.5">{{ $ssb['curriculum'] }}</h4>
-                                    <p class="text-xs sm:text-sm text-slate-200/90 mt-2 leading-relaxed">
-                                        Setiap siswa dipandu dengan modul berjenjang berdasarkan usia biologis & psikomotorik, diiringi evaluasi fisik berkala dan rapor digital.
-                                    </p>
+                                    @if (filled($ssb['curriculum_description'] ?? null))
+                                        <p class="text-xs sm:text-sm text-slate-200/90 mt-2 leading-relaxed">{{ $ssb['curriculum_description'] }}</p>
+                                    @endif
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    {{-- Staf Pelatih & Fasilitas --}}
+                    {{-- Tim pembinaan & fasilitas --}}
                     <div class="space-y-6">
-                        {{-- Staf Pelatih --}}
-                        <div class="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-sm">
-                            <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center justify-between">
-                                <span>Tim Pelatih Berlisensi</span>
-                                <span class="text-xs font-normal text-slate-500">Resmi AFC & PSSI</span>
-                            </h3>
+                        @php
+                            $coachCount = (int) ($ssb['coach_count'] ?? count($ssb['coaches'] ?? []));
+                        @endphp
 
-                            <div class="space-y-4">
-                                @foreach ($ssb['coaches'] as $coach)
-                                    <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
-                                        <img
-                                            src="{{ $coach['photo'] }}"
-                                            alt="{{ $coach['name'] }}"
-                                            class="size-12 rounded-xl object-cover shrink-0 ring-1 ring-slate-200"
-                                        >
-                                        <div class="min-w-0">
-                                            <p class="text-xs font-bold text-slate-900 truncate">{{ $coach['name'] }}</p>
-                                            <p class="text-[11px] font-semibold text-[#293B91]">{{ $coach['role'] }}</p>
-                                            <span class="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded-md mt-0.5">
-                                                {{ $coach['license'] }}
-                                            </span>
-                                        </div>
+                        @if ($coachCount > 0)
+                            <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                                <div class="flex items-start gap-4">
+                                    <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#293B91]/10 text-[#293B91]">
+                                        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-3.87M14 3.13a4 4 0 0 1 0 7.75M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />
+                                        </svg>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <h3 class="text-base font-bold text-slate-900">Tim pembinaan</h3>
+                                        <p class="mt-1 text-sm leading-6 text-slate-500">{{ number_format($coachCount, 0, ',', '.') }} pelatih aktif mendampingi latihan dan perkembangan pemain.</p>
                                     </div>
-                                @endforeach
+                                </div>
+                                <div class="mt-5 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-[#293B91]">
+                                    Bersama membangun kemampuan, disiplin, dan semangat bermain.
+                                </div>
                             </div>
-                        </div>
+                        @endif
 
                         {{-- Fasilitas --}}
                         <div class="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-sm">
@@ -347,6 +362,9 @@
                                         </div>
                                     </div>
                                 @endforeach
+                                @if (empty($ssb['facilities']))
+                                    <p class="text-xs text-slate-500">Informasi fasilitas belum tersedia.</p>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -365,23 +383,26 @@
                     <div class="rounded-3xl bg-white p-6 sm:p-7 border border-slate-200/80 shadow-sm flex flex-col justify-between">
                         <div>
                             <div class="flex items-center justify-between">
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 text-xs font-bold">
-                                    <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span class="inline-flex items-center gap-1.5 rounded-full {{ ($ssb['registration']['is_open'] ?? true) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200' }} border px-3 py-1 text-xs font-bold">
+                                    <span class="size-2 rounded-full {{ ($ssb['registration']['is_open'] ?? true) ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400' }}"></span>
                                     <span>{{ $ssb['registration']['status'] }}</span>
                                 </span>
+                                @if ($ssb['registration']['deadline_date'] !== 'Belum ditentukan')
                                 <span class="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
                                     {{ $ssb['registration']['deadline_badge'] }}
                                 </span>
+                                @endif
                             </div>
 
                             <h3 class="text-3xl font-black text-slate-900 mt-4 tracking-tight">
                                 {{ $ssb['registration']['quota_available'] }}
                             </h3>
-                            <p class="text-xs text-slate-500 mt-1 font-medium">
-                                Dari total kuota {{ $ssb['registration']['quota_total'] }} siswa gelombang ini.
-                            </p>
+                            @if ($ssb['registration']['quota_total'] > 0)
+                                <p class="text-xs text-slate-500 mt-1 font-medium">Dari total kuota {{ $ssb['registration']['quota_total'] }} siswa.</p>
+                            @endif
 
                             {{-- Visual Progress Bar --}}
+                            @if ($ssb['registration']['quota_total'] > 0)
                             <div class="mt-4 space-y-1.5">
                                 <div class="flex justify-between text-xs font-semibold text-slate-600">
                                     <span>Terisi {{ $ssb['registration']['quota_filled'] }} siswa</span>
@@ -394,9 +415,13 @@
                                     ></div>
                                 </div>
                             </div>
+                            @endif
                         </div>
 
                         <div class="pt-5 border-t border-slate-100 mt-6 text-xs text-slate-600 space-y-1">
+                            @if (! empty($ssb['registration']['note']))
+                                <p>{{ $ssb['registration']['note'] }}</p>
+                            @endif
                             <p><strong class="text-slate-800">Batas Waktu:</strong> {{ $ssb['registration']['deadline_date'] }}</p>
                             <p><strong class="text-slate-800">Kelompok Usia:</strong> {{ $ssb['registration']['age_groups'] }}</p>
                         </div>
@@ -428,18 +453,12 @@
                                         </p>
                                     </div>
                                 @endforeach
+                                @if (empty($ssb['official_leagues']))
+                                    <p class="sm:col-span-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Belum ada kompetisi atau turnamen yang ditampilkan.</p>
+                                @endif
                             </div>
                         </div>
 
-                        <div class="mt-5 p-3 rounded-2xl bg-amber-50/80 border border-amber-200/70 flex items-center justify-between gap-3 text-xs">
-                            <div class="flex items-center gap-2 text-amber-900 font-medium">
-                                <svg class="size-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                                </svg>
-                                <span>Pendaftaran turnamen terintegrasi otomatis dengan sistem kartu lisensi pemain LTS.</span>
-                            </div>
-                            <a href="{{ url('/app/login') }}" class="font-bold text-[#293B91] hover:underline shrink-0">Daftar Sekarang →</a>
-                        </div>
                     </div>
                 </div>
             </section>
@@ -478,11 +497,14 @@
                                         </div>
                                     </div>
                                 @endforeach
+                                @if (empty($ssb['schedules']))
+                                    <p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Jadwal latihan belum tersedia.</p>
+                                @endif
                             </div>
 
-                            <p class="text-xs text-slate-400 italic pt-2">
-                                * Siswa diwajibkan hadir 15 menit sebelum sesi latihan dimulai untuk pemanasan dan absensi kartu digital.
-                            </p>
+                            @if (! empty($ssb['schedules']))
+                                <p class="text-xs text-slate-400 italic pt-2">Jadwal dapat berubah sesuai agenda akademi.</p>
+                            @endif
                         </div>
                     </div>
 
@@ -552,8 +574,8 @@
                         </div>
 
                         <div>
-                            <h3 class="text-lg font-bold text-slate-900">Uang Pangkal & Registrasi</h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Sudah termasuk seluruh perlengkapan awal siswa.</p>
+                            <h3 class="text-lg font-bold text-slate-900">{{ $ssb['pricing']['registration_fee_title'] ?? 'Uang Pangkal & Registrasi' }}</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">{{ $ssb['pricing']['registration_fee_description'] ?? 'Sudah termasuk seluruh perlengkapan awal siswa.' }}</p>
 
                             <div class="my-5">
                                 <span class="text-3xl sm:text-4xl font-extrabold text-[#293B91]">{{ $ssb['pricing']['registration_fee'] }}</span>
@@ -572,6 +594,9 @@
                                         </li>
                                     @endforeach
                                 </ul>
+                                @if (empty($ssb['pricing']['registration_includes']))
+                                    <p class="text-xs text-slate-500">Rincian fasilitas biaya awal belum diisi.</p>
+                                @endif
                             </div>
                         </div>
 
@@ -590,8 +615,8 @@
                         </div>
 
                         <div>
-                            <h3 class="text-lg font-bold text-slate-900">Iuran SPP Bulanan</h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Biaya pelatihan berkelanjutan dan operasional lapangan.</p>
+                            <h3 class="text-lg font-bold text-slate-900">{{ $ssb['pricing']['monthly_tuition_title'] ?? 'Iuran SPP Bulanan' }}</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">{{ $ssb['pricing']['monthly_tuition_description'] ?? 'Biaya pelatihan dan operasional akademi.' }}</p>
 
                             <div class="my-5">
                                 <span class="text-3xl sm:text-4xl font-extrabold text-emerald-600">{{ $ssb['pricing']['monthly_tuition'] }}</span>
@@ -610,11 +635,15 @@
                                         </li>
                                     @endforeach
                                 </ul>
+                                @if (empty($ssb['pricing']['tuition_includes']))
+                                    <p class="text-xs text-slate-500">Rincian iuran bulanan belum diisi.</p>
+                                @endif
                             </div>
                         </div>
 
                         <div class="mt-6 pt-4 border-t border-slate-100 space-y-2">
-                            <p class="text-xs font-bold text-slate-700">Pilihan Pembayaran Resmi:</p>
+                            @if (! empty($ssb['pricing']['payment_methods']))
+                            <p class="text-xs font-bold text-slate-700">Metode pembayaran:</p>
                             <div class="flex items-center gap-2 flex-wrap">
                                 @foreach ($ssb['pricing']['payment_methods'] as $pay)
                                     <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 border border-slate-200">
@@ -622,6 +651,7 @@
                                     </span>
                                 @endforeach
                             </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -677,6 +707,9 @@
                             </div>
                         </div>
                     @endforeach
+                    @if (empty($ssb['gallery']))
+                        <p class="sm:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Belum ada galeri terbit untuk akademi ini.</p>
+                    @endif
                 </div>
             </section>
 
@@ -708,9 +741,11 @@
 
                             {{-- Download Action Button --}}
                             <div class="mt-6 pt-4 border-t border-slate-100">
-                                <a
-                                    href="#"
-                                    @click.prevent="alert('Sedang mengunduh dokumen: {{ $doc['filename'] }}')"
+                            <a
+                                    href="{{ $doc['url'] ?? '#' }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    @if (empty($doc['url'])) aria-disabled="true" @endif
                                     class="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-[#293B91] text-slate-800 hover:text-white py-2.5 px-4 text-xs font-bold transition-all duration-200 cursor-pointer shadow-2xs"
                                 >
                                     <svg class="size-4 transition-transform group-hover:-translate-y-0.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -721,6 +756,9 @@
                             </div>
                         </div>
                     @endforeach
+                    @if (empty($ssb['documents']))
+                        <p class="md:col-span-3 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Belum ada dokumen pendaftaran atau panduan yang dibagikan.</p>
+                    @endif
                 </div>
             </section>
 
@@ -729,27 +767,33 @@
                 <div class="relative z-10 max-w-3xl mx-auto space-y-5">
                     <span class="inline-flex items-center gap-2 rounded-full bg-white/20 backdrop-blur-md px-4 py-1 text-xs font-bold text-emerald-300">
                         <span class="size-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                        <span>Gelombang Pendaftaran Aktif</span>
+                        <span>{{ ($ssb['registration']['is_open'] ?? true) ? $ssb['registration']['status'] : 'Informasi pendaftaran' }}</span>
                     </span>
 
                     <h2 class="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
-                        Wujudkan Potensi Terbaik Anak Anda Bersama {{ $ssb['short_name'] ?? $ssb['name'] }}
+                        {{ ($ssb['registration']['cta_title'] ?? null) ?: 'Wujudkan Potensi Terbaik Anak Anda Bersama ' . ($ssb['short_name'] ?? $ssb['name']) }}
                     </h2>
 
                     <p class="text-sm sm:text-base text-slate-200/90 leading-relaxed">
-                        Bergabunglah dengan ratusan talenta muda lainnya. Dapatkan pembinaan berstandar AFC, akses rapor digital berkala, dan jam terbang kompetisi resmi tingkat nasional.
+                        {{ ($ssb['registration']['cta_description'] ?? null) ?: 'Hubungi akademi untuk informasi program pembinaan, jadwal latihan, dan proses pendaftaran.' }}
                     </p>
 
                     <div class="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-                        <a
-                            href="{{ url('/app/login') }}"
-                            class="inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-[#C91D2E] hover:bg-[#a81524] px-8 text-base font-bold text-white shadow-xl shadow-red-950/40 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer w-full sm:w-auto"
-                        >
-                            <span>Daftar Sekarang Secara Online</span>
-                            <svg class="size-4.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                            </svg>
-                        </a>
+                        @if (isset($ssb['registration_url']))
+                            <a
+                                href="{{ $ssb['registration_url'] }}"
+                                class="inline-flex h-13 w-full items-center justify-center gap-2.5 rounded-full bg-[#C91D2E] px-8 text-base font-bold text-white shadow-xl shadow-red-950/40 transition-all duration-200 hover:scale-105 hover:bg-[#a81524] active:scale-95 sm:w-auto"
+                            >
+                                <span>Daftar Akademi</span>
+                                <svg class="size-4.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                                </svg>
+                            </a>
+                        @else
+                            <button type="button" disabled class="inline-flex h-13 w-full cursor-not-allowed items-center justify-center rounded-full border border-white/20 bg-white/10 px-8 text-base font-bold text-white/65 sm:w-auto">
+                                Pendaftaran Ditutup
+                            </button>
+                        @endif
 
                         <a
                             href="{{ route('home') }}"
@@ -760,6 +804,183 @@
                     </div>
                 </div>
             </section>
+
+            @if (($tenant ?? null) instanceof \App\Models\Tenant)
+                <section id="ulasan" class="scroll-mt-28 rounded-[2rem] border border-slate-200 bg-[#f8f9fc] px-4 py-8 sm:px-7 sm:py-10 lg:px-10">
+                    <div class="mx-auto max-w-6xl">
+                        <div class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                            <div class="max-w-2xl">
+                                <p class="text-sm font-bold text-[#C91D2E]">Cerita dari keluarga akademi</p>
+                                <h2 class="mt-2 text-3xl font-black tracking-tight text-[#172033] sm:text-4xl">Ulasan {{ $ssb['short_name'] ?? $ssb['name'] }}</h2>
+                                <p class="mt-3 text-sm leading-6 text-slate-600 sm:text-base">Bagikan pengalaman dan bantu keluarga lain mengenal akademi ini.</p>
+                            </div>
+
+                            <div class="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+                                <div class="text-4xl font-black leading-none text-[#172033]">{{ $ssb['rating'] }}</div>
+                                <div>
+                                    <div class="text-2xl leading-none" role="img" aria-label="{{ $ssb['review_average'] === null ? 'Belum ada rating' : 'Rating ' . $ssb['rating'] . ' dari 5' }}">
+                                        @for ($star = 1; $star <= 5; $star++)
+                                            <span class="{{ $ssb['review_average'] !== null && $star <= round($ssb['review_average']) ? 'text-amber-400' : 'text-slate-300' }}" aria-hidden="true">★</span>
+                                        @endfor
+                                    </div>
+                                    <p class="mt-1 text-xs font-semibold text-slate-500">{{ $ssb['reviews_count'] }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-8">
+                            <div class="self-start rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                @if ($hasReviewed ?? false)
+                                    <div class="flex gap-4 rounded-2xl bg-emerald-50 p-5 text-emerald-950" role="status">
+                                        <span class="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-xl text-emerald-700" aria-hidden="true">✓</span>
+                                        <div>
+                                            <h3 class="font-extrabold">{{ session('review_submitted') ? 'Terima kasih atas ulasan Anda' : 'Anda sudah mengirim ulasan' }}</h3>
+                                            <p class="mt-1 text-sm leading-6 text-emerald-900/80">Setiap pengunjung hanya dapat mengirim satu ulasan untuk akademi ini.</p>
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="mb-5">
+                                        <h3 class="text-xl font-extrabold text-[#172033]">Bagaimana pengalaman Anda?</h3>
+                                        <p class="mt-1 text-sm leading-6 text-slate-500">Ulasan langsung terlihat setelah dikirim. Nama boleh dikosongkan.</p>
+                                    </div>
+
+                                    <form method="POST" action="{{ request()->routeIs('tenant-portal.*') ? route('tenant-portal.reviews.store', ['subdomain' => $tenant->subdomain]) : route('ssb.reviews.store', ['slug' => $tenant->slug]) }}#ulasan" class="space-y-5">
+                                        @csrf
+
+                                        <fieldset>
+                                            <legend class="mb-2 text-sm font-bold text-slate-700">Pilih rating bintang</legend>
+                                            <div
+                                                class="flex items-center gap-2"
+                                                role="radiogroup"
+                                                aria-label="Rating dari 1 sampai 5 bintang"
+                                                x-data="{ selectedRating: {{ (int) old('rating', 0) }}, hoveredRating: 0 }"
+                                                @mouseleave="hoveredRating = 0"
+                                            >
+                                                @for ($ratingOption = 1; $ratingOption <= 5; $ratingOption++)
+                                                    <label
+                                                        class="group cursor-pointer rounded-xl focus-within:outline-none focus-within:ring-2 focus-within:ring-[#293B91] focus-within:ring-offset-2"
+                                                        @mouseenter="hoveredRating = {{ $ratingOption }}"
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name="rating"
+                                                            value="{{ $ratingOption }}"
+                                                            class="peer sr-only"
+                                                            @checked((int) old('rating') === $ratingOption)
+                                                            @change="selectedRating = {{ $ratingOption }}"
+                                                            @focus="hoveredRating = {{ $ratingOption }}"
+                                                            @blur="hoveredRating = 0"
+                                                            required
+                                                        >
+                                                        <span
+                                                            class="grid size-11 place-items-center rounded-xl text-2xl transition-colors"
+                                                            :class="(hoveredRating || selectedRating) >= {{ $ratingOption }} ? 'bg-amber-50 text-amber-500' : 'bg-slate-50 text-slate-300'"
+                                                            @class([
+                                                                'bg-amber-50 text-amber-500' => (int) old('rating', 0) >= $ratingOption,
+                                                                'bg-slate-50 text-slate-300' => (int) old('rating', 0) < $ratingOption,
+                                                            ])
+                                                            aria-hidden="true"
+                                                        >★</span>
+                                                        <span class="sr-only">{{ $ratingOption }} bintang</span>
+                                                    </label>
+                                                @endfor
+                                            </div>
+                                            @error('rating')
+                                                <p class="mt-2 text-sm font-medium text-red-700">{{ $message }}</p>
+                                            @enderror
+                                        </fieldset>
+
+                                        <div>
+                                            <label for="tenant-review-name" class="mb-2 block text-sm font-bold text-slate-700">Nama tampilan <span class="font-normal text-slate-400">(opsional)</span></label>
+                                            <input
+                                                id="tenant-review-name"
+                                                name="name"
+                                                type="text"
+                                                value="{{ old('name') }}"
+                                                maxlength="80"
+                                                autocomplete="nickname"
+                                                placeholder="Nama yang ingin ditampilkan"
+                                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#293B91] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#293B91]/10"
+                                            >
+                                            @error('name')
+                                                <p class="mt-2 text-sm font-medium text-red-700">{{ $message }}</p>
+                                            @else
+                                                <p class="mt-2 text-xs leading-5 text-slate-500">Kosongkan untuk tampil sebagai Pengunjung.</p>
+                                            @enderror
+                                        </div>
+
+                                        <div>
+                                            <label for="tenant-review-comment" class="mb-2 block text-sm font-bold text-slate-700">Ulasan Anda</label>
+                                            <textarea
+                                                id="tenant-review-comment"
+                                                name="comment"
+                                                rows="5"
+                                                minlength="5"
+                                                maxlength="1500"
+                                                required
+                                                placeholder="Ceritakan suasana latihan, pelatih, atau pengalaman keluarga Anda…"
+                                                class="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 placeholder:text-slate-400 focus:border-[#293B91] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#293B91]/10"
+                                            >{{ old('comment') }}</textarea>
+                                            <div class="mt-2 flex items-start justify-between gap-4">
+                                                @error('comment')
+                                                    <p class="text-sm font-medium text-red-700">{{ $message }}</p>
+                                                @else
+                                                    <p class="text-xs leading-5 text-slate-500">Maksimal 1.500 karakter.</p>
+                                                @enderror
+                                                <span class="shrink-0 text-xs text-slate-400">Nama opsional</span>
+                                            </div>
+                                        </div>
+
+                                        <button type="submit" class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#C91D2E] px-6 text-sm font-extrabold text-white shadow-lg shadow-red-900/15 transition hover:bg-[#a81524] focus:outline-none focus:ring-4 focus:ring-red-200">
+                                            <span>Kirim ulasan</span>
+                                            <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                            </svg>
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+
+                            <div>
+                                <div class="mb-4 flex items-center justify-between gap-4">
+                                    <h3 class="text-lg font-extrabold text-[#172033] sm:text-xl">Pengalaman keluarga</h3>
+                                    <span class="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200">{{ number_format($ssb['review_count'], 0, ',', '.') }} ulasan</span>
+                                </div>
+
+                                @if ($ssb['reviews']->isNotEmpty())
+                                    <div class="space-y-3">
+                                        @foreach ($ssb['reviews'] as $review)
+                                            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                                                <div class="flex items-start justify-between gap-4">
+                                                    <div class="flex min-w-0 items-center gap-3">
+                                                        <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#293B91]/10 text-sm font-black text-[#293B91]" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->name ?: 'Pengunjung', 0, 1)) }}</span>
+                                                        <div class="min-w-0">
+                                                            <p class="truncate text-sm font-extrabold text-slate-800">{{ $review->name ?: 'Pengunjung' }}</p>
+                                                            <time class="text-xs text-slate-500" datetime="{{ $review->created_at->toDateString() }}">{{ $review->created_at->locale('id')->translatedFormat('d F Y') }}</time>
+                                                        </div>
+                                                    </div>
+                                                    <div class="shrink-0 text-lg leading-none text-amber-400" role="img" aria-label="{{ $review->rating }} dari 5 bintang">
+                                                        @for ($star = 1; $star <= 5; $star++)
+                                                            <span class="{{ $star <= $review->rating ? 'text-amber-400' : 'text-slate-200' }}" aria-hidden="true">★</span>
+                                                        @endfor
+                                                    </div>
+                                                </div>
+                                                <p class="mt-4 whitespace-pre-line text-sm leading-7 text-slate-700">{{ $review->comment }}</p>
+                                            </article>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <div class="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+                                        <span class="mx-auto grid size-12 place-items-center rounded-2xl bg-amber-50 text-2xl text-amber-500" aria-hidden="true">★</span>
+                                        <h4 class="mt-4 font-extrabold text-slate-800">Belum ada ulasan</h4>
+                                        <p class="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">Jadilah keluarga pertama yang berbagi pengalaman tentang akademi ini.</p>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            @endif
         </div>
 
         {{-- LIGHTBOX MODAL (PHOTO VIEWER) --}}

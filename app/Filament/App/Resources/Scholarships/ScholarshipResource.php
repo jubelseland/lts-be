@@ -5,10 +5,15 @@ namespace App\Filament\App\Resources\Scholarships;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Scholarship;
 use BackedEnum;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -16,7 +21,11 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 class ScholarshipResource extends TenantResource
@@ -27,7 +36,7 @@ class ScholarshipResource extends TenantResource
 
     protected static string | UnitEnum | null $navigationGroup = 'Keuangan';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $navigationLabel = 'Data Beasiswa';
 
@@ -40,6 +49,8 @@ class ScholarshipResource extends TenantResource
     protected static ?string $createPermission = 'scholarship.manage';
 
     protected static ?string $updatePermission = 'scholarship.manage';
+
+    protected static ?string $deletePermission = 'scholarship.manage';
 
     public static function form(Schema $schema): Schema
     {
@@ -136,13 +147,108 @@ class ScholarshipResource extends TenantResource
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                ->badge(),
-        ]);
+                ->badge()
+                ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+        ])->filters([
+            SelectFilter::make('is_active')
+                ->label('Status')
+                ->options(['1' => 'Aktif', '0' => 'Nonaktif']),
+            SelectFilter::make('discount_type')
+                ->label('Jenis diskon')
+                ->options([
+                    'full' => 'Gratis penuh',
+                    'percentage' => 'Persentase',
+                    'fixed' => 'Nominal tetap',
+                ]),
+        ])->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->withCount(['billTypes', 'studentScholarships'])
+            ->orderBy('name')
+            ->orderBy('id'))
+            ->recordActions([
+                EditAction::make()
+                    ->visible(fn (Scholarship $record): bool => static::canEdit($record)),
+                DeleteAction::make()
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (Scholarship $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus beasiswa')
+                    ->visible(fn (Scholarship $record): bool => static::canManageDelete($record))
+                    ->disabled(fn (Scholarship $record): bool => ! static::canDelete($record))
+                    ->before(function (Scholarship $record, DeleteAction $action): void {
+                        if (static::canDelete($record)) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Beasiswa tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('deleteScholarships')
+                        ->label('Hapus beasiswa terpilih')
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records): void {
+                            abort_unless(static::allows('scholarship.manage'), 403);
+
+                            $totalRecords = $records
+                                ->filter(fn (mixed $record): bool => $record instanceof Scholarship)
+                                ->count();
+                            $deletableRecords = $records->filter(
+                                fn (mixed $record): bool => $record instanceof Scholarship && static::canDelete($record),
+                            );
+                            $blockedRecords = $deletableRecords->filter(
+                                fn (Scholarship $record): bool => $record->hasRelatedRecords(),
+                            );
+                            $deletedRecords = $deletableRecords->reject(
+                                fn (Scholarship $record): bool => $record->hasRelatedRecords(),
+                            );
+
+                            $deletedRecords->each(fn (Scholarship $record): mixed => $record->delete());
+
+                            $deletedCount = $deletedRecords->count();
+                            $blockedCount = $blockedRecords->count();
+                            $notification = Notification::make()
+                                ->title("Menghapus {$deletedCount} dari {$totalRecords} beasiswa")
+                                ->body($blockedCount > 0 ? "{$blockedCount} beasiswa tidak dapat dihapus." : null);
+
+                            if ($deletedCount > 0) {
+                                $notification->success()->send();
+
+                                return;
+                            }
+
+                            $notification->warning()->send();
+                        })
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::allows('scholarship.manage')),
+                ]),
+            ]);
     }
 
     public static function getRelations(): array
     {
         return [RelationManagers\ScholarshipBillTypesRelationManager::class];
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Scholarship
+            && static::canManageDelete($record)
+            && ! $record->hasRelatedRecords();
+    }
+
+    public static function canManageDelete(Model $record): bool
+    {
+        return $record instanceof Scholarship && parent::canDelete($record);
     }
 
     public static function getPages(): array

@@ -18,6 +18,7 @@ class ManageUsers extends ManageTenantRecords
     {
         return [
             CreateAction::make()
+                ->extraAttributes(['class' => 'hidden user-create-button-hidden'])
                 ->mutateDataUsing(function (array $data): array {
                     $user = auth()->user();
 

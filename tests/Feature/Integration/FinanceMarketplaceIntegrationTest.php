@@ -3,6 +3,8 @@
 use App\Actions\Finance\CreateFinanceBill;
 use App\Actions\Finance\SettleFinancePayment;
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
+use App\Jobs\DispatchNotificationPushes;
+use App\Jobs\SendNotificationPush;
 use App\Models\AgeClass;
 use App\Models\BillingRule;
 use App\Models\BillType;
@@ -13,6 +15,8 @@ use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\MarketplaceProductVariantSize;
+use App\Models\Notification;
+use App\Models\PaymentMethod;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Squad;
@@ -22,6 +26,8 @@ use App\Models\StudentScholarship;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\UserPushToken;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     $this->seed();
@@ -31,8 +37,8 @@ beforeEach(function (): void {
 test('finance billing precedence and historical snapshots are preserved', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
-    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
-    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100, 'billing_cycle' => 'one_time']);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-A']);
     $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
     BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'squad_id' => $squad->id, 'amount' => 300]);
     BillingRule::factory()->create(['tenant_id' => $this->tenant->id, 'bill_type_id' => $billType->id, 'age_class_id' => $ageClass->id, 'amount' => 200]);
@@ -74,9 +80,9 @@ test('finance billing precedence and historical snapshots are preserved', functi
 test('finance bills can be issued to all students, an age group, or a class', function (): void {
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
-    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100]);
-    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
-    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id]);
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id, 'default_amount' => 100, 'billing_cycle' => 'one_time']);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-B', 'age' => 12]);
+    $otherAgeClass = AgeClass::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'PHASE05-C', 'age' => 13]);
     $class = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $ageClass->id]);
     $otherClass = Squad::factory()->create(['tenant_id' => $this->tenant->id, 'age_class_id' => $otherAgeClass->id]);
     $allStudents = User::factory()->count(3)->asStudent()->create(['tenant_id' => $this->tenant->id]);
@@ -88,7 +94,7 @@ test('finance bills can be issued to all students, an age group, or a class', fu
     ]);
 
     expect($allBills)->toHaveCount(Student::query()->where('tenant_id', $this->tenant->id)->count())
-        ->and(FinanceBill::query()->where('title', 'Iuran semua siswa')->count())->toBe($allBills->count());
+        ->and(FinanceBill::query()->where('title->id', 'Iuran semua siswa')->count())->toBe($allBills->count());
 
     StudentSquadMembership::query()->create([
         'tenant_id' => $this->tenant->id,
@@ -126,22 +132,29 @@ test('finance bills can be issued to all students, an age group, or a class', fu
         ->and($classBills->first()->student_id)->toBe($allStudents[0]->student->id);
 });
 
-test('finance payment attempts settle in parts and remain idempotent', function (): void {
+test('finance payment attempts settle in parts and reject duplicate pending submissions', function (): void {
+    config(['finance.offline_payments_enabled' => true]);
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
     $student = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $bill = FinanceBill::factory()->create(['tenant_id' => $this->tenant->id, 'student_id' => $student->student->id, 'original_amount' => 500, 'amount_due' => 500]);
     $studentToken = $student->createToken('phase-12-finance')->plainTextToken;
 
-    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
+    $transferMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id');
+    $cashMethodId = (string) PaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id');
+    $first = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])->assertCreated()->json('data');
     $this->app['auth']->forgetGuards();
-    $same = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'channel' => 'transfer', 'idempotency_key' => 'phase-12-payment-1'])->assertCreated()->json('data');
-    expect($same['id'])->toBe($first['id']);
+    $this->withToken($studentToken)
+        ->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 300, 'payment_method_id' => $transferMethodId])
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'PAYMENT_ALREADY_SUBMITTED')
+        ->assertJsonPath('message', 'Anda sudah mengirim pembayaran untuk tagihan ini. Silakan menunggu verifikasi admin.');
 
     app(SettleFinancePayment::class)($admin, $first['id']);
     app(SettleFinancePayment::class)($admin, $first['id']);
     $this->app['auth']->forgetGuards();
-    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'channel' => 'cash', 'idempotency_key' => 'phase-12-payment-2'])->assertCreated()->json('data');
+    $second = $this->withToken($studentToken)->postJson('/api/v1/pwa/student/bills/' . $bill->id . '/payment-attempts', ['amount' => 200, 'payment_method_id' => $cashMethodId])->assertCreated()->json('data');
     app(SettleFinancePayment::class)($admin, $second['id']);
 
     expect(FinancePayment::query()->where('finance_bill_id', $bill->id)->count())->toBe(2)
@@ -150,8 +163,16 @@ test('finance payment attempts settle in parts and remain idempotent', function 
 });
 
 test('marketplace order, stock rollback, cancellation and completion are atomic', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+
     $admin = User::factory()->create(['tenant_id' => $this->tenant->id]);
     $admin->roles()->attach(Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'admin')->value('id'));
+    $adminRegistration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $admin->id,
+        'is_active' => true,
+    ]);
     $buyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $otherBuyer = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
     $category = MarketplaceCategory::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -161,6 +182,33 @@ test('marketplace order, stock rollback, cancellation and completion are atomic'
     $adminToken = $admin->createToken('phase-12-marketplace')->plainTextToken;
 
     $order = $this->withToken($buyerToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertCreated()->json('data');
+    $adminNotification = Notification::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('user_id', $admin->id)
+        ->where('type', 'marketplace_order_created')
+        ->where('source_id', $order['id'])
+        ->firstOrFail();
+
+    expect($adminNotification->title_id)->toContain('Pesanan baru')
+        ->and($adminNotification->data)->toMatchArray([
+            'order_id' => $order['id'],
+            'order_number' => $order['order_number'],
+            'status' => 'pending',
+        ]);
+
+    Queue::assertPushed(
+        DispatchNotificationPushes::class,
+        fn (DispatchNotificationPushes $job): bool => $job->notificationId === $adminNotification->id,
+    );
+
+    (new DispatchNotificationPushes($adminNotification->id))->handle();
+
+    Queue::assertPushed(
+        SendNotificationPush::class,
+        fn (SendNotificationPush $job): bool => $job->notificationId === $adminNotification->id
+            && $job->registrationId === $adminRegistration->id,
+    );
+
     $this->app['auth']->forgetGuards();
     $this->withToken($otherToken)->postJson('/api/v1/pwa/marketplace/orders', ['items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertStatus(422);
     expect($product->refresh()->stock_quantity)->toBe(0)->and(MarketplaceOrder::query()->count())->toBe(1);

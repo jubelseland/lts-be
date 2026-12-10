@@ -10,15 +10,19 @@ use App\Models\User;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Throwable;
 use UnitEnum;
@@ -56,14 +60,22 @@ class TrainingPeriodResource extends TenantResource
         return parent::table($table)
             ->columns([
                 TextColumn::make('name')->label('Nama periode')->searchable()->sortable(),
-                TextColumn::make('start_date')->label('Mulai')->date()->sortable(),
-                TextColumn::make('end_date')->label('Selesai')->date()->sortable(),
+                TextColumn::make('start_date')->label('Tanggal mulai')->date()->sortable(),
+                TextColumn::make('end_date')->label('Tanggal selesai')->date()->sortable(),
                 TextColumn::make('is_active')
-                    ->label('Status')
+                    ->label('Status periode')
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->filters([
+                SelectFilter::make('is_active')
+                    ->label('Status periode')
+                    ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
+            ])
+            ->filtersFormColumns(1)
+            ->filtersFormWidth(Width::Small)
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('start_date')->orderByDesc('id'))
             ->recordActions([
                 Action::make('editPeriod')
                     ->label('Edit')
@@ -116,7 +128,41 @@ class TrainingPeriodResource extends TenantResource
                             'Periode akademik dinonaktifkan',
                         );
                     }),
+                DeleteAction::make('deletePeriod')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip(fn (TrainingPeriod $record): string => $record->hasRelatedRecords()
+                        ? $record->deletionRestrictionMessage()
+                        : 'Hapus periode akademik')
+                    ->visible(fn (TrainingPeriod $record): bool => static::canEdit($record))
+                    ->disabled(fn (TrainingPeriod $record): bool => $record->hasRelatedRecords())
+                    ->before(function (TrainingPeriod $record, DeleteAction $action): void {
+                        if (! $record->hasRelatedRecords()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title('Periode akademik tidak dapat dihapus')
+                            ->body($record->deletionRestrictionMessage())
+                            ->send();
+
+                        $action->halt();
+                    }),
             ]);
+    }
+
+    /** @return Builder<TrainingPeriod> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->select([
+            'training_periods.id',
+            'training_periods.tenant_id',
+            'training_periods.name',
+            'training_periods.start_date',
+            'training_periods.end_date',
+            'training_periods.is_active',
+        ])->withCount(['scheduleTemplates', 'trainingSessions', 'reports']);
     }
 
     /** @return array<int, Component> */
@@ -125,7 +171,7 @@ class TrainingPeriodResource extends TenantResource
         return [
             TextInput::make('name')->label('Nama')->required()->maxLength(100),
             DatePicker::make('start_date')
-                ->label('Mulai')
+                ->label('Tanggal mulai')
                 ->required()
                 ->rules(fn (DatePicker $component): Closure => static::periodOverlapRule($component))
                 ->live(onBlur: true)
@@ -146,15 +192,15 @@ class TrainingPeriodResource extends TenantResource
                     }
                 }),
             DatePicker::make('end_date')
-                ->label('Selesai (4 bulan)')
+                ->label('Tanggal selesai')
                 ->required()
                 ->readOnly()
                 ->afterOrEqual('start_date')
-                ->helperText('Periode akademik berlangsung selama 4 bulan.'),
+                ->helperText('Tanggal selesai dihitung otomatis untuk periode 4 bulan.'),
             Toggle::make('is_active')
-                ->label('Aktif')
+                ->label('Gunakan periode ini')
                 ->default(true)
-                ->helperText('Periode aktif digunakan otomatis untuk jadwal. Hanya satu periode dapat aktif.'),
+                ->helperText('Periode ini akan dipakai untuk jadwal. Hanya satu periode yang dapat digunakan dalam satu waktu.'),
         ];
     }
 

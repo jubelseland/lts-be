@@ -3,7 +3,7 @@
 
     {{-- Stadium & Field Scenic Background (bg.png) --}}
     <img
-        src="{{ asset('images/lts/bg.png') }}"
+        src="{{ asset('images/lts/bg.jpg') }}"
         alt=""
         class="absolute inset-0 size-full object-cover object-bottom md:object-center"
     >
@@ -24,21 +24,18 @@
         ></div>
     </div>
 
-    {{-- Soft atmospheric left wash for headline & stats readability without hard boundaries --}}
-    <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/65 via-35% to-transparent to-65%"></div>
-
-    {{-- Player Cutout on Right Side (lts-player.png) - Scaled & Positioned with Clear Headroom --}}
+    {{-- Player Cutout on Right Side (lts-player.png) --}}
     <div class="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex h-full w-full max-w-7xl items-end justify-end px-4 sm:px-6 md:px-8">
         <img
             src="{{ asset('images/lts/lts-player.png') }}"
             alt="Pemain Liga TopSkor"
-            class="h-[300px] sm:h-[370px] md:h-[430px] lg:h-[490px] w-auto object-contain object-bottom drop-shadow-2xl translate-y-1 sm:translate-y-2"
+            class="h-[360px] sm:h-[440px] md:h-[520px] lg:h-[580px] w-auto object-contain object-bottom drop-shadow-2xl translate-y-2 sm:translate-y-3 md:translate-y-4"
         >
     </div>
 
-    {{-- Seamless top gradient fade connecting white banner section into hero sky --}}
-    <div class="pointer-events-none absolute inset-x-0 top-0 h-20 sm:h-24 md:h-32 bg-gradient-to-b from-white via-white/80 via-30% to-transparent z-10"></div>
+    {{-- Left-side soft atmospheric wash to make left-aligned text crystal clear against trees and stadium --}}
+    <div class="absolute inset-0 bg-gradient-to-r from-white/95 via-white/70 via-[42%] to-transparent to-[75%] md:from-white/95 md:via-white/70 md:via-[46%] md:to-transparent md:to-[75%]"></div>
 
-    {{-- Subtle bottom edge blend into page --}}
-    <div class="absolute inset-x-0 bottom-0 h-20 sm:h-28 bg-gradient-to-t from-white via-white/50 to-transparent"></div>
+    {{-- Seamless bottom fade into page body --}}
+    <div class="absolute inset-0 bg-gradient-to-b from-transparent from-0% via-transparent via-[80%] to-white to-[100%]"></div>
 </div>

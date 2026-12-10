@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\User;
 use App\Services\SquadMembershipService;
+use App\Support\StudentAge;
 use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
@@ -51,9 +52,18 @@ class StudentSquadMembershipsRelationManager extends RelationManager
                 TextColumn::make('squad.ageClass.name')->label('Usia')->badge(),
                 TextColumn::make('starts_at')->label('Mulai')->date()->sortable(),
                 TextColumn::make('ends_at')->label('Selesai')->date()->sortable(),
-                TextColumn::make('status')->label('Status')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))->badge(),
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::status($state))
+                    ->badge()
+                    ->color(fn (?string $state): string => StudentValueLabel::statusColor($state)),
                 TextColumn::make('source')->label('Sumber')->formatStateUsing(fn (?string $state): ?string => StudentValueLabel::source($state))->badge(),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['squad:id,age_class_id,name', 'squad.ageClass:id,name'])
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignSquad')
                     ->label('Tambah Tim')
@@ -124,7 +134,7 @@ class StudentSquadMembershipsRelationManager extends RelationManager
     public static function availableSquadOptions(Student $student): array
     {
         $user = auth()->user();
-        $studentAge = $student->birth_date?->age;
+        $studentAge = StudentAge::fromBirthDate($student->birth_date);
 
         if (! $user instanceof User
             || $studentAge === null

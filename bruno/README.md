@@ -66,11 +66,31 @@ item saat membuat order dengan `use_cart=true`; tidak ada payment atau pickup
 request. Response produk memuat
 varian aktif dengan `name`, `sku`, `image_path`, dan array `sizes`. Setiap
 ukuran memiliki `id`, `size`, `price`, dan `stock_quantity`; harga ukuran akan
-memakai harga dasar produk bila tidak diisi. Cart dan order varian wajib
-mengirim `variant_id` serta `variant_size_id`.
+memakai harga dasar produk bila tidak diisi. Produk utama memiliki array
+`sizes` langsung di `data`, sedangkan varian tetap berada di `data.variants`.
+Untuk cart dan order, varian mengirim `variant_id` serta `variant_size_id`,
+sedangkan produk utama mengirim `product_size_id`.
 
 Pengajuan izin hanya dapat dilakukan satu kali per hari untuk setiap siswa,
 employee, dan coach. Pengajuan kedua pada hari yang sama mengembalikan HTTP
 `409` dengan `error_code: LEAVE_DAILY_LIMIT`; pengajuan dapat dilakukan kembali
 pada hari berikutnya. Aturan ini berlaku tanpa melihat status atau periode izin
 sebelumnya.
+
+## BTN inbound SNAP
+
+Folder `BTN/` berisi request body contoh untuk callback server-to-server
+`POST /snap/v1/transfer-va/inquiry` dan `/snap/v1/transfer-va/payment`.
+Payload mengikuti contoh BTN v2.04 yang disanitasi dan bukan VA atau transaksi
+aktif. Authenticator inbound SSB masih fail-closed; request Bruno tanpa token dan
+signature BTN yang telah dikonfirmasi seharusnya ditolak (`4012401` atau
+`4012501`). Folder ini tidak menyediakan mock authentication atau shortcut untuk
+mendapatkan response sukses. Jangan arahkan contoh callback sintetis ke BTN DEV
+atau production.
+
+Folder `BTN/03-student-pwa-billing/` juga menyediakan salinan koleksi PWA
+Student Billing untuk daftar tagihan, detail tagihan, mulai pembayaran BTN VA,
+dan status pembayaran. Request ini menuju backend SSB melalui `baseUrl`; bukan
+request langsung ke BTN. `POST Start BTN VA Payment` dapat memicu Create VA jika
+provider backend aktif, sehingga hanya jalankan terhadap backend local/DEV dan
+invoice dummy yang disiapkan. `GET Payment Status` tetap read-only.

@@ -14,6 +14,6 @@ class PromotionRunFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'effective_date' => now()->startOfYear()->toDateString(), 'idempotency_key' => fake()->unique()->uuid(), 'executed_by' => User::factory(), 'executed_at' => now(), 'promoted_count' => 0, 'summary' => null, 'created_at' => now()];
+        return ['tenant_id' => Tenant::factory(), 'effective_date' => now()->startOfYear()->toDateString(), 'executed_by' => User::factory(), 'executed_at' => now(), 'promoted_count' => 0, 'summary' => null, 'created_at' => now()];
     }
 }

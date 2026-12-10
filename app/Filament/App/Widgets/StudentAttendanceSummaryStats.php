@@ -3,6 +3,7 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Resources\Squads\StudentAttendances\Pages\ManageStudentAttendances;
+use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
 use Filament\Support\Icons\Heroicon;
@@ -30,6 +31,7 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
         $today = TenantTimezone::todayForUser($user instanceof User ? $user : null);
 
         $query = $this->getPageTableQuery();
+        $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->where('status', '!=', TrainingSession::STATUS_CANCELLED));
         $dateFrom = data_get($this->tableFilters, 'date_range.date_from');
         $dateUntil = data_get($this->tableFilters, 'date_range.date_until');
         $hasDateRange = filled($dateFrom) || filled($dateUntil);
@@ -38,10 +40,22 @@ class StudentAttendanceSummaryStats extends ModuleSummaryStats
             $query->whereHas('trainingSession', fn (Builder $sessionQuery): Builder => $sessionQuery->whereDate('session_date', $today));
         }
 
-        $total = (clone $query)->count();
-        $present = (clone $query)->where('status', 'hadir')->count();
-        $late = (clone $query)->where('status', 'terlambat')->count();
-        $absent = (clone $query)->whereIn('status', ['izin', 'sakit', 'alpa'])->count();
+        $summary = (clone $query)
+            ->setEagerLoads([])
+            ->reorder()
+            ->select([])
+            ->selectRaw(
+                'COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN student_attendance_entries.status = ? THEN 1 ELSE 0 END), 0) as present,
+                COALESCE(SUM(CASE WHEN student_attendance_entries.status = ? THEN 1 ELSE 0 END), 0) as late,
+                COALESCE(SUM(CASE WHEN student_attendance_entries.status IN (?, ?, ?) THEN 1 ELSE 0 END), 0) as absent',
+                ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'],
+            )
+            ->first();
+        $total = (int) ($summary?->total ?? 0);
+        $present = (int) ($summary?->present ?? 0);
+        $late = (int) ($summary?->late ?? 0);
+        $absent = (int) ($summary?->absent ?? 0);
         $rangeLabel = $hasDateRange
             ? ($dateFrom ?: 'awal') . ' - ' . ($dateUntil ?: 'akhir')
             : $today->format('d/m/Y');

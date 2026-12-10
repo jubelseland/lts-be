@@ -9,6 +9,7 @@ use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Collection;
 
 class ManagePromotionRuns extends ManageTenantRecords
 {
@@ -19,6 +20,9 @@ class ManagePromotionRuns extends ManageTenantRecords
         return [
             Action::make('previewPromotion')
                 ->label('Preview kenaikan')
+                ->modalHeading('Preview kenaikan siswa')
+                ->modalDescription('Periksa jalur perpindahan siswa sebelum kenaikan dijalankan. Preview ini tidak mengubah data.')
+                ->modalSubmitActionLabel('Tampilkan preview')
                 ->schema(PromotionRunResource::previewFormComponents())
                 ->visible(fn (): bool => $this->can('promotion.preview'))
                 ->action(function (array $data): void {
@@ -27,7 +31,30 @@ class ManagePromotionRuns extends ManageTenantRecords
 
                     $preview = app(PreviewPromotion::class)($user, $data);
                     $ready = count(array_filter($preview, fn (array $row): bool => $row['status'] !== 'skipped'));
-                    Notification::make()->info()->title("Preview selesai: {$ready} siswa siap dipromosikan")->send();
+                    $skipped = count($preview) - $ready;
+                    $routes = collect($preview)
+                        ->filter(fn (array $row): bool => $row['status'] !== 'skipped')
+                        ->groupBy(fn (array $row): string => $this->previewRouteLabel($row))
+                        ->map(fn (Collection $rows, string $route): string => "{$rows->count()} siswa: {$route}")
+                        ->values();
+                    $body = $routes->isEmpty()
+                        ? 'Tidak ada siswa yang siap naik berdasarkan Jalur Kenaikan Tim aktif.'
+                        : $routes->take(8)->implode("\n");
+
+                    if ($routes->count() > 8) {
+                        $body .= "\nDan " . ($routes->count() - 8) . ' jalur lainnya.';
+                    }
+
+                    if ($skipped > 0) {
+                        $body .= "\n\n{$skipped} siswa tidak ikut naik karena belum memiliki tujuan kenaikan yang valid.";
+                    }
+
+                    Notification::make()
+                        ->info()
+                        ->title("Preview selesai: {$ready} siswa siap naik")
+                        ->body($body)
+                        ->persistent()
+                        ->send();
                 }),
             Action::make('executePromotion')
                 ->label('Jalankan kenaikan manual')
@@ -51,5 +78,16 @@ class ManagePromotionRuns extends ManageTenantRecords
         $user = auth()->user();
 
         return $user instanceof User && ($user->hasRole('admin') || $user->hasPermission($permission));
+    }
+
+    /** @param array<string, mixed> $row */
+    private function previewRouteLabel(array $row): string
+    {
+        $from = ($row['from_squad_name'] ?? 'Tim asal tidak diketahui')
+            . ' (' . ($row['from_age_class'] ?? 'Age Class belum diatur') . ')';
+        $to = ($row['to_squad_name'] ?? 'Tim tujuan tidak diketahui')
+            . ' (' . ($row['to_age_class'] ?? 'Age Class belum diatur') . ')';
+
+        return $from . ' → ' . $to;
     }
 }

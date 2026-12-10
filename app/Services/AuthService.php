@@ -32,10 +32,17 @@ class AuthService
             ]);
         }
 
+        $this->assertMayLogin($user);
+
+        return $this->issueApiToken($user);
+    }
+
+    public function assertMayLogin(User $user): void
+    {
         if (! $user->is_active) {
             throw new ApiException(
                 errorCode: 'FORBIDDEN_ROLE',
-                message: 'Akun tidak aktif',
+                message: 'Akun belum aktif. Hubungi akademi untuk informasi status pendaftaran.',
                 status: 403,
             );
         }
@@ -48,17 +55,16 @@ class AuthService
             );
         }
 
+        $user->loadMissing('student');
         ApiAccess::assert($user, true);
+    }
 
-        $newToken = $user->createToken('api-token');
+    /** @return array{token: string, user: User} */
+    public function loginWithPasskey(User $user): array
+    {
+        $this->assertMayLogin($user);
 
-        $user = $this->users->update($user, ['last_login_at' => now()]);
-        $user = $this->users->loadAuthContext($user);
-
-        return [
-            'token' => $newToken->plainTextToken,
-            'user' => $user,
-        ];
+        return $this->issueApiToken($user);
     }
 
     /** @return array{user: User} */
@@ -143,5 +149,20 @@ class AuthService
         }
 
         return (string) $accessToken->id;
+    }
+
+    /** @return array{token: string, user: User} */
+    private function issueApiToken(User $user): array
+    {
+        ApiAccess::assert($user, true);
+
+        $newToken = $user->createToken('api-token');
+        $user = $this->users->update($user, ['last_login_at' => now()]);
+        $user = $this->users->loadAuthContext($user);
+
+        return [
+            'token' => $newToken->plainTextToken,
+            'user' => $user,
+        ];
     }
 }

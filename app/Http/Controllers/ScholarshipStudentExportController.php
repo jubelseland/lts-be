@@ -22,6 +22,8 @@ final class ScholarshipStudentExportController extends Controller
             'filters' => ['nullable', 'array'],
             'filters.scholarship_id.value' => ['nullable', 'uuid'],
             'filters.is_active.value' => ['nullable', 'in:0,1'],
+            'filters.age_class_id.value' => ['nullable', 'uuid'],
+            'filters.squad_id.value' => ['nullable', 'uuid'],
             'filters.date_range' => ['nullable', 'array'],
             'filters.date_range.date_from' => ['nullable', 'date_format:Y-m-d'],
             'filters.date_range.date_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:filters.date_range.date_from'],
@@ -45,6 +47,9 @@ final class ScholarshipStudentExportController extends Controller
         if (is_string($activeStatus)) {
             $query->where('is_active', $activeStatus === '1');
         }
+
+        ScholarshipStudents::applyAgeClassFilter($query, data_get($validated, 'filters.age_class_id.value'));
+        ScholarshipStudents::applySquadFilter($query, data_get($validated, 'filters.squad_id.value'));
 
         return Excel::download(new ScholarshipStudentExport($query), 'penerima-beasiswa.xlsx');
     }

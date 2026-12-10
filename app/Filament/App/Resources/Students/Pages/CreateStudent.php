@@ -7,9 +7,11 @@ use App\Filament\App\Resources\Students\Schemas\StudentForm;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class CreateStudent extends CreateRecord
 {
@@ -31,6 +33,19 @@ class CreateStudent extends CreateRecord
         abort_unless($user instanceof User, 403);
 
         return app(CreateStudentWithAccount::class)($user, $data);
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $firstError = collect($exception->errors())->flatten()->first();
+
+        Notification::make()
+            ->danger()
+            ->title('Periksa kembali data siswa')
+            ->body(is_string($firstError) ? $firstError : 'Ada data yang belum sesuai. Periksa kembali kolom yang ditandai.')
+            ->send();
     }
 
     /** @return array<int, Action> */

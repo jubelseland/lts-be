@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignUuid('marketplace_product_id')->constrained('marketplace_products')->cascadeOnDelete();
             $table->timestamps();
-            $table->unique(['tenant_id', 'user_id', 'marketplace_product_id'], 'mp_fav_tenant_user_prod_unique');
+            $table->unique(['tenant_id', 'user_id', 'marketplace_product_id']);
             $table->index(['tenant_id', 'user_id']);
         });
 
@@ -36,7 +36,7 @@ return new class extends Migration
             $table->unsignedInteger('quantity');
             $table->timestamps();
             $table->unique(['marketplace_cart_id', 'marketplace_product_id', 'marketplace_product_variant_id'], 'marketplace_cart_items_product_variant_unique');
-            $table->index(['marketplace_cart_id', 'marketplace_product_id'], 'mp_cart_items_cart_prod_idx');
+            $table->index(['marketplace_cart_id', 'marketplace_product_id']);
         });
     }
 

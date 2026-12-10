@@ -33,7 +33,7 @@ final class CancelFinanceBill
                 $student->user,
                 'finance_bill_cancelled',
                 ['id' => 'Tagihan dibatalkan', 'en' => 'Bill cancelled'],
-                ['id' => 'Tagihan ' . $bill->title . ' telah dibatalkan.', 'en' => 'Bill ' . $bill->title . ' has been cancelled.'],
+                ['id' => 'Tagihan ' . $bill->title_id . ' telah dibatalkan.', 'en' => 'Bill ' . $bill->title_id . ' has been cancelled.'],
                 ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status],
                 $bill,
             );

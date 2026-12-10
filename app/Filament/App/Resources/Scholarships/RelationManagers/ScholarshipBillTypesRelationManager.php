@@ -15,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class ScholarshipBillTypesRelationManager extends RelationManager
@@ -39,7 +40,8 @@ class ScholarshipBillTypesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->columns([TextColumn::make('name')->label('Jenis tagihan')->searchable()])
+            ->columns([TextColumn::make('name')->label('Jenis tagihan')->searchable()->sortable()])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('name')->orderBy('id'))
             ->headerActions([
                 Action::make('attachBillType')
                     ->label('Tambahkan Jenis Tagihan')

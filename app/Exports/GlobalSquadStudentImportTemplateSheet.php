@@ -2,13 +2,16 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\HasProfessionalExcelPresentation;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-final class GlobalSquadStudentImportTemplateSheet implements FromArray, ShouldAutoSize, WithHeadings, WithTitle
+final class GlobalSquadStudentImportTemplateSheet implements FromArray, WithHeadings, WithStyles, WithTitle
 {
+    use HasProfessionalExcelPresentation;
+
     public function array(): array
     {
         return [];
@@ -16,7 +19,7 @@ final class GlobalSquadStudentImportTemplateSheet implements FromArray, ShouldAu
 
     public function headings(): array
     {
-        return ['kode_tim *', 'nisn_siswa', 'email_akun', 'tanggal_mulai', 'catatan'];
+        return ['kode_tim *', 'kode_siswa *', 'tanggal_mulai', 'catatan'];
     }
 
     public function title(): string

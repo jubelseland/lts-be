@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Announcements\Pages;
 
 use App\Actions\Announcement\CreateAnnouncement;
+use App\Actions\Announcement\PublishAnnouncement;
 use App\Filament\App\Resources\Announcements\AnnouncementResource;
 use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Models\User;
@@ -24,8 +25,18 @@ class ManageAnnouncements extends ManageTenantRecords
                     $user = auth()->user();
                     abort_unless($user instanceof User, 403);
 
-                    app(CreateAnnouncement::class)($user, $data);
-                    Notification::make()->success()->title('Pengumuman berhasil dibuat')->send();
+                    $publishNow = (bool) ($data['publish_now'] ?? false);
+                    abort_unless(! $publishNow || AnnouncementResource::canPublish(), 403);
+                    $announcement = app(CreateAnnouncement::class)($user, $data);
+
+                    if ($publishNow) {
+                        app(PublishAnnouncement::class)($announcement, $user);
+                    }
+
+                    Notification::make()
+                        ->success()
+                        ->title($publishNow ? 'Pengumuman berhasil dibuat dan dipublikasikan' : 'Pengumuman berhasil dibuat sebagai draft')
+                        ->send();
                 }),
         ];
     }

@@ -40,10 +40,21 @@ class EmployeeAttendanceSummaryStats extends ModuleSummaryStats
             $attendanceEntries->whereDate('employee_attendance_entries.attendance_date', $today);
         }
 
-        $total = (clone $attendanceEntries)->count();
-        $onTime = (clone $attendanceEntries)->where('status', 'present')->count();
-        $late = (clone $attendanceEntries)->where('status', 'late')->count();
-        $pendingCheckout = (clone $attendanceEntries)->whereNull('check_out_at')->count();
+        $summary = (clone $attendanceEntries)
+            ->without('employee')
+            ->reorder()
+            ->selectRaw(
+                'COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN employee_attendance_entries.status = ? THEN 1 ELSE 0 END), 0) as on_time,
+                COALESCE(SUM(CASE WHEN employee_attendance_entries.status = ? THEN 1 ELSE 0 END), 0) as late,
+                COALESCE(SUM(CASE WHEN employee_attendance_entries.check_out_at IS NULL THEN 1 ELSE 0 END), 0) as pending_checkout',
+                ['present', 'late'],
+            )
+            ->first();
+        $total = (int) ($summary?->total ?? 0);
+        $onTime = (int) ($summary?->on_time ?? 0);
+        $late = (int) ($summary?->late ?? 0);
+        $pendingCheckout = (int) ($summary?->pending_checkout ?? 0);
         $formatDate = fn (mixed $date): string => filled($date)
             ? Carbon::parse((string) $date)->format('d/m/Y')
             : '-';

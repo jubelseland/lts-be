@@ -2,19 +2,24 @@
 
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Exports\StudentImportTemplateExport;
+use App\Filament\App\Resources\Students\Pages\EditStudent;
+use App\Filament\App\Resources\Students\Pages\ManageStudents;
 use App\Imports\StudentImport;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 beforeEach(function (): void {
     $this->seed();
@@ -40,7 +45,7 @@ test('creating a student can create a siswa account and assign its role', functi
     $account = $student->user;
 
     expect($account)->toBeInstanceOf(User::class)
-        ->and($account->username)->toMatch('/^admin\.junior\d{5}$/')
+        ->and($account->username)->toMatch('/^admin_junior\d{5}$/')
         ->and($account->email)->toBe('junior@example.com')
         ->and($account->hasRole('siswa'))->toBeTrue()
         ->and(Hash::check('password123', $account->password))->toBeTrue();
@@ -54,7 +59,7 @@ test('creating a student can generate an account without email or password', fun
     ]);
 
     expect($student->user)->not->toBeNull()
-        ->and($student->user->username)->toMatch('/^siswa\.otomatis\d{5}$/')
+        ->and($student->user->username)->toMatch('/^siswa_otomatis\d{5}$/')
         ->and($student->user->email)->toBeNull()
         ->and(Hash::check('200512', $student->user->password))->toBeTrue();
 });
@@ -73,6 +78,65 @@ test('creating a student can link an existing available siswa account', function
     expect($student->user_id)->toBe($account->id)
         ->and($account->fresh()->hasRole('siswa'))->toBeTrue()
         ->and(User::query()->count())->toBe($userCount);
+});
+
+test('student list supports bulk player status and safe deletion actions', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->assertTableBulkActionExists('activateStudents')
+        ->assertTableBulkActionExists('deactivateStudents')
+        ->assertTableBulkActionExists('alumniStudents')
+        ->assertTableBulkActionExists('deleteStudents');
+
+    $pending = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'pending',
+    ]);
+    $active = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'active',
+    ]);
+    $inactive = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'inactive',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('activateStudents', collect([$pending]))
+        ->assertNotified('Mengaktifkan 1 dari 1 siswa');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('deactivateStudents', collect([$active]))
+        ->assertNotified('Menonaktifkan 1 dari 1 siswa');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('alumniStudents', collect([$inactive]))
+        ->assertNotified('Menetapkan alumni untuk 1 dari 1 siswa');
+
+    $currentUserStudent = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->admin->id,
+    ]);
+    $freeStudent = Student::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('deleteStudents', collect([$currentUserStudent, $freeStudent]))
+        ->assertNotified('Menghapus 1 dari 2 siswa');
+
+    expect(Student::query()->whereKey($currentUserStudent->id)->exists())->toBeTrue()
+        ->and(Student::query()->whereKey($freeStudent->id)->exists())->toBeFalse()
+        ->and($pending->refresh()->player_status)->toBe('active')
+        ->and($active->refresh()->player_status)->toBe('inactive')
+        ->and($inactive->refresh()->player_status)->toBe('alumni');
 });
 
 test('student creation reports duplicate NIK and NISN on their corresponding fields', function (): void {
@@ -192,6 +256,73 @@ test('student edit is available with the same account options as create', functi
         ->assertSee('Buat akun pengguna baru');
 });
 
+test('student edit keeps the currently linked account visible even when its legacy role is missing', function (): void {
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'username' => 'legacy.student',
+        'email' => 'legacy.student@example.com',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertFormSet([
+            'account_mode' => 'assign',
+            'user_id' => $account->id,
+            'user_email' => 'legacy.student@example.com',
+            'user_password' => null,
+        ])
+        ->assertSee('legacy.student')
+        ->assertDontSee('legacy.student@example.com')
+        ->fillForm([
+            'name' => 'Siswa Legacy',
+            'user_email' => 'legacy.student.updated@example.com',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($student->refresh()->name)->toBe('Siswa Legacy')
+        ->and($account->fresh()->email)->toBe('legacy.student.updated@example.com')
+        ->and(Hash::check('password', $account->fresh()->password))->toBeTrue()
+        ->and($account->fresh()->hasRole('siswa'))->toBeTrue();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->fillForm(['user_password' => 'student-only-password'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($account->fresh()->email)->toBe('legacy.student.updated@example.com')
+        ->and(Hash::check('student-only-password', $account->fresh()->password))->toBeTrue();
+});
+
+test('editing a student keeps a legacy linked account and restores its siswa role', function (): void {
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'email' => 'legacy.student@example.com',
+    ]);
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+    ]);
+
+    $updatedStudent = app(CreateStudentWithAccount::class)->update($this->admin, $student, [
+        'name' => 'Siswa Legacy Diperbarui',
+        'birth_date' => $student->birth_date?->toDateString(),
+        'account_mode' => 'assign',
+        'user_id' => $account->id,
+    ]);
+
+    expect($updatedStudent->user_id)->toBe($account->id)
+        ->and($account->fresh()->hasRole('siswa'))->toBeTrue()
+        ->and($updatedStudent->name)->toBe('Siswa Legacy Diperbarui');
+});
+
 test('editing a student can create a siswa account', function (): void {
     $student = Student::factory()->create(['tenant_id' => $this->tenant->id]);
 
@@ -229,9 +360,13 @@ test('student import template is downloadable for an administrator', function ()
             'tanggal_lahir *',
             'tempat_lahir',
             'agama',
-            'no_telp',
+            'no_telp *',
             'email_akun',
         )
+        ->and($sheets[0]->columnFormats())->toMatchArray([
+            'B:B' => 'yyyy-mm-dd',
+            'J:J' => 'yyyy-mm-dd',
+        ])
         ->and($sheets[1]->array())->toHaveCount(7);
 
     $import = new StudentImport($this->admin);
@@ -247,7 +382,7 @@ test('student import creates students and accounts from the template columns', f
         {
             return [[
                 'Raka Import',
-                '2013-07-15',
+                ExcelDate::PHPToExcel(new DateTimeImmutable('2013-07-15')),
                 'Jakarta',
                 'Islam',
                 '1234567890123456',
@@ -281,17 +416,54 @@ test('student import creates students and accounts from the template columns', f
     expect($import->importedRows())->toBe(1)
         ->and($student->birth_place)->toBe('Jakarta')
         ->and($student->religion)->toBe('islam')
-        ->and($student->phone)->toBe('08123456789')
+        ->and($student->phone)->toBe('+628123456789')
         ->and($student->user)->not->toBeNull()
-        ->and($student->user->username)->toMatch('/^raka\.import\d{5}$/')
+        ->and($student->user->username)->toMatch('/^raka_import\d{5}$/')
         ->and($student->user->email)->toBeNull()
         ->and(Hash::check('150713', $student->user->password))->toBeTrue()
+        ->and($student->registration_status)->toBe('accepted')
+        ->and($student->player_status)->toBe('active')
         ->and($student->user->hasRole('siswa'))->toBeTrue();
 
     $this->postJson('/api/v1/auth/login', [
         'username' => $student->user->username,
         'password' => '150713',
     ])->assertOk();
+});
+
+test('student import rejects ambiguous text dates instead of guessing the password date', function (): void {
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [array_merge(['Tanggal Ambigu', '15/07/2013'], array_fill(0, 11, null))];
+        }
+
+        public function headings(): array
+        {
+            return (new StudentImportTemplateExport)->sheets()[0]->headings();
+        }
+    };
+
+    $file = UploadedFile::fake()->createWithContent(
+        'ambiguous-student-date.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    );
+
+    $exception = null;
+
+    try {
+        Excel::import(new StudentImport($this->admin), $file);
+    } catch (ExcelValidationException $validationException) {
+        $exception = $validationException;
+    }
+
+    $messages = collect($exception?->failures() ?? [])
+        ->flatMap(fn ($failure): array => $failure->errors())
+        ->all();
+
+    expect($exception)->toBeInstanceOf(ExcelValidationException::class)
+        ->and($messages)->toContain('Tanggal lahir harus berupa tanggal Excel atau format YYYY-MM-DD. Jangan gunakan format tanggal teks lain yang ambigu.');
 });
 
 test('example', function () {

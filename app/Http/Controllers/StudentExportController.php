@@ -19,6 +19,8 @@ final class StudentExportController extends Controller
 
         $filters = $request->validate([
             'filters' => ['nullable', 'array'],
+            'filters.squad_id.value' => ['nullable', 'uuid'],
+            'filters.age_group.value' => ['nullable', 'in:' . implode(',', array_keys(StudentResource::ageGroupOptions()))],
             'filters.registration_status.value' => ['nullable', 'in:submitted,under_review,accepted,rejected,waitlisted'],
             'filters.player_status.value' => ['nullable', 'in:pending,active,inactive,alumni'],
             'filters.date_range' => ['nullable', 'array'],

@@ -82,7 +82,10 @@ class TournamentResource extends TenantResource
                 ->where('coach_profile_id', $coachProfileId));
         }
 
-        return $query;
+        return $query
+            ->orderByDesc('tournaments.start_date')
+            ->orderByDesc('tournaments.created_at')
+            ->orderByDesc('tournaments.id');
     }
 
     protected static function recordIsAccessible(Model $record): bool

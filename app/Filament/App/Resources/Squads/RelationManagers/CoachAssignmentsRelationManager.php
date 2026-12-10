@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
+use App\Exceptions\ApiException;
 use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
@@ -11,11 +12,11 @@ use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +26,9 @@ class CoachAssignmentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'coachAssignments';
 
-    protected static ?string $title = 'Pelatih';
+    protected static ?string $title = 'Pelatih Aktif';
+
+    protected static bool $showHistory = false;
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -51,16 +54,30 @@ class CoachAssignmentsRelationManager extends RelationManager
                 TextColumn::make('coachProfile.employee.full_name')->label('Pelatih')->searchable(),
                 TextColumn::make('starts_at')->label('Mulai')->date(),
                 TextColumn::make('ends_at')->label('Selesai')->date(),
-                IconColumn::make('is_active')->label('Aktif')->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->badge()
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with(['coachProfile:id,employee_id', 'coachProfile.employee:id,full_name'])
+                ->where('is_active', ! static::$showHistory)
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id'))
             ->headerActions([
                 Action::make('assignCoach')
                     ->label('Tambah Pelatih')
+                    ->modalWidth('4xl')
+                    ->extraModalWindowAttributes([
+                        'class' => 'ssb-add-coach-modal',
+                    ])
                     ->schema($this->formComponents(true))
                     ->visible(function (): bool {
                         $squad = $this->getOwnerRecord();
 
-                        return static::canAssign()
+                        return ! static::$showHistory
+                            && static::canAssign()
                             && $squad instanceof Squad
                             && ! $squad->coachAssignments()->active()->exists();
                     })
@@ -68,11 +85,26 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->assignCoach($user, [
-                            ...$data,
-                            'squad_id' => $squadId,
-                            'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
-                        ]);
+                        try {
+                            app(SquadMembershipService::class)->assignCoach($user, [
+                                ...$data,
+                                'squad_id' => $squadId,
+                                'assignment_type' => CoachSquadAssignment::TYPE_HEAD,
+                            ]);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal menambahkan pelatih')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pelatih berhasil ditambahkan')
+                            ->send();
                     }),
             ])
             ->recordActions([
@@ -89,7 +121,22 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->replaceCoach($user, $record, $data);
+                        try {
+                            app(SquadMembershipService::class)->replaceCoach($user, $record, $data);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal mengganti pelatih')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pelatih tim berhasil diubah')
+                            ->send();
                     }),
                 Action::make('endAssignment')
                     ->label('Akhiri')
@@ -103,7 +150,22 @@ class CoachAssignmentsRelationManager extends RelationManager
                         $user = auth()->user();
                         abort_unless($user instanceof User, 403);
 
-                        app(SquadMembershipService::class)->endCoachAssignment($user, (string) $record->id);
+                        try {
+                            app(SquadMembershipService::class)->endCoachAssignment($user, (string) $record->id);
+                        } catch (ApiException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('Gagal mengakhiri penugasan')
+                                ->body($exception->getMessage())
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title('Penugasan pelatih berhasil diakhiri')
+                            ->send();
                     }),
             ]);
     }
@@ -133,8 +195,17 @@ class CoachAssignmentsRelationManager extends RelationManager
                     : null)
                 ->searchable()
                 ->preload()
-                ->required(),
-            DatePicker::make('starts_at')->label('Mulai')->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())->required(),
+                ->required()
+                ->validationMessages([
+                    'required' => 'Pelatih wajib dipilih.',
+                ]),
+            DatePicker::make('starts_at')
+                ->label('Mulai')
+                ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->required()
+                ->validationMessages([
+                    'required' => 'Tanggal mulai wajib diisi.',
+                ]),
         ];
     }
 

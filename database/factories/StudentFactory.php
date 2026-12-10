@@ -14,7 +14,7 @@ class StudentFactory extends Factory
 
     public function definition(): array
     {
-        return ['tenant_id' => Tenant::factory(), 'user_id' => null, 'nik' => fake()->numerify('################'), 'nationality' => Student::NATIONALITY_WNI, 'nisn' => fake()->numerify('############'), 'name' => fake()->name(), 'birth_date' => fake()->dateTimeBetween('-18 years', '-6 years')->format('Y-m-d'), 'birth_place' => fake()->city(), 'religion' => 'islam', 'gender' => fake()->randomElement(['male', 'female']), 'address' => fake()->address(), 'phone' => fake()->phoneNumber(), 'photo_path' => null, 'join_date' => null, 'registration_status' => 'submitted', 'registration_submitted_at' => now(), 'registration_reviewed_at' => null, 'registration_reviewed_by' => null, 'registration_notes' => null, 'player_status' => 'pending'];
+        return ['tenant_id' => Tenant::factory(), 'user_id' => null, 'nik' => fake()->numerify('################'), 'nationality' => Student::NATIONALITY_WNI, 'nisn' => fake()->numerify('############'), 'name' => fake()->name(), 'birth_date' => fake()->dateTimeBetween('-18 years', '-6 years')->format('Y-m-d'), 'birth_place' => fake()->city(), 'religion' => 'islam', 'gender' => fake()->randomElement(['male', 'female']), 'address' => fake()->address(), 'phone' => fake()->unique()->numerify('+6281#########'), 'photo_path' => null, 'join_date' => null, 'registration_status' => 'submitted', 'registration_submitted_at' => now(), 'registration_reviewed_at' => null, 'registration_reviewed_by' => null, 'registration_notes' => null, 'player_status' => 'pending'];
     }
 
     public function active(): static

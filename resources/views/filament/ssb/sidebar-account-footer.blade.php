@@ -32,25 +32,39 @@
             </div>
 
             <div class="ssb-sidebar-user-card__meta">
-                <p class="ssb-sidebar-user-card__name">{{ $user?->student?->name ?? $user?->employee?->full_name ?? $user?->email }}</p>
-                <p class="ssb-sidebar-user-card__sub">{{ $user?->username ?? $user?->email }}</p>
+                <p class="ssb-sidebar-user-card__name">{{ $displayName }}</p>
+                <p class="ssb-sidebar-user-card__sub">{{ $identifier }}</p>
             </div>
         </div>
 
-        <form
-            method="post"
-            action="{{ filament()->getLogoutUrl() }}"
-            class="ssb-sidebar-logout-form"
-        >
-            @csrf
+        @if ($isLtsTenantMode)
+            <form method="post" action="{{ route('lts.impersonation.exit') }}" class="ssb-sidebar-logout-form">
+                @csrf
 
-            <button type="submit" class="ssb-sidebar-logout" aria-label="Keluar">
-                <x-filament::icon
-                    :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowRightStartOnRectangle"
-                    class="h-5 w-5"
-                />
-                <span>Keluar</span>
-            </button>
-        </form>
+                <button type="submit" class="ssb-sidebar-logout" aria-label="Kembali ke LTS">
+                    <x-filament::icon
+                        :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowUturnLeft"
+                        class="h-5 w-5"
+                    />
+                    <span>Kembali ke LTS</span>
+                </button>
+            </form>
+        @else
+            <form
+                method="post"
+                action="{{ filament()->getLogoutUrl() }}"
+                class="ssb-sidebar-logout-form"
+            >
+                @csrf
+
+                <button type="submit" class="ssb-sidebar-logout" aria-label="Keluar">
+                    <x-filament::icon
+                        :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowRightStartOnRectangle"
+                        class="h-5 w-5"
+                    />
+                    <span>Keluar</span>
+                </button>
+            </form>
+        @endif
     </div>
 </div>
