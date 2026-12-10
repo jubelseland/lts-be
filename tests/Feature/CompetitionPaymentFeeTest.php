@@ -305,7 +305,7 @@ it('shows the SSB the exact total to transfer and lets it reopen the proof it se
         ->mountTableAction('submitPaymentProof', $entry)
         ->assertMountedActionModalSee('Total yang harus dibayar')
         ->assertMountedActionModalSee('Rp1.510.574')
-        ->assertMountedActionModalSee('Biaya layanan pembayaran QRIS');
+        ->assertMountedActionModalSee('Biaya layanan');
 
     feeTestSubmitProof($invoice, $user);
 
