@@ -2,6 +2,8 @@
 
 **Snapshot route:** 24 Oktober 2026 (dibandingkan dengan route terdaftar pada source repo). Seluruh path pada tabel berikut relatif terhadap `/api/v1`. Endpoint yang diawali `/pwa` memakai Sanctum, tenant middleware, dan pemeriksaan actor/ownership di controller atau service. Sumber route: `routes/api/pwa/*.php`.
 
+**Langganan SSB:** SSB yang masa aktifnya habis dikunci dan paket membatasi modul, sehingga endpoint di bawah bisa menjawab 403 `SUBSCRIPTION_LOCKED` atau `FEATURE_NOT_IN_PLAN`. Lihat [Kontrak Langganan SSB](PWA_SUBSCRIPTION_CONTRACT.md).
+
 ## 1. Auth dan fungsi bersama
 
 | Fungsi | Method | Path |
