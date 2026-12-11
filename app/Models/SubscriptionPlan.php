@@ -8,6 +8,7 @@ use Database\Factories\SubscriptionPlanFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property string $id
@@ -42,6 +43,18 @@ class SubscriptionPlan extends Model
             'is_public' => 'boolean',
             'sort_order' => 'integer',
         ];
+    }
+
+    /** @return HasMany<TenantSubscription, $this> */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(TenantSubscription::class, 'plan_id');
+    }
+
+    /** A plan an SSB is on, or is moving to, can only be switched off. */
+    public function isInUse(): bool
+    {
+        return $this->subscriptions()->exists() || TenantSubscription::query()->where('next_plan_id', $this->getKey())->exists();
     }
 
     /** Whole-Rupiah price of one invoice: monthly price times the month count, or the yearly price. */

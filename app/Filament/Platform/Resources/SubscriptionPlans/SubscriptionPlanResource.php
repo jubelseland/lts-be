@@ -23,6 +23,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class SubscriptionPlanResource extends PlatformResource
@@ -44,6 +45,11 @@ class SubscriptionPlanResource extends PlatformResource
     protected static ?string $pluralModelLabel = 'Paket';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canDelete(Model $record): bool
+    {
+        return parent::canDelete($record) && $record instanceof SubscriptionPlan && ! $record->isInUse();
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -107,7 +113,8 @@ class SubscriptionPlanResource extends PlatformResource
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('name'))
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->visible(fn (SubscriptionPlan $record): bool => static::canDelete($record)),
             ]);
     }
 
