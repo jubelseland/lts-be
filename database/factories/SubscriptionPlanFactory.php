@@ -1,0 +1,29 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\SubscriptionFeature;
+use App\Models\SubscriptionPlan;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<SubscriptionPlan>
+ */
+class SubscriptionPlanFactory extends Factory
+{
+    /** @return array<string, mixed> */
+    public function definition(): array
+    {
+        return [
+            'name' => 'Paket ' . fake()->unique()->numberBetween(1, 100_000),
+            'description' => null,
+            'monthly_price' => 100_000,
+            'yearly_price' => 1_000_000,
+            'trial_days' => 0,
+            'features' => array_column(SubscriptionFeature::cases(), 'value'),
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 10,
+        ];
+    }
+}
