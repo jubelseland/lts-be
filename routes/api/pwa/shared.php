@@ -12,15 +12,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/ssb-profile', [SharedController::class, 'ssbProfile']);
         Route::get('/admin-contacts', [SharedController::class, 'adminContacts']);
-        Route::get('/home/banners', [SharedController::class, 'banners']);
-        Route::get('/home/banners/{banner}', [SharedController::class, 'banner']);
+        Route::get('/home/banners', [SharedController::class, 'banners'])->middleware('feature:public_content');
+        Route::get('/home/banners/{banner}', [SharedController::class, 'banner'])->middleware('feature:public_content');
         Route::post('/push-tokens', [SharedController::class, 'markPushToken']);
         Route::delete('/push-tokens/{registration}', [SharedController::class, 'removePushToken']);
 
-        Route::get('/announcements', [AnnouncementController::class, 'index']);
-        Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show']);
+        Route::get('/announcements', [AnnouncementController::class, 'index'])->middleware('feature:announcement');
+        Route::get('/announcements/{announcement}', [AnnouncementController::class, 'show'])->middleware('feature:announcement');
 
-        Route::prefix('marketplace')->group(function (): void {
+        Route::prefix('marketplace')->middleware('feature:marketplace')->group(function (): void {
             Route::get('/categories', [MarketplaceController::class, 'marketplaceCategories']);
             Route::get('/products/search', [MarketplaceController::class, 'marketplaceProductSearch']);
             Route::get('/products', [MarketplaceController::class, 'marketplaceProducts']);
