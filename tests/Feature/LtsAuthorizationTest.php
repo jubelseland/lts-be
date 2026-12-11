@@ -27,14 +27,14 @@ function ltsUserWithRole(string $key): LtsUser
 test('an active LTS user without a role is denied the dashboard and user route', function (): void {
     $user = LtsUser::factory()->create();
 
-    $this->actingAs($user, 'lts')->get('/lts')->assertForbidden();
+    $this->actingAs($user, 'lts')->get('/lts/dashboard')->assertForbidden();
     $this->actingAs($user, 'lts')->get('/lts/users')->assertForbidden();
 });
 
 test('the seeded Super Admin can access overview and LTS user and role management', function (): void {
     $user = ltsUserWithRole('superadmin');
 
-    $this->actingAs($user, 'lts')->get('/lts')->assertOk();
+    $this->actingAs($user, 'lts')->get('/lts/dashboard')->assertOk();
     $this->actingAs($user, 'lts')->get('/lts/users')->assertOk();
     $this->actingAs($user, 'lts')->get('/lts/roles')->assertOk()->assertSee('Semua izin LTS');
     $this->actingAs($user, 'lts')->get('/lts/users/create')->assertOk();
@@ -45,7 +45,8 @@ test('the seeded Super Admin can access overview and LTS user and role managemen
 test('a Competition Admin is denied LTS user and role routes', function (): void {
     $user = ltsUserWithRole('competition-admin');
 
-    $this->actingAs($user, 'lts')->get('/lts')->assertOk();
+    $this->actingAs($user, 'lts')->get('/lts')->assertRedirect('/lts/dashboard');
+    $this->actingAs($user, 'lts')->get('/lts/dashboard')->assertOk();
     $this->actingAs($user, 'lts')->get('/lts/users')->assertForbidden();
     $this->actingAs($user, 'lts')->get('/lts/roles')->assertForbidden();
 });
@@ -156,7 +157,7 @@ test('LTS identities do not gain Platform or Tenant access from matching emails'
     PlatformUser::factory()->create(['email' => $email]);
     User::factory()->create(['email' => $email]);
 
-    $this->actingAs($ltsUser, 'lts')->get('/platform')->assertRedirect('/platform/login');
+    $this->actingAs($ltsUser, 'lts')->get('/platform')->assertRedirect('/app/login');
     $this->actingAs($ltsUser, 'lts')->get('/app')->assertRedirect('/app/login');
 });
 
@@ -166,10 +167,10 @@ test('Platform and Tenant identities do not authenticate to the LTS realm', func
     $ltsUserWithRole->update(['email' => $email]);
 
     $this->actingAs(PlatformUser::factory()->create(['email' => $email]), 'platform')
-        ->get('/lts')->assertRedirect('/lts/login');
+        ->get('/lts')->assertRedirect('/app/login');
 
     $this->actingAs(User::factory()->create(['email' => $email]), 'web')
-        ->get('/lts')->assertRedirect('/lts/login');
+        ->get('/lts')->assertRedirect('/app/login');
 });
 
 test('a custom LTS role can only grant catalog permissions and cannot be deleted while assigned', function (): void {

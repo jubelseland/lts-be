@@ -698,13 +698,15 @@ trait StudentPwaEndpoints
         }
 
         $data = $request->validate(['amount' => ['nullable', 'integer', 'min:1']]);
+        $service = app(StudentBillQrisPaymentService::class);
+        $service->assertPayable($billRecord);
+
         $qris = PlatformQris::active();
 
         if ($qris === null) {
             throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);
         }
 
-        $service = app(StudentBillQrisPaymentService::class);
         $quote = $service->quote($billRecord, isset($data['amount']) ? (int) $data['amount'] : null);
 
         return $this->success([
@@ -1411,6 +1413,7 @@ trait StudentPwaEndpoints
             'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
+            'amounts' => app(FinanceBillReceiptService::class)->paidAmounts($billRecord),
             'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
             'receipt_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
             'download_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),

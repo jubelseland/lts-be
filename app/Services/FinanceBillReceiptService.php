@@ -47,6 +47,7 @@ final class FinanceBillReceiptService
         $lastPayment = $payments->last();
         $paidAt = $lastPayment === null ? null : $this->paymentDate($lastPayment);
         $paidAt ??= ($bill->status === 'paid' ? $bill->updated_at : $bill->issued_at);
+        $amounts = $this->amountsFor($payments);
 
         return [
             'bill' => $bill,
@@ -58,13 +59,59 @@ final class FinanceBillReceiptService
             'logoUrl' => TenantLogoStorage::url($tenant->getAttribute('logo_path')),
             'logoDataUri' => $this->logoDataUri($tenant->getAttribute('logo_path')),
             'receiptNumber' => $this->receiptNumber($bill),
-            'paidAmount' => $this->formatRupiah((float) $payments->sum('amount_paid')),
+            'paidAmount' => $this->formatRupiah($amounts['total_paid']),
+            'billAmount' => $this->formatRupiah($amounts['bill_amount']),
+            'adminFee' => $amounts['admin_fee_amount'] > 0 ? $this->formatRupiah($amounts['admin_fee_amount']) : null,
+            'feeBorneByAcademy' => $amounts['admin_fee_amount'] === 0 && $this->hasFees($payments),
             'paymentMethod' => $this->paymentMethod($payments),
             'paymentReference' => $this->paymentReference($payments),
             'paidAt' => $this->formatDate($paidAt, $user),
+            'paidAtDetail' => $this->formatDateTime($paidAt, $user),
             'receiptPlace' => $tenant->main_city ?: $tenant->name,
             'headerAddress' => $this->mainAddress($tenant),
         ];
+    }
+
+    /** @return array{bill_amount: float, admin_fee_amount: int, total_paid: float} */
+    public function paidAmounts(FinanceBill $bill): array
+    {
+        return $this->amountsFor(
+            FinancePayment::query()->where('finance_bill_id', $bill->id)->with('paymentAttempt')->get(),
+        );
+    }
+
+    /**
+     * What the payer actually transferred. The admin fee is the payer's share of every charge
+     * (platform fee and QRIS MDR together); the part borne by the SSB is left out.
+     *
+     * @param  Collection<int, FinancePayment>  $payments
+     * @return array{bill_amount: float, admin_fee_amount: int, total_paid: float}
+     */
+    private function amountsFor(Collection $payments): array
+    {
+        $billAmount = (float) $payments->sum('amount_paid');
+        $adminFee = (int) $payments->sum(function (FinancePayment $payment): int {
+            $attempt = $payment->getRelation('paymentAttempt');
+
+            return $attempt instanceof FinancePaymentAttempt ? (int) $attempt->payer_fee_amount : 0;
+        });
+
+        return [
+            'bill_amount' => $billAmount,
+            'admin_fee_amount' => $adminFee,
+            'total_paid' => $billAmount + $adminFee,
+        ];
+    }
+
+    /** @param Collection<int, FinancePayment> $payments */
+    private function hasFees(Collection $payments): bool
+    {
+        return $payments->contains(function (FinancePayment $payment): bool {
+            $attempt = $payment->getRelation('paymentAttempt');
+
+            return $attempt instanceof FinancePaymentAttempt
+                && (int) $attempt->mdr_amount + (int) $attempt->platform_fee_amount > 0;
+        });
     }
 
     private function logoDataUri(?string $path): ?string
@@ -168,7 +215,7 @@ final class FinanceBillReceiptService
 
     private function formatRupiah(float $amount): string
     {
-        return 'Rp ' . number_format($amount, 2, ',', '.');
+        return 'Rp ' . number_format($amount, 0, ',', '.');
     }
 
     private function paymentDate(FinancePayment $payment): ?CarbonInterface
@@ -188,6 +235,15 @@ final class FinanceBillReceiptService
         }
 
         return $paidAt instanceof CarbonInterface ? $paidAt : null;
+    }
+
+    private function formatDateTime(?CarbonInterface $date, User $user): ?string
+    {
+        if ($date === null) {
+            return null;
+        }
+
+        return $this->formatDate($date, $user) . ', ' . $date->copy()->setTimezone(TenantTimezone::forUser($user))->format('H.i');
     }
 
     private function formatDate(?CarbonInterface $date, User $user): ?string

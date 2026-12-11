@@ -48,6 +48,6 @@ class EnsureLtsTenantImpersonation
             'target_user_id' => is_array($context) && is_string($context['target_user_id'] ?? null) ? $context['target_user_id'] : null,
         ]);
 
-        return redirect()->to(Auth::guard('lts')->check() ? '/lts' : '/lts/login');
+        return redirect()->to(Auth::guard('lts')->check() ? '/lts' : '/app/login');
     }
 }

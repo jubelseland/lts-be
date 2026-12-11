@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\WalletReconciliationExport;
 use App\Models\PlatformUser;
 use App\Services\WalletReconciliationService;
-use Carbon\CarbonImmutable;
+use App\Support\TenantTimezone;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -24,9 +24,11 @@ final class WalletReconciliationExportController extends Controller
             'tenant_id' => ['nullable', 'uuid'],
         ]);
 
+        $bounds = TenantTimezone::utcBounds($filters['from'] ?? null, $filters['until'] ?? null, TenantTimezone::DEFAULT);
+
         $report = app(WalletReconciliationService::class)->report(
-            isset($filters['from']) ? CarbonImmutable::parse($filters['from'])->startOfDay() : null,
-            isset($filters['until']) ? CarbonImmutable::parse($filters['until'])->endOfDay() : null,
+            $bounds['from'],
+            $bounds['until'],
             $filters['tenant_id'] ?? null,
         );
 

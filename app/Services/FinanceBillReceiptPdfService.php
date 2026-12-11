@@ -13,10 +13,12 @@ use RuntimeException;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 19;
+    private const TEMPLATE_VERSION = 23;
 
-    /** @var array{0: float, 1: float, 2: float, 3: float} */
-    private const PAPER_SIZE = [0.0, 0.0, 595.28, 368.50];
+    private const PAPER_WIDTH = 595.28;
+
+    /** @var list<float> A5 landscape first; taller only when long names or titles do not fit. */
+    private const PAPER_HEIGHTS = [419.53, 510.24, 595.28];
 
     public function __construct(
         private readonly FinanceBillReceiptService $receiptService,
@@ -28,20 +30,7 @@ final class FinanceBillReceiptPdfService
         $path = $this->cachePath($bill);
 
         if (! $disk->exists($path)) {
-            $contents = Pdf::loadView(
-                'finance.bills.receipt-pdf',
-                $this->receiptService->viewData($bill, $user),
-            )
-                ->setPaper(self::PAPER_SIZE)
-                ->setOptions([
-                    'defaultFont' => 'DejaVu Sans',
-                    'isFontSubsettingEnabled' => true,
-                    'isJavascriptEnabled' => false,
-                    'isRemoteEnabled' => false,
-                ])
-                ->output();
-
-            $disk->put($path, $contents, [
+            $disk->put($path, $this->render($this->receiptService->viewData($bill, $user)), [
                 'visibility' => 'private',
                 'ContentType' => 'application/pdf',
             ]);
@@ -60,6 +49,30 @@ final class FinanceBillReceiptPdfService
             'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . $filename . '"',
             'Content-Length' => (string) strlen($contents),
         ]);
+    }
+
+    /** @param array<string, mixed> $viewData */
+    private function render(array $viewData): string
+    {
+        $contents = '';
+
+        foreach (self::PAPER_HEIGHTS as $height) {
+            $pdf = Pdf::loadView('finance.bills.receipt-pdf', $viewData)
+                ->setPaper([0.0, 0.0, self::PAPER_WIDTH, $height])
+                ->setOptions([
+                    'defaultFont' => 'DejaVu Sans',
+                    'isFontSubsettingEnabled' => true,
+                    'isJavascriptEnabled' => false,
+                    'isRemoteEnabled' => false,
+                ]);
+            $contents = $pdf->output();
+
+            if ($pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
+                break;
+            }
+        }
+
+        return $contents;
     }
 
     private function cachePath(FinanceBill $bill): string

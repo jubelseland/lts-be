@@ -7,6 +7,7 @@ use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
 use App\Services\CompetitionFinanceService;
 use App\Support\RupiahFormatter;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -29,7 +30,7 @@ class PaymentsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('paid_at')->label('Tanggal')->dateTime('d M Y H:i')->sortable(),
+            TextColumn::make('paid_at')->label('Tanggal')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
             TextColumn::make('amount')->label('Nominal')->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))->sortable(),
             TextColumn::make('gross_amount')->label('Total dibayar SSB')
                 ->state(fn (CompetitionPayment $record): string => RupiahFormatter::format($record->grossAmount()))

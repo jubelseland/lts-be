@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Support\BasisPointFormatter;
 use App\Support\RupiahFormatter;
 use App\Support\SubmittedPeriodFilters;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
@@ -52,7 +53,7 @@ class CompetitionPaymentResource extends PlatformResource
         return $table
             ->description('Dana kompetisi masuk ke QRIS milik LTS, sehingga fee platform dicatat sebagai piutang platform kepada LTS. Hanya pembayaran terverifikasi yang dihitung pada total.')
             ->columns([
-                TextColumn::make('paid_at')->label('Tanggal bayar')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('paid_at')->label('Tanggal bayar')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
                 TextColumn::make('invoice.invoice_number')->label('Tagihan')->searchable(),
                 TextColumn::make('invoice.entry.category.competition.name')->label('Kompetisi')->searchable()->wrap(),
                 TextColumn::make('invoice.entry.tenant.name')->label('SSB')->searchable(),

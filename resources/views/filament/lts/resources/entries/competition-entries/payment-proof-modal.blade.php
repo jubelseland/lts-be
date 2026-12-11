@@ -28,7 +28,7 @@
             </div>
             <div>
                 <dt class="text-sm text-gray-500 dark:text-gray-400">Tanggal bayar</dt>
-                <dd class="font-medium text-gray-950 dark:text-white">{{ $payment->paid_at->format('d M Y H:i') }}</dd>
+                <dd class="font-medium text-gray-950 dark:text-white">{{ $payment->paid_at->timezone(\App\Support\TenantTimezone::DEFAULT)->format('d M Y H:i') }} WIB</dd>
             </div>
             <div>
                 <dt class="text-sm text-gray-500 dark:text-gray-400">Referensi</dt>

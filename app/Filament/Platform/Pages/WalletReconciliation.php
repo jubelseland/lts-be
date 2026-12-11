@@ -6,6 +6,7 @@ use App\Filament\Platform\Resources\SsbWallets\SsbWalletResource;
 use App\Models\Tenant;
 use App\Services\WalletReconciliationService;
 use App\Support\RupiahFormatter;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -42,8 +43,8 @@ class WalletReconciliation extends Page
 
     public function mount(): void
     {
-        $this->from = now()->startOfMonth()->toDateString();
-        $this->until = now()->toDateString();
+        $this->from = now(TenantTimezone::DEFAULT)->startOfMonth()->toDateString();
+        $this->until = now(TenantTimezone::DEFAULT)->toDateString();
     }
 
     public function applyPreset(string $preset): void
@@ -56,8 +57,8 @@ class WalletReconciliation extends Page
      */
     protected static function presetRange(string $preset): ?array
     {
-        $today = now();
-        $lastMonth = now()->subMonthNoOverflow();
+        $today = now(TenantTimezone::DEFAULT);
+        $lastMonth = now(TenantTimezone::DEFAULT)->subMonthNoOverflow();
 
         return match ($preset) {
             'today' => [$today->toDateString(), $today->toDateString()],
@@ -176,9 +177,15 @@ class WalletReconciliation extends Page
      */
     public function report(): array
     {
+        $bounds = TenantTimezone::utcBounds(
+            $this->parseDate($this->from)?->toDateString(),
+            $this->parseDate($this->until)?->toDateString(),
+            TenantTimezone::DEFAULT,
+        );
+
         return app(WalletReconciliationService::class)->report(
-            $this->parseDate($this->from)?->startOfDay(),
-            $this->parseDate($this->until)?->endOfDay(),
+            $bounds['from'],
+            $bounds['until'],
             filled($this->tenantId) ? $this->tenantId : null,
         );
     }

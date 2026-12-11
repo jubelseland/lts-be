@@ -96,7 +96,7 @@ test('public page resolver exposes only published pages and leaves reserved rout
     $this->get('/draft-page')->assertNotFound();
     $this->get('/future-page')->assertNotFound();
     $this->get('/archived-page')->assertNotFound();
-    $this->get('/lts')->assertRedirect('/lts/login');
+    $this->get('/lts')->assertRedirect('/app/login');
 });
 
 test('authorized LTS editors can preview draft pages without exposing them to the public', function (): void {

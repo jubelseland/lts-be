@@ -29,7 +29,7 @@
                 <dd class="text-gray-950 dark:text-white">{{ $formattedAmount }}</dd>
             </div>
             <div class="flex justify-between gap-4">
-                <dt class="text-gray-600 dark:text-gray-300">Biaya layanan pembayaran QRIS</dt>
+                <dt class="text-gray-600 dark:text-gray-300">Biaya layanan</dt>
                 <dd class="text-gray-950 dark:text-white">{{ \App\Support\RupiahFormatter::format($breakdown->payerFeeAmount) }}</dd>
             </div>
             <div class="flex justify-between gap-4 border-t border-gray-200 pt-1 font-semibold dark:border-gray-700">

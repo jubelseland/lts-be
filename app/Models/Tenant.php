@@ -74,8 +74,8 @@ class Tenant extends Model
         });
 
         static::created(function (Tenant $tenant): void {
-            if (Schema::hasTable('payment_methods')) {
-                PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
+            if (Schema::hasTable('payment_methods') && Schema::hasTable('platform_payment_methods')) {
+                PlatformPaymentMethod::syncTenant((string) $tenant->id);
             }
         });
 
