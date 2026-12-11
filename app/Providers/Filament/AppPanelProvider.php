@@ -8,6 +8,7 @@ use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\EnsureLtsTenantImpersonation;
+use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\RecordLtsTenantActions;
 use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
@@ -178,9 +179,11 @@ class AppPanelProvider extends PanelProvider
             ->persistentMiddleware([
                 EnsureLtsTenantImpersonation::class,
                 SetSingleTenant::class,
+                EnsureSubscriptionActive::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
+                EnsureSubscriptionActive::class,
             ])
             ->spa()
             ->colors([

@@ -111,7 +111,7 @@ Route::get('/lts/competition-payment-proofs/{payment}/download', CompetitionPaym
     ->name('lts.competition-payment-proofs.download');
 
 Route::get('/app/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
-    ->middleware('auth:web')
+    ->middleware(['auth:web', 'subscription'])
     ->defaults('viewer', CompetitionPaymentProofDownloadController::VIEWER_SSB)
     ->name('app.competition-payment-proofs.download');
 
@@ -121,7 +121,7 @@ Route::get('/platform/competition-payment-proofs/{payment}/download', Competitio
     ->name('platform.competition-payment-proofs.download');
 
 Route::get('/app/finance-payment-proofs/{attempt}/download', FinancePaymentProofDownloadController::class)
-    ->middleware('auth:web')
+    ->middleware(['auth:web', 'subscription'])
     ->defaults('viewer', FinancePaymentProofDownloadController::VIEWER_SSB)
     ->name('app.finance-payment-proofs.download');
 
@@ -131,7 +131,7 @@ Route::get('/platform/finance-payment-proofs/{attempt}/download', FinancePayment
     ->name('platform.finance-payment-proofs.download');
 
 Route::get('/app/ssb-withdrawal-proofs/{withdrawal}/download', SsbWithdrawalProofDownloadController::class)
-    ->middleware('auth:web')
+    ->middleware(['auth:web', 'subscription'])
     ->defaults('viewer', SsbWithdrawalProofDownloadController::VIEWER_SSB)
     ->name('app.ssb-withdrawal-proofs.download');
 
@@ -175,9 +175,10 @@ Route::middleware('auth')
     ->get('app/students/import-template', StudentImportTemplateController::class)
     ->middleware(EnsureLtsTenantImpersonation::class)
     ->middleware(RecordLtsTenantActions::class)
+    ->middleware('subscription')
     ->name('students.import-template');
 
-Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class])->group(function (): void {
+Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class, 'subscription'])->group(function (): void {
     Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
     Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
     Route::get('app/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
