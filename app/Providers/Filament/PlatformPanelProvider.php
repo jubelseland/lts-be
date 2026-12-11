@@ -2,7 +2,6 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Platform\Pages\ApplicationLogs;
 use App\Filament\Platform\Pages\BtnMerchantConfirmations;
 use App\Filament\Platform\Pages\BtnProviderHistory;
@@ -43,7 +42,6 @@ class PlatformPanelProvider extends PanelProvider
             ->id('platform')
             ->path('platform')
             ->authGuard('platform')
-            ->login(SsbLogin::class)
             ->brandName('Jubelse Platform')
             ->brandLogo(fn (): View => view('filament.ssb.logo'))
             ->brandLogoHeight('2.5rem')

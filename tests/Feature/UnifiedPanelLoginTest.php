@@ -89,7 +89,7 @@ test('unified login page on /app/login authenticates ssb user and redirects to /
         ->and(auth('platform')->check())->toBeFalse();
 });
 
-test('unified login from /lts/login redirects ssb user to /app and clears cross-panel intended url', function (): void {
+test('unified login redirects ssb user to /app and clears cross-panel intended url', function (): void {
     $tenant = Tenant::factory()->create();
     $ssbUser = User::factory()->create([
         'tenant_id' => $tenant->getKey(),
@@ -106,7 +106,7 @@ test('unified login from /lts/login redirects ssb user to /app and clears cross-
     $ssbUser->roles()->attach($adminRole->getKey());
 
     session()->put('url.intended', url('/lts/competitions'));
-    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     Livewire::test(SsbLogin::class)
         ->fillForm([
@@ -207,4 +207,45 @@ test('marketing header shows Dashboard button targeting the active session panel
         ->assertOk()
         ->assertSee('href="' . url('/platform') . '"', false)
         ->assertSee('Dashboard');
+});
+
+test('lts and platform panels no longer expose their own login pages', function (string $path): void {
+    $this->get($path)->assertNotFound();
+})->with(['/lts/login', '/platform/login']);
+
+test('guests of every panel are sent to the unified login page', function (string $path): void {
+    Tenant::factory()->create();
+
+    $this->get($path)->assertRedirect(url('/app/login'));
+})->with(['/app', '/lts', '/platform']);
+
+test('logging out from every panel lands on the unified login page', function (string $panelId, string $guard, LtsUser | PlatformUser $user): void {
+    $this->actingAs($user, $guard)
+        ->post(route("filament.{$panelId}.auth.logout"))
+        ->assertRedirect(url('/app/login'));
+
+    expect(auth($guard)->check())->toBeFalse();
+})->with([
+    'lts' => ['lts', 'lts', fn (): LtsUser => LtsUser::factory()->create(['is_active' => true])],
+    'platform' => ['platform', 'platform', fn (): PlatformUser => PlatformUser::factory()->create(['is_active' => true])],
+]);
+
+test('unified login returns an lts user to the lts page they originally requested', function (): void {
+    LtsUser::factory()->create([
+        'email' => 'lts-deeplink@example.test',
+        'password' => 'secret-pass-123',
+        'is_active' => true,
+    ]);
+
+    $this->get('/lts/competitions')->assertRedirect(url('/app/login'));
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::test(SsbLogin::class)
+        ->fillForm([
+            'email' => 'lts-deeplink@example.test',
+            'password' => 'secret-pass-123',
+        ])
+        ->call('authenticate')
+        ->assertRedirect(url('/lts/competitions'));
 });

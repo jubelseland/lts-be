@@ -32,7 +32,6 @@ use App\Filament\Lts\Resources\Tenants\TenantResource;
 use App\Filament\Lts\Resources\Users\LtsUserResource;
 use App\Filament\Lts\Resources\Venues\VenueResource;
 use App\Filament\Lts\Resources\Zones\LtsZoneResource;
-use App\Filament\Pages\Auth\SsbLogin;
 use App\Models\LtsUser;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
@@ -90,7 +89,6 @@ class LtsPanelProvider extends PanelProvider
             ->id('lts')
             ->path('lts')
             ->authGuard('lts')
-            ->login(SsbLogin::class)
             ->brandName('Liga Top Skor')
             ->brandLogo(fn (): View => view('filament.ssb.logo'))
             ->brandLogoHeight('2.5rem')

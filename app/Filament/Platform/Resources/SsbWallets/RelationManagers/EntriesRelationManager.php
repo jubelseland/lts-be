@@ -4,6 +4,7 @@ namespace App\Filament\Platform\Resources\SsbWallets\RelationManagers;
 
 use App\Models\SsbWalletEntry;
 use App\Support\RupiahFormatter;
+use App\Support\TenantTimezone;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -24,7 +25,7 @@ class EntriesRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('description')
             ->columns([
-                TextColumn::make('created_at')->label('Waktu')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('created_at')->label('Waktu')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
                 TextColumn::make('description')->label('Keterangan')->wrap(),
                 TextColumn::make('direction')->label('Jenis')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === SsbWalletEntry::DIRECTION_CREDIT ? 'Masuk' : 'Keluar')

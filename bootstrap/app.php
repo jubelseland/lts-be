@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             '172.16.9.0/24',
             '172.16.10.0/24',
         ]);
+        $middleware->redirectGuestsTo(static fn (): string => route('filament.ssb.auth.login'));
         $middleware->alias([
             'tenant' => EnsureTenant::class,
             'api-access' => EnsureApiAccess::class,

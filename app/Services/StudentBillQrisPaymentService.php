@@ -12,6 +12,7 @@ use App\Models\PlatformQris;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\ImageStorage;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -110,7 +111,7 @@ final class StudentBillQrisPaymentService
                     'proof_original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
                     'proof_mime_type' => $mimeType,
                     'proof_file_size' => (int) $file->getSize(),
-                    'paid_at' => $paidAt,
+                    'paid_at' => CarbonImmutable::parse($paidAt)->setTimezone(config('app.timezone')),
                     'reference' => $reference,
                     'notes' => $notes,
                     ...$quote->toPaymentAttributes(),
@@ -129,7 +130,7 @@ final class StudentBillQrisPaymentService
         return $attempt;
     }
 
-    private function assertPayable(FinanceBill $bill): void
+    public function assertPayable(FinanceBill $bill): void
     {
         if ($bill->status === 'paid') {
             throw new ApiException('BILL_ALREADY_PAID', 'Tagihan ini sudah lunas. Tidak perlu mengirim pembayaran lagi.', 409);

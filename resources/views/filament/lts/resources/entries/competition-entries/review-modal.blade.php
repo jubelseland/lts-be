@@ -133,7 +133,7 @@
                                 </div>
                                 <dl class="ltsr-kv">
                                     <div><dt>Metode</dt><dd>{{ $latestProof->method->getLabel() }}</dd></div>
-                                    <div><dt>Tanggal bayar</dt><dd>{{ $latestProof->paid_at->format('d M Y H:i') }}</dd></div>
+                                    <div><dt>Tanggal bayar</dt><dd>{{ $latestProof->paid_at->timezone(\App\Support\TenantTimezone::DEFAULT)->format('d M Y H:i') }} WIB</dd></div>
                                     <div><dt>Nominal bukti</dt><dd class="ltsr-num">Rp {{ number_format((int) $latestProof->amount, 0, ',', '.') }}</dd></div>
                                     <div><dt>Referensi</dt><dd>{{ $latestProof->reference ?: '—' }}</dd></div>
                                 </dl>

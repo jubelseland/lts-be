@@ -12,6 +12,7 @@ use App\Services\SsbWithdrawalService;
 use App\Support\ImageStorage;
 use App\Support\RupiahFormatter;
 use App\Support\SubmittedPeriodFilters;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -64,7 +65,7 @@ class SsbWithdrawalResource extends PlatformResource
         return $table
             ->description('Saldo sudah ditahan dari dompet saat SSB mengajukan. Transfer ke rekening tujuan lalu tandai sudah ditransfer dengan bukti, atau tolak untuk mengembalikan saldo.')
             ->columns([
-                TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
                 TextColumn::make('tenant.name')->label('SSB')->searchable(),
                 TextColumn::make('amount')->label('Nominal')
                     ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
@@ -90,7 +91,7 @@ class SsbWithdrawalResource extends PlatformResource
                         SsbWithdrawal::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
-                TextColumn::make('paid_at')->label('Ditransfer')->dateTime('d M Y H:i')->placeholder('—'),
+                TextColumn::make('paid_at')->label('Ditransfer')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->placeholder('—'),
                 TextColumn::make('transfer_reference')->label('Referensi')->placeholder('—')->toggleable(),
                 TextColumn::make('rejection_reason')->label('Alasan penolakan')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -119,7 +120,7 @@ class SsbWithdrawalResource extends PlatformResource
                     ->modalDescription(fn (SsbWithdrawal $record): string => 'Transfer ' . RupiahFormatter::format($record->amount) . ' ke ' . $record->bank_name . ' ' . $record->account_number . ' a.n. ' . $record->account_holder_name . ', lalu unggah bukti transfer.')
                     ->schema([
                         TextInput::make('transfer_reference')->label('Referensi transfer')->required()->maxLength(180),
-                        DateTimePicker::make('paid_at')->label('Waktu transfer')->default(now())->maxDate(now()->addMinute())->required(),
+                        DateTimePicker::make('paid_at')->label('Waktu transfer (WIB)')->timezone(TenantTimezone::DEFAULT)->default(now())->maxDate(fn () => now(TenantTimezone::DEFAULT)->addMinute())->required(),
                         FileUpload::make('proof')->label('Bukti transfer')->image()
                             ->storeFiles(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
