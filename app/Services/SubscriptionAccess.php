@@ -69,6 +69,31 @@ final class SubscriptionAccess
     }
 
     /**
+     * What the PWA needs to lock screens and hide modules. It carries no amounts, because students and
+     * coaches read it too.
+     *
+     * @return array{managed: bool, state: string, locked: bool, days_left: ?int, active_until: ?string, features: list<string>}
+     */
+    public function summary(Tenant $tenant): array
+    {
+        $state = $this->state($tenant);
+        $subscription = $this->managed($tenant);
+        $features = array_filter(
+            SubscriptionFeature::cases(),
+            fn (SubscriptionFeature $feature): bool => $subscription === null || $subscription->plan->hasFeature($feature),
+        );
+
+        return [
+            'managed' => $subscription !== null,
+            'state' => $state->value,
+            'locked' => $state === SubscriptionState::Locked,
+            'days_left' => $this->daysLeft($tenant),
+            'active_until' => $subscription?->active_until?->toDateString(),
+            'features' => array_values(array_map(fn (SubscriptionFeature $feature): string => $feature->value, $features)),
+        ];
+    }
+
+    /**
      * Whether access has ended: today is past the grace days, and no proof was sent before then. A proof
      * sent in time keeps the SSB open however late it is verified.
      */
