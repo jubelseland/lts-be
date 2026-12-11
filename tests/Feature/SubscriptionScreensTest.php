@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BillingCycle;
 use App\Enums\DeploymentMode;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Filament\App\Pages\Subscription;
@@ -15,9 +16,11 @@ use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
+use App\Services\SubscriptionService;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -178,4 +181,23 @@ it('gives the invoice PDF to its SSB admin only', function (): void {
         ->get(route('app.subscription-invoices.pdf', $invoice))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
+});
+
+it('refuses a proof when the bill changed after the page was opened', function (): void {
+    // Livewire drops temporary uploads that look a day old, so this one runs on the real clock.
+    CarbonImmutable::setTestNow();
+    subscriptionQris();
+    $renewal = billedSubscription();
+    $page = subscriptionPage(subscriptionAdmin($renewal->tenant_id));
+    $bigger = SubscriptionPlan::factory()->create(['monthly_price' => 900_000]);
+    app(SubscriptionService::class)->changePlan($renewal->subscription, $bigger, BillingCycle::Monthly, 1, PlatformUser::factory()->create());
+
+    $page->mountAction('uploadProof')
+        ->set('mountedActions.0.data.proof_file', [UploadedFile::fake()->image('bukti.png', 300, 300)])
+        ->callMountedAction()
+        ->assertHasNoActionErrors()
+        ->assertNotified(Notification::make()->danger()->title('Bukti tidak dapat dikirim')->body('Tagihan ini sudah diganti. Periksa nominal tagihan terbaru, lalu unggah lagi.'));
+
+    expect(SubscriptionPaymentProof::query()->count())->toBe(0)
+        ->and(SubscriptionInvoice::query()->unsettled()->sole()->status)->toBe(SubscriptionInvoiceStatus::Open);
 });

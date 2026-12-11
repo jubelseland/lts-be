@@ -167,7 +167,8 @@ final class SubscriptionService
     }
 
     /**
-     * Days of the running period that are still unused, today included, and the length of that period.
+     * Paid days of the running period that are still unused, today included, and the length of that
+     * period. Free days that come before it are not counted here.
      *
      * @return array{int, int}
      */
@@ -177,15 +178,19 @@ final class SubscriptionService
         $activeUntil = $subscription->active_until;
         $periodStart = $subscription->period_starts_on;
 
-        $remaining = $activeUntil !== null && $activeUntil->toDateString() >= $today->toDateString()
-            ? $this->calculator->days($today, $activeUntil)
+        $from = $periodStart !== null && $periodStart->toDateString() > $today->toDateString() ? $periodStart : $today;
+        $remaining = $activeUntil !== null && $activeUntil->toDateString() >= $from->toDateString()
+            ? $this->calculator->days($from, $activeUntil)
             : 0;
         $total = $activeUntil !== null && $periodStart !== null ? $this->calculator->days($periodStart, $activeUntil) : 0;
 
         return [$remaining, $total];
     }
 
-    /** Extra days an upgrade earns for what is left of the running period. A trial carries over day for day. */
+    /**
+     * Extra days an upgrade earns for what is left of the running period. A trial, and free days before a
+     * paid period, carry over day for day.
+     */
     public function upgradeBonusDays(TenantSubscription $subscription, int $newPrice, int $newPeriodDays): int
     {
         [$remaining, $total] = $this->unusedPeriod($subscription);
@@ -194,9 +199,17 @@ final class SubscriptionService
             return 0;
         }
 
-        return $subscription->trial_ends_on !== null
-            ? $remaining
-            : $this->calculator->bonusDays($subscription->period_value, $total, $remaining, $newPrice, $newPeriodDays);
+        if ($subscription->trial_ends_on !== null) {
+            return $remaining;
+        }
+
+        $today = $this->today();
+        $periodStart = $subscription->period_starts_on;
+        $freeDays = $periodStart !== null && $periodStart->toDateString() > $today->toDateString()
+            ? $this->calculator->days($today, $periodStart) - 1
+            : 0;
+
+        return $freeDays + $this->calculator->bonusDays($subscription->period_value, $total, $remaining, $newPrice, $newPeriodDays);
     }
 
     /** What the bonus would be if the upgrade were approved today. */

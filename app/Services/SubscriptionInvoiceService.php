@@ -128,6 +128,12 @@ final class SubscriptionInvoiceService
         return $this->issueRenewal($subscription);
     }
 
+    /** Whether the SSB has something it can pay: an unpaid bill, or a next period with a price. */
+    public function canBill(TenantSubscription $subscription): bool
+    {
+        return $this->unsettled($subscription) !== null || $this->nextPeriod($subscription)[3] > 0;
+    }
+
     private function unsettled(TenantSubscription $subscription, bool $lock = false): ?SubscriptionInvoice
     {
         return SubscriptionInvoice::query()

@@ -7,6 +7,7 @@ use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\RelationManagers\StudentScholarshipsRelationManager;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\Tournaments\TournamentResource;
+use App\Filament\App\Widgets\SsbOperationsSnapshot;
 use App\Models\Student;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
@@ -14,6 +15,7 @@ use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\SubscriptionFeatureMap;
 use Filament\Facades\Filament;
+use Livewire\Livewire;
 
 /**
  * An SSB admin whose plan holds exactly these modules.
@@ -126,4 +128,14 @@ it('opens everything for an SSB without a subscription', function (): void {
 
     expect(MarketplaceProductResource::canAccess())->toBeTrue()
         ->and(TournamentResource::canAccess())->toBeTrue();
+});
+
+it('lists no dashboard task for a module outside the plan', function (): void {
+    $admin = basicSsb();
+
+    Livewire::actingAs($admin)->test(SsbOperationsSnapshot::class)
+        ->assertSee('Pendaftaran siswa')
+        ->assertSee('Absensi sesi tertunda')
+        ->assertDontSee('Izin siswa')
+        ->assertDontSee('Izin Official/pelatih');
 });

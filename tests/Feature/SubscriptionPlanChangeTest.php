@@ -5,10 +5,12 @@ use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Filament\App\Pages\Subscription;
 use App\Filament\Platform\Resources\TenantSubscriptions\Pages\ListTenantSubscriptions;
+use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPaymentProof;
 use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
@@ -244,4 +246,75 @@ it('lets Platform change the plan of an SSB', function (): void {
         ->assertHasNoActionErrors();
 
     expect(SubscriptionInvoice::query()->sole()->type)->toBe(SubscriptionInvoiceType::Upgrade);
+});
+
+/** A 14-day trial of 1 to 14 December whose renewal is paid early, on 7 December. */
+function paidDuringTrial(SubscriptionPlan $plan): TenantSubscription
+{
+    CarbonImmutable::setTestNow('2026-12-07 03:00:00');
+    $subscription = paidSubscription($plan, ['active_until' => '2026-12-14', 'trial_ends_on' => '2026-12-14', 'period_value' => 0]);
+    approveInvoice(app(SubscriptionInvoiceService::class)->issueRenewal($subscription));
+
+    return $subscription->refresh();
+}
+
+it('keeps the whole value of a month paid during the trial', function (): void {
+    $subscription = paidDuringTrial($this->basic);
+    CarbonImmutable::setTestNow('2026-12-15 03:00:00');
+
+    $invoice = changeTo($subscription, $this->full);
+    approveInvoice($invoice);
+
+    // All 31 paid days are unused, so the bonus is ceil(100,000 × 31 ÷ 300,000) = 11.
+    expect($invoice->refresh()->bonus_days)->toBe(11)
+        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-25');
+});
+
+it('carries the free days left before a paid period day for day', function (): void {
+    $subscription = paidDuringTrial($this->basic);
+    CarbonImmutable::setTestNow('2026-12-08 03:00:00');
+
+    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, BillingCycle::Monthly, 1))->toBe(18);
+
+    $invoice = changeTo($subscription, $this->full);
+    approveInvoice($invoice);
+
+    // 7 free days (8 to 14 December) plus ceil(100,000 × 31 ÷ 300,000) = 11 for the paid month.
+    expect($invoice->refresh()->bonus_days)->toBe(18);
+});
+
+it('keeps the free days outside the paid time when two renewals are paid early', function (): void {
+    PlatformSetting::query()->whereKey(1)->update(['subscription_reminder_days' => 60]);
+    $subscription = paidDuringTrial($this->basic);
+
+    approveInvoice(app(SubscriptionInvoiceService::class)->issueRenewal($subscription));
+
+    expect($subscription->refresh()->period_starts_on->toDateString())->toBe('2026-12-15')
+        ->and($subscription->active_until->toDateString())->toBe('2027-02-14')
+        ->and($subscription->period_value)->toBe(200_000);
+});
+
+it('tells Platform why an extension is refused', function (): void {
+    $subscription = paidSubscription($this->basic);
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('extend')->table($subscription->tenant), ['active_until' => '2026-12-30'])
+        ->assertNotified('Masa aktif tidak dapat diperpanjang.');
+});
+
+it('tells Platform why a plan cannot be given', function (): void {
+    $unpriced = SubscriptionPlan::factory()->create(['monthly_price' => 0, 'yearly_price' => 0]);
+    $tenant = Tenant::factory()->create();
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('assign')->table($tenant), [
+            'plan_id' => $unpriced->id,
+            'billing_cycle' => BillingCycle::Monthly->value,
+            'month_count' => 1,
+        ])
+        ->assertNotified('Paket tidak dapat diberikan.');
+
+    expect($tenant->subscription()->exists())->toBeFalse();
 });

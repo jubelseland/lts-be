@@ -15,13 +15,15 @@ use Carbon\CarbonInterface;
 /**
  * What an SSB may use right now. Everything is worked out from the subscription on each call, so an
  * approved payment opens access at once. An SSB without a subscription, and every SSB on a dedicated
- * deployment, is unmanaged: nothing is locked and every module is open.
+ * deployment, is unmanaged: nothing is locked and every module is open. An SSB that cannot be billed,
+ * because its plan has no price, stays active.
  */
 final class SubscriptionAccess
 {
     public function __construct(
         private readonly DeploymentModePolicy $modes,
         private readonly SubscriptionService $subscriptions,
+        private readonly SubscriptionInvoiceService $invoices,
     ) {}
 
     public function state(Tenant $tenant): SubscriptionState
@@ -36,6 +38,10 @@ final class SubscriptionAccess
         $isPastEnd = $activeUntil === null || $this->subscriptions->today()->toDateString() > $activeUntil->toDateString();
 
         if ($isPastEnd) {
+            if (! $this->invoices->canBill($subscription)) {
+                return SubscriptionState::Active;
+            }
+
             return $this->hasLapsed($activeUntil, $activeUntil === null ? null : $this->pendingProofSentAt($tenant))
                 ? SubscriptionState::Locked
                 : SubscriptionState::Grace;

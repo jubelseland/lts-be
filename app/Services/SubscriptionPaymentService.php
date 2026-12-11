@@ -42,7 +42,9 @@ final class SubscriptionPaymentService
                 $locked = SubscriptionInvoice::query()->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== SubscriptionInvoiceStatus::Open) {
-                    throw ValidationException::withMessages(['proof' => 'Invoice ini tidak sedang menunggu pembayaran.']);
+                    throw ValidationException::withMessages(['proof' => $locked->status === SubscriptionInvoiceStatus::Cancelled
+                        ? 'Tagihan ini sudah diganti. Periksa nominal tagihan terbaru, lalu unggah lagi.'
+                        : 'Invoice ini tidak sedang menunggu pembayaran.']);
                 }
 
                 $qris = PlatformQris::activeFor(PlatformQrisUsage::Subscription);
@@ -115,13 +117,16 @@ final class SubscriptionPaymentService
                 && $invoice->billing_cycle === $subscription->next_billing_cycle
                 && $invoice->month_count === $subscription->next_month_count);
 
+            // The period carrying a value begins where the paid time does, so free days before it keep none.
+            $periodStart = $isUpgrade || $carried === 0 ? $start : $today->max($subscription->period_starts_on ?? $today);
+
             $before = $this->subscriptions->snapshot($subscription);
 
             $subscription->fill([
                 'plan_id' => $invoice->plan_id,
                 'billing_cycle' => $invoice->billing_cycle,
                 'month_count' => $invoice->month_count,
-                'period_starts_on' => $start->min($today),
+                'period_starts_on' => $periodStart,
                 'active_until' => $end,
                 'period_value' => $invoice->price_amount + $carried,
                 'trial_ends_on' => null,

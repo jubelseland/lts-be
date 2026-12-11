@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Services\NotificationDestinationResolver;
 use App\Services\SubscriptionAccess;
+use App\Services\SubscriptionInvoiceService;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -182,4 +183,25 @@ it('hides the settings page in dedicated mode', function (): void {
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => DeploymentMode::DedicatedTenant->value]);
 
     expect(SubscriptionSettings::canAccess())->toBeFalse();
+});
+
+it('never locks an SSB that cannot be billed', function (?string $activeUntil): void {
+    enableSubscriptionBilling();
+    CarbonImmutable::setTestNow('2026-12-11 03:00:00');
+    $free = SubscriptionPlan::factory()->create(['monthly_price' => 0, 'yearly_price' => 0]);
+    $subscription = subscriptionEndingOn($activeUntil, ['plan_id' => $free->id]);
+    $access = app(SubscriptionAccess::class);
+
+    expect($access->isLocked($subscription->tenant))->toBeFalse()
+        ->and($access->state($subscription->tenant))->toBe(SubscriptionState::Active);
+})->with(['free time over' => '2026-11-30', 'never active' => null]);
+
+it('still locks while there is a bill the SSB can pay', function (): void {
+    enableSubscriptionBilling();
+    CarbonImmutable::setTestNow('2026-12-11 03:00:00');
+    $subscription = subscriptionEndingOn('2026-11-30');
+    app(SubscriptionInvoiceService::class)->issueRenewal($subscription);
+    $subscription->plan->update(['monthly_price' => 0]);
+
+    expect(app(SubscriptionAccess::class)->isLocked($subscription->tenant->refresh()))->toBeTrue();
 });

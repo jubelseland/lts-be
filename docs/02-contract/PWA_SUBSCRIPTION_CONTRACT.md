@@ -56,7 +56,7 @@ Bila `data.subscription` bernilai `null` (akun tanpa SSB), perlakukan seperti `u
 |---|---|---|---|
 | `unmanaged` | `false` | SSB tidak dikenai langganan. Semua modul terbuka | Tidak ada |
 | `trial` | `false` | Masa percobaan | Tidak ada |
-| `active` | `false` | Aktif | Tidak ada |
+| `active` | `false` | Aktif. Termasuk SSB berpaket tanpa harga yang sudah lewat `active_until` (`days_left` `0`): tidak ada yang bisa ditagih, jadi tidak dikunci | Tidak ada |
 | `expiring` | `false` | Hampir habis (batas hari diatur Platform, awal 7). Menang atas `trial` | Banner opsional |
 | `grace` | `false` | Sudah lewat `active_until` tetapi belum dikunci: masih masa tenggang, atau bukti bayar sedang diverifikasi | Banner opsional |
 | `locked` | `true` | Terkunci | Layar terkunci |
@@ -423,4 +423,4 @@ Path setelah `/api/v1`. Kolom **Modul** `-` berarti tidak bergantung paket. Kolo
 2. Mode deployment SaaS. Pada mode dedicated, semua SSB selalu `unmanaged`.
 3. SSB uji sudah diberi paket lewat dashboard Platform, menu **Langganan SaaS**. SSB tanpa paket selalu `unmanaged`.
 
-Untuk menguji keadaan terkunci, minta tim backend memberi SSB uji paket dengan masa aktif yang sudah lewat.
+Untuk menguji keadaan terkunci, minta tim backend memberi SSB uji paket **berharga** tanpa mengisi masa aktif gratis: SSB langsung terkunci sampai tagihannya dibayar. Paket tanpa harga tidak pernah mengunci.

@@ -100,14 +100,20 @@ class TenantSubscriptionResource extends PlatformResource
                     ->minDate(fn (): string => app(SubscriptionService::class)->today()->toDateString()),
             ])
             ->action(function (Tenant $record, array $data): void {
-                app(SubscriptionService::class)->assign(
-                    $record,
-                    SubscriptionPlan::query()->findOrFail($data['plan_id']),
-                    $data['billing_cycle'] instanceof BillingCycle ? $data['billing_cycle'] : BillingCycle::from($data['billing_cycle']),
-                    (int) ($data['month_count'] ?? 1),
-                    filled($data['active_until'] ?? null) ? CarbonImmutable::parse($data['active_until']) : null,
-                    auth('platform')->user(),
-                );
+                try {
+                    app(SubscriptionService::class)->assign(
+                        $record,
+                        SubscriptionPlan::query()->findOrFail($data['plan_id']),
+                        $data['billing_cycle'] instanceof BillingCycle ? $data['billing_cycle'] : BillingCycle::from($data['billing_cycle']),
+                        (int) ($data['month_count'] ?? 1),
+                        filled($data['active_until'] ?? null) ? CarbonImmutable::parse($data['active_until']) : null,
+                        auth('platform')->user(),
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()->title('Paket tidak dapat diberikan.')->body($exception->getMessage())->danger()->send();
+
+                    return;
+                }
 
                 Notification::make()->title('Paket diberikan.')->success()->send();
             });
@@ -183,11 +189,17 @@ class TenantSubscriptionResource extends PlatformResource
                     ->minDate(fn (): string => app(SubscriptionService::class)->today()->toDateString()),
             ])
             ->action(function (Tenant $record, array $data): void {
-                app(SubscriptionService::class)->extend(
-                    $record->subscription,
-                    CarbonImmutable::parse($data['active_until']),
-                    auth('platform')->user(),
-                );
+                try {
+                    app(SubscriptionService::class)->extend(
+                        $record->subscription,
+                        CarbonImmutable::parse($data['active_until']),
+                        auth('platform')->user(),
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()->title('Masa aktif tidak dapat diperpanjang.')->body($exception->getMessage())->danger()->send();
+
+                    return;
+                }
 
                 Notification::make()->title('Masa aktif diperpanjang.')->success()->send();
             });

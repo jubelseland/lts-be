@@ -23,6 +23,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -37,6 +38,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use UnitEnum;
 
 /**
@@ -60,6 +62,10 @@ class Subscription extends Page implements HasTable
     protected static ?int $navigationSort = 20;
 
     protected string $view = 'filament.app.pages.subscription';
+
+    /** The unpaid bill on screen, which a proof is sent against even if another has replaced it since. */
+    #[Locked]
+    public ?string $shownInvoiceId = null;
 
     public static function canAccess(): bool
     {
@@ -124,6 +130,8 @@ class Subscription extends Page implements HasTable
                     && PlatformQris::activeFor(PlatformQrisUsage::Subscription) !== null)
                 ->modalHeading('Unggah bukti pembayaran')
                 ->schema([
+                    Hidden::make('invoice_id')
+                        ->default(fn (): ?string => $this->shownInvoiceId),
                     FileUpload::make('proof_file')
                         ->label('Foto bukti pembayaran')
                         ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
@@ -134,7 +142,7 @@ class Subscription extends Page implements HasTable
                 ])
                 ->action(function (array $data): void {
                     $user = Filament::auth()->user();
-                    $invoice = $this->unsettledInvoice();
+                    $invoice = SubscriptionInvoice::query()->where('tenant_id', static::tenantId())->find($data['invoice_id'] ?? null);
 
                     abort_unless($user instanceof User && $invoice !== null, 403);
 
@@ -306,6 +314,7 @@ class Subscription extends Page implements HasTable
     {
         $isAdmin = static::isAdmin();
         $invoice = $isAdmin ? $this->unsettledInvoice() : null;
+        $this->shownInvoiceId = $invoice?->getKey();
         $lastProof = $invoice?->latestProof()->first();
 
         $subscription = $this->currentSubscription();
