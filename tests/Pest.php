@@ -5,8 +5,11 @@ use Aliziodev\Wilayah\Services\CacheService;
 use App\Enums\DeploymentMode;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\PlatformQris;
 use App\Models\PlatformSetting;
+use App\Models\Role;
 use App\Models\TenantApplication;
+use App\Models\User;
 use App\Services\LtsAuthorizationSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -69,4 +72,21 @@ function seedTenantApplicationRegionData(): void
 {
     app(WilayahSeeder::class)->run(['province' => '32']);
     app(CacheService::class)->flush();
+}
+
+function subscriptionAdmin(string $tenantId, string $roleCode = 'admin'): User
+{
+    $role = Role::query()->firstOrCreate(
+        ['tenant_id' => $tenantId, 'code' => $roleCode],
+        ['name' => ucfirst($roleCode), 'is_system' => true],
+    );
+    $user = User::factory()->create(['tenant_id' => $tenantId]);
+    $user->roles()->sync([$role->getKey()]);
+
+    return $user;
+}
+
+function subscriptionQris(): PlatformQris
+{
+    return PlatformQris::query()->create(['name' => 'QRIS Langganan', 'photo_qris' => 'platform-qris/langganan.webp', 'usages' => ['subscription']]);
 }

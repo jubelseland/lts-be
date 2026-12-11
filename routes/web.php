@@ -39,6 +39,8 @@ use App\Http\Controllers\StudentAttendanceExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use App\Http\Controllers\StudentLeaveExportController;
+use App\Http\Controllers\SubscriptionInvoicePdfController;
+use App\Http\Controllers\SubscriptionProofDownloadController;
 use App\Http\Controllers\TenantReviewController;
 use App\Http\Controllers\WalletReconciliationExportController;
 use App\Http\Middleware\EnsureLtsTenantImpersonation;
@@ -137,6 +139,19 @@ Route::get('/platform/ssb-withdrawal-proofs/{withdrawal}/download', SsbWithdrawa
     ->middleware('auth:platform')
     ->defaults('viewer', SsbWithdrawalProofDownloadController::VIEWER_PLATFORM)
     ->name('platform.ssb-withdrawal-proofs.download');
+
+Route::middleware(['auth:web', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class])->group(function (): void {
+    Route::get('/app/subscription-proofs/{proof}/download', SubscriptionProofDownloadController::class)
+        ->defaults('viewer', SubscriptionProofDownloadController::VIEWER_SSB)
+        ->name('app.subscription-proofs.download');
+    Route::get('/app/subscription-invoices/{invoice}/pdf', SubscriptionInvoicePdfController::class)
+        ->name('app.subscription-invoices.pdf');
+});
+
+Route::get('/platform/subscription-proofs/{proof}/download', SubscriptionProofDownloadController::class)
+    ->middleware('auth:platform')
+    ->defaults('viewer', SubscriptionProofDownloadController::VIEWER_PLATFORM)
+    ->name('platform.subscription-proofs.download');
 
 Route::get('/platform/wallet-reconciliation/export', WalletReconciliationExportController::class)
     ->middleware('auth:platform')

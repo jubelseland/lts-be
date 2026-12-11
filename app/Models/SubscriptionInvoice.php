@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One bill of an SSB subscription. Plan, price and MDR are copies taken when it was issued, so later
@@ -116,5 +118,21 @@ class SubscriptionInvoice extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(SubscriptionPlan::class, 'plan_id');
+    }
+
+    /** @return HasMany<SubscriptionPaymentProof, $this> */
+    public function proofs(): HasMany
+    {
+        return $this->hasMany(SubscriptionPaymentProof::class, 'invoice_id');
+    }
+
+    /**
+     * Ordered instead of latestOfMany, which needs MAX() on the UUID key and PostgreSQL has none.
+     *
+     * @return HasOne<SubscriptionPaymentProof, $this>
+     */
+    public function latestProof(): HasOne
+    {
+        return $this->hasOne(SubscriptionPaymentProof::class, 'invoice_id')->orderByDesc('created_at')->orderByDesc('id');
     }
 }

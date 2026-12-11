@@ -3,16 +3,13 @@
 use App\Enums\BillingCycle;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
-use App\Models\PlatformQris;
 use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
-use App\Models\Role;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPaymentProof;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
-use App\Models\User;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
 use Carbon\CarbonImmutable;
@@ -20,23 +17,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-
-function subscriptionAdmin(string $tenantId, string $roleCode = 'admin'): User
-{
-    $role = Role::query()->firstOrCreate(
-        ['tenant_id' => $tenantId, 'code' => $roleCode],
-        ['name' => ucfirst($roleCode), 'is_system' => true],
-    );
-    $user = User::factory()->create(['tenant_id' => $tenantId]);
-    $user->roles()->sync([$role->getKey()]);
-
-    return $user;
-}
-
-function subscriptionQris(): PlatformQris
-{
-    return PlatformQris::query()->create(['name' => 'QRIS Langganan', 'photo_qris' => 'platform-qris/langganan.webp', 'usages' => ['subscription']]);
-}
 
 function activeSubscription(array $attributes = []): TenantSubscription
 {
