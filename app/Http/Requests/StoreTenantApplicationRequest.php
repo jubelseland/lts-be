@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BillingCycle;
 use App\Models\TenantApplication;
 use App\Rules\ValidTenantApplicationPhoneNumber;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use App\Support\EmailNormalizer;
 use Closure;
@@ -60,6 +62,7 @@ class StoreTenantApplicationRequest extends FormRequest
             'website' => ['nullable', 'url:http,https', 'max:255'],
             'message' => ['nullable', 'string', 'max:3000'],
             'privacy_consent' => ['accepted'],
+            ...$this->subscriptionRules(),
         ];
     }
 
@@ -78,6 +81,31 @@ class StoreTenantApplicationRequest extends FormRequest
         return [
             'phone.required' => 'Nomor WhatsApp wajib diisi.',
             'phone.max' => 'Nomor WhatsApp maksimal 20 karakter.',
+            'subscription_plan_id.required' => 'Pilih paket langganan.',
+            'subscription_plan_id.in' => 'Paket yang dipilih tidak tersedia.',
+            'billing_cycle.required' => 'Pilih siklus pembayaran.',
+            'month_count.required' => 'Isi jumlah bulan.',
+            'month_count.between' => 'Jumlah bulan harus antara 1 dan ' . BillingCycle::MAX_MONTH_COUNT . '.',
+        ];
+    }
+
+    /** @return array<string, list<mixed>> */
+    private function subscriptionRules(): array
+    {
+        $plans = app(SubscriptionService::class)->signupPlans();
+
+        if ($plans->isEmpty()) {
+            return [
+                'subscription_plan_id' => ['exclude'],
+                'billing_cycle' => ['exclude'],
+                'month_count' => ['exclude'],
+            ];
+        }
+
+        return [
+            'subscription_plan_id' => ['required', 'string', Rule::in($plans->modelKeys())],
+            'billing_cycle' => ['required', Rule::enum(BillingCycle::class)],
+            'month_count' => ['exclude_unless:billing_cycle,monthly', 'required', 'integer', 'between:1,' . BillingCycle::MAX_MONTH_COUNT],
         ];
     }
 }

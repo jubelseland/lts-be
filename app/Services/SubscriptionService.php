@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,25 @@ final class SubscriptionService
     public function today(): CarbonImmutable
     {
         return CarbonImmutable::parse(CarbonImmutable::now(TenantTimezone::DEFAULT)->toDateString());
+    }
+
+    /**
+     * Plans a new SSB can choose on the signup page. Empty outside SaaS mode, which hides the choice.
+     *
+     * @return Collection<int, SubscriptionPlan>
+     */
+    public function signupPlans(): Collection
+    {
+        if (! app(DeploymentModePolicy::class)->subscriptionBillingEnabled()) {
+            return new Collection;
+        }
+
+        return SubscriptionPlan::query()
+            ->where('is_active', true)
+            ->where('is_public', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
     }
 
     /**

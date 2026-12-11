@@ -9,8 +9,10 @@ use App\Models\Tenant;
 use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
+use App\Services\DeploymentModePolicy;
 use App\Services\EmployeeService;
 use App\Services\LocalTenantDomainRegistrar;
+use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use App\Services\TenantSystemRoleProvisioner;
 use App\Support\EmailNormalizer;
@@ -28,6 +30,8 @@ class ProvisionTenantAccount
     public function __construct(
         private readonly TenantSystemRoleProvisioner $roleProvisioner,
         private readonly LocalTenantDomainRegistrar $localDomainRegistrar,
+        private readonly SubscriptionService $subscriptions,
+        private readonly DeploymentModePolicy $deploymentMode,
     ) {}
 
     /** @param array{name: string, email: string} $data */
@@ -97,6 +101,7 @@ class ProvisionTenantAccount
             ]);
 
             $this->roleProvisioner->provision($tenant);
+            $this->startSubscription($lockedApplication, $tenant);
 
             TenantCmsProfile::query()->firstOrCreate(
                 ['tenant_id' => $tenant->getKey()],
@@ -143,6 +148,17 @@ class ProvisionTenantAccount
 
             return $user->refresh()->load('roles');
         });
+    }
+
+    private function startSubscription(TenantApplication $application, Tenant $tenant): void
+    {
+        $plan = $application->subscriptionPlan;
+
+        if ($plan === null || $application->billing_cycle === null || ! $this->deploymentMode->subscriptionBillingEnabled()) {
+            return;
+        }
+
+        $this->subscriptions->start($tenant, $plan, $application->billing_cycle, $application->month_count ?? 1);
     }
 
     private function tenantSlug(TenantApplication $application): string

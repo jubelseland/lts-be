@@ -51,10 +51,15 @@ class SubscriptionPlan extends Model
         return $this->hasMany(TenantSubscription::class, 'plan_id');
     }
 
-    /** A plan an SSB is on, or is moving to, can only be switched off. */
+    /** A plan an SSB is on, is moving to, or has applied with can only be switched off. */
     public function isInUse(): bool
     {
-        return $this->subscriptions()->exists() || TenantSubscription::query()->where('next_plan_id', $this->getKey())->exists();
+        return $this->subscriptions()->exists()
+            || TenantSubscription::query()->where('next_plan_id', $this->getKey())->exists()
+            || TenantApplication::query()
+                ->where('subscription_plan_id', $this->getKey())
+                ->where('status', TenantApplication::STATUS_PENDING)
+                ->exists();
     }
 
     /** Whole-Rupiah price of one invoice: monthly price times the month count, or the yearly price. */

@@ -7,6 +7,7 @@ use App\Http\Requests\StoreTenantApplicationRequest;
 use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -15,10 +16,11 @@ use Illuminate\View\View;
 
 class PublicTenantApplicationController extends Controller
 {
-    public function create(AdministrativeRegionProvider $regions): View
+    public function create(AdministrativeRegionProvider $regions, SubscriptionService $subscriptions): View
     {
         return view('tenant-application', [
             'provinces' => $regions->provinces(),
+            'plans' => $subscriptions->signupPlans(),
         ]);
     }
 
@@ -102,6 +104,9 @@ class PublicTenantApplicationController extends Controller
             'message' => filled($validated['message'] ?? null) ? trim($validated['message']) : null,
             'privacy_consent_at' => now(),
             'status' => TenantApplication::STATUS_PENDING,
+            'subscription_plan_id' => $validated['subscription_plan_id'] ?? null,
+            'billing_cycle' => $validated['billing_cycle'] ?? null,
+            'month_count' => $validated['month_count'] ?? null,
         ]);
 
         return to_route('tenant-applications.submitted');

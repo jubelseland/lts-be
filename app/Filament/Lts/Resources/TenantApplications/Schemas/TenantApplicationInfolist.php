@@ -2,6 +2,8 @@
 
 namespace App\Filament\Lts\Resources\TenantApplications\Schemas;
 
+use App\Enums\BillingCycle;
+use App\Models\TenantApplication;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -37,6 +39,15 @@ class TenantApplicationInfolist
                     TextEntry::make('created_at')->label('Diajukan pada')->dateTime('d M Y, H:i'),
                 ])
                 ->columns(2),
+            Section::make('Paket langganan')
+                ->schema([
+                    TextEntry::make('subscriptionPlan.name')->label('Paket'),
+                    TextEntry::make('billing_cycle')->label('Siklus'),
+                    TextEntry::make('month_count')->label('Jumlah bulan')
+                        ->visible(fn (TenantApplication $record): bool => $record->billing_cycle === BillingCycle::Monthly),
+                ])
+                ->columns(3)
+                ->visible(fn (TenantApplication $record): bool => $record->subscription_plan_id !== null),
             Section::make('Peninjauan')
                 ->schema([
                     TextEntry::make('status')->label('Keputusan')->badge()->formatStateUsing(fn (string $state): string => match ($state) {
