@@ -6,6 +6,7 @@ use App\Actions\Attendance\CheckInStudentAttendance;
 use App\Actions\Attendance\ScanStudentAttendanceQr;
 use App\Actions\Finance\CreateFinancePaymentAttempt;
 use App\Enums\BtnVaOperationStatus;
+use App\Enums\PlatformQrisUsage;
 use App\Exceptions\ApiException;
 use App\Exceptions\BtnSnapException;
 use App\Exceptions\BtnStatusInquiryIdentifierUnavailable;
@@ -701,7 +702,7 @@ trait StudentPwaEndpoints
         $service = app(StudentBillQrisPaymentService::class);
         $service->assertPayable($billRecord);
 
-        $qris = PlatformQris::active();
+        $qris = PlatformQris::activeFor(PlatformQrisUsage::StudentBill);
 
         if ($qris === null) {
             throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);

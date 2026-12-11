@@ -2,6 +2,7 @@
 
 use App\Actions\Finance\SettleFinancePayment;
 use App\Enums\PaymentFeePurpose;
+use App\Enums\PlatformQrisUsage;
 use App\Exceptions\ApiException;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\SsbWalletEntries\Pages\ListSsbWalletEntries;
@@ -467,15 +468,13 @@ it('shows only platform QRIS proofs on the Platform verification screen', functi
         ->assertCanNotSeeTableRecords([$legacy]);
 });
 
-it('allows a single platform QRIS and shows it to Platform only', function (): void {
+it('allows several platform QRIS and shows them to Platform only', function (): void {
     $this->actingAs(PlatformUser::factory()->create(), 'platform');
     Filament::setCurrentPanel(Filament::getPanel('platform'));
 
-    expect(PlatformQrisResource::canCreate())->toBeTrue();
-
     PlatformQris::factory()->create();
 
-    expect(PlatformQrisResource::canCreate())->toBeFalse();
+    expect(PlatformQrisResource::canCreate())->toBeTrue();
     $this->get('/platform/platform-qris')->assertOk();
 });
 
@@ -484,7 +483,7 @@ it('keeps only the newest platform QRIS active', function (): void {
     $second = PlatformQris::factory()->create();
 
     expect($first->refresh()->is_active)->toBeFalse()
-        ->and(PlatformQris::active()?->getKey())->toBe($second->getKey());
+        ->and(PlatformQris::activeFor(PlatformQrisUsage::StudentBill)?->getKey())->toBe($second->getKey());
 });
 
 it('lets the SSB see the proof and the fee breakdown but never approve on its own screen', function (): void {

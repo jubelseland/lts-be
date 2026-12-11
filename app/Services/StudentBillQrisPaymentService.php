@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DTOs\CompetitionPaymentQuote;
 use App\Enums\PaymentFeePurpose;
+use App\Enums\PlatformQrisUsage;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
@@ -81,7 +82,7 @@ final class StudentBillQrisPaymentService
 
                 $this->assertPayable($lockedBill);
 
-                if (PlatformQris::active() === null) {
+                if (PlatformQris::activeFor(PlatformQrisUsage::StudentBill) === null) {
                     throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);
                 }
 

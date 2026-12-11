@@ -19,8 +19,7 @@ class ManagePlatformQris extends ManageRecords
                 ->modalHeading('Tambah QRIS platform')
                 ->modalWidth(Width::TwoExtraLarge)
                 ->modalSubmitActionLabel('Simpan QRIS')
-                ->createAnother(false)
-                ->visible(fn (): bool => PlatformQrisResource::canCreate()),
+                ->createAnother(false),
         ];
     }
 }

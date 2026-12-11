@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlatformQrisUsage;
 use App\Filament\Platform\Resources\PlatformPaymentMethods\Pages\ManagePlatformPaymentMethods;
 use App\Filament\Platform\Resources\PlatformPaymentMethods\PlatformPaymentMethodResource;
 use App\Models\FinancePaymentAttempt;
@@ -152,11 +153,11 @@ it('only opens the platform page to platform administrators', function (): void 
 it('stops student QRIS payments for every SSB when the platform switches QRIS off', function (): void {
     PlatformQris::factory()->create();
 
-    expect(PlatformQris::active())->not->toBeNull();
+    expect(PlatformQris::activeFor(PlatformQrisUsage::StudentBill))->not->toBeNull();
 
     platformMethod('qris')->update(['is_active' => false]);
 
-    expect(PlatformQris::active())->toBeNull();
+    expect(PlatformQris::activeFor(PlatformQrisUsage::StudentBill))->toBeNull();
 });
 
 it('switches the selected methods off and on again for every SSB', function (): void {
