@@ -15,7 +15,7 @@ Route::post('/auth/passkeys/login', [PasskeyController::class, 'login'])
     ->middleware('throttle:api-passkey');
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access'])->group(function (): void {
+    Route::middleware(['tenant', 'api-access', 'subscription'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/passkeys/register/options', [PasskeyController::class, 'registerOptions'])

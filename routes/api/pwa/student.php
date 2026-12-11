@@ -6,7 +6,7 @@ use App\Http\Controllers\Api\V1\StudentProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+    Route::middleware(['tenant', 'api-access', 'subscription'])->prefix('pwa')->group(function (): void {
         Route::middleware('role:siswa')->group(function (): void {
             Route::get('/student/me', [StudentProfileController::class, 'show']);
             Route::patch('/student/me', [StudentProfileController::class, 'update']);

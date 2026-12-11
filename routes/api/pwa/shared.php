@@ -8,7 +8,7 @@ use App\Http\Controllers\Api\V1\Pwa\SharedController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access:allow-admin'])->prefix('pwa')->group(function (): void {
+    Route::middleware(['tenant', 'api-access:allow-admin', 'subscription'])->prefix('pwa')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/ssb-profile', [SharedController::class, 'ssbProfile']);
         Route::get('/admin-contacts', [SharedController::class, 'adminContacts']);

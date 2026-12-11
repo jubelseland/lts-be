@@ -5,7 +5,7 @@ use App\Http\Controllers\Api\V1\Pwa\CoachController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+    Route::middleware(['tenant', 'api-access', 'subscription'])->prefix('pwa')->group(function (): void {
         Route::middleware('role:pelatih')->group(function (): void {
             Route::get('/coach/me', [CoachProfileController::class, 'me']);
             Route::patch('/coach/me', [CoachProfileController::class, 'updateMe']);

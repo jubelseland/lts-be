@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\V1\Pwa\EmployeeController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::middleware(['tenant', 'api-access'])->prefix('pwa')->group(function (): void {
+    Route::middleware(['tenant', 'api-access', 'subscription'])->prefix('pwa')->group(function (): void {
         Route::prefix('employee')->group(function (): void {
             Route::get('/me', [EmployeeController::class, 'employeeMe']);
             Route::patch('/me', [EmployeeController::class, 'updateEmployeeMe']);

@@ -27,6 +27,10 @@ class TenantCompetitionRegistrationService
      */
     public function register(Tenant $tenant, array $data): CompetitionEntry
     {
+        if (app(SubscriptionAccess::class)->isLocked($tenant)) {
+            throw ValidationException::withMessages(['competition_id' => 'Pendaftaran kompetisi baru ditutup karena langganan SSB ini belum dibayar.']);
+        }
+
         try {
             return DB::transaction(function () use ($tenant, $data): CompetitionEntry {
                 $competition = Competition::query()->with('zone.region')->lockForUpdate()->findOrFail($data['competition_id']);
