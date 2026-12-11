@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\SubscriptionFeature;
+use App\Enums\SubscriptionState;
+use App\Models\PlatformSetting;
+use App\Models\SubscriptionPaymentProof;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+/**
+ * What an SSB may use right now. Everything is worked out from the subscription on each call, so an
+ * approved payment opens access at once. An SSB without a subscription, and every SSB on a dedicated
+ * deployment, is unmanaged: nothing is locked and every module is open.
+ */
+final class SubscriptionAccess
+{
+    public function __construct(
+        private readonly DeploymentModePolicy $modes,
+        private readonly SubscriptionService $subscriptions,
+    ) {}
+
+    public function state(Tenant $tenant): SubscriptionState
+    {
+        $subscription = $this->managed($tenant);
+
+        if ($subscription === null) {
+            return SubscriptionState::Unmanaged;
+        }
+
+        $activeUntil = $subscription->active_until;
+        $isPastEnd = $activeUntil === null || $this->subscriptions->today()->toDateString() > $activeUntil->toDateString();
+
+        if ($isPastEnd) {
+            return $this->hasLapsed($activeUntil, $activeUntil === null ? null : $this->pendingProofSentAt($tenant))
+                ? SubscriptionState::Locked
+                : SubscriptionState::Grace;
+        }
+
+        return match (true) {
+            $this->daysUntil($activeUntil) <= $this->settings()->subscription_reminder_days => SubscriptionState::Expiring,
+            $subscription->trial_ends_on !== null => SubscriptionState::Trial,
+            default => SubscriptionState::Active,
+        };
+    }
+
+    public function isLocked(Tenant $tenant): bool
+    {
+        return $this->state($tenant) === SubscriptionState::Locked;
+    }
+
+    /** Days from today to the last active day: 0 on that day and after it, null when there is no date. */
+    public function daysLeft(Tenant $tenant): ?int
+    {
+        $activeUntil = $this->managed($tenant)?->active_until;
+
+        return $activeUntil === null ? null : max(0, $this->daysUntil($activeUntil));
+    }
+
+    public function allows(Tenant $tenant, SubscriptionFeature $feature): bool
+    {
+        $subscription = $this->managed($tenant);
+
+        return $subscription === null || $subscription->plan->hasFeature($feature);
+    }
+
+    /**
+     * Whether access has ended: today is past the grace days, and no proof was sent before then. A proof
+     * sent in time keeps the SSB open however late it is verified.
+     */
+    public function hasLapsed(?CarbonImmutable $activeUntil, ?CarbonInterface $proofSentAt): bool
+    {
+        if ($activeUntil === null) {
+            return true;
+        }
+
+        $lastOpenDay = $activeUntil->addDays($this->settings()->subscription_grace_days)->toDateString();
+
+        if ($this->subscriptions->today()->toDateString() <= $lastOpenDay) {
+            return false;
+        }
+
+        return $proofSentAt === null
+            || CarbonImmutable::instance($proofSentAt)->setTimezone(TenantTimezone::DEFAULT)->toDateString() > $lastOpenDay;
+    }
+
+    private function managed(Tenant $tenant): ?TenantSubscription
+    {
+        return $this->modes->subscriptionBillingEnabled() ? $tenant->subscription : null;
+    }
+
+    private function pendingProofSentAt(Tenant $tenant): ?CarbonInterface
+    {
+        return SubscriptionPaymentProof::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('status', SubscriptionPaymentProof::STATUS_PENDING)
+            ->oldest()
+            ->first()
+            ?->created_at;
+    }
+
+    private function daysUntil(CarbonImmutable $date): int
+    {
+        return (int) $this->subscriptions->today()->diffInDays($date, false);
+    }
+
+    private function settings(): PlatformSetting
+    {
+        return PlatformSetting::query()->findOrFail(1);
+    }
+}

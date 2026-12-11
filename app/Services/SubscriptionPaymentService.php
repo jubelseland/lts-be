@@ -6,14 +6,12 @@ use App\Enums\PlatformQrisUsage;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Models\PlatformQris;
-use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPaymentProof;
 use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\ImageStorage;
-use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -27,6 +25,7 @@ final class SubscriptionPaymentService
     public function __construct(
         private readonly SubscriptionService $subscriptions,
         private readonly SubscriptionCalculator $calculator,
+        private readonly SubscriptionAccess $access,
     ) {}
 
     /** Upload the transfer proof of an open invoice. Only an admin of the SSB may do this. */
@@ -107,7 +106,7 @@ final class SubscriptionPaymentService
                 : 0;
             $isUpgrade = $invoice->type === SubscriptionInvoiceType::Upgrade;
 
-            $start = $isUpgrade || $this->hadLocked($activeUntil, $lockedProof, $today) ? $today : $activeUntil->addDay();
+            $start = $isUpgrade || $this->access->hasLapsed($activeUntil, $lockedProof->created_at) ? $today : $activeUntil->addDay();
             $end = $this->calculator->periodEnd($start, $invoice->billing_cycle, $invoice->month_count);
             $bonusDays = 0;
 
@@ -184,23 +183,6 @@ final class SubscriptionPaymentService
             'reviewed_by_platform_user_id' => $actor->getKey(),
             'reviewed_at' => now(),
         ]);
-    }
-
-    /**
-     * Whether the SSB lost access before it paid, which restarts the period today. A proof sent
-     * before the lock date keeps the old end however late it is verified.
-     */
-    private function hadLocked(?CarbonImmutable $activeUntil, SubscriptionPaymentProof $proof, CarbonImmutable $today): bool
-    {
-        if ($activeUntil === null) {
-            return true;
-        }
-
-        $graceDays = (int) PlatformSetting::query()->whereKey(1)->value('subscription_grace_days');
-        $lastOpenDay = $activeUntil->addDays($graceDays)->toDateString();
-
-        return $today->toDateString() > $lastOpenDay
-            && $proof->created_at->setTimezone(TenantTimezone::DEFAULT)->toDateString() > $lastOpenDay;
     }
 
     /** Number of calendar days from $first to $last, both included. */

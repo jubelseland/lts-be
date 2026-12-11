@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\SubscriptionState;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
@@ -11,6 +12,7 @@ use App\Http\Middleware\RecordLtsTenantActions;
 use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
 use App\Services\LtsTenantImpersonationService;
+use App\Services\SubscriptionAccess;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use App\Support\SsbAvatarProvider;
@@ -87,6 +89,10 @@ class AppPanelProvider extends PanelProvider
                     'impersonation' => session(LtsTenantImpersonationService::SESSION_KEY),
                     'operator' => auth('lts')->user(),
                 ])->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn (): string => $this->subscriptionBannerView(),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
@@ -192,6 +198,28 @@ class AppPanelProvider extends PanelProvider
                     950 => '#000510',
                 ],
             ]);
+    }
+
+    private function subscriptionBannerView(): string
+    {
+        $user = auth('web')->user();
+
+        if ($user?->tenant === null) {
+            return '';
+        }
+
+        $access = app(SubscriptionAccess::class);
+        $state = $access->state($user->tenant);
+
+        if (! in_array($state, [SubscriptionState::Expiring, SubscriptionState::Grace, SubscriptionState::Locked], true)) {
+            return '';
+        }
+
+        return view('filament.ssb.subscription-banner', [
+            'state' => $state,
+            'daysLeft' => $access->daysLeft($user->tenant),
+            'isAdmin' => $user->hasRole('admin'),
+        ])->render();
     }
 
     private function sidebarAccountFooterView(): string
