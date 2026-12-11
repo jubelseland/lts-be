@@ -12,7 +12,6 @@ use App\Models\SubscriptionPaymentProof;
 use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\ImageStorage;
-use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -96,11 +95,7 @@ final class SubscriptionPaymentService
 
             $today = $this->subscriptions->today();
             $activeUntil = $subscription->active_until;
-            $periodStart = $subscription->period_starts_on;
-            $remainingDays = $activeUntil !== null && $activeUntil->toDateString() >= $today->toDateString()
-                ? $this->days($today, $activeUntil)
-                : 0;
-            $totalDays = $activeUntil !== null && $periodStart !== null ? $this->days($periodStart, $activeUntil) : 0;
+            [$remainingDays, $totalDays] = $this->subscriptions->unusedPeriod($subscription);
             $carried = $remainingDays > 0
                 ? $this->calculator->unusedValue($subscription->period_value, $totalDays, $remainingDays)
                 : 0;
@@ -110,12 +105,15 @@ final class SubscriptionPaymentService
             $end = $this->calculator->periodEnd($start, $invoice->billing_cycle, $invoice->month_count);
             $bonusDays = 0;
 
-            if ($isUpgrade && $remainingDays > 0) {
-                $bonusDays = $subscription->trial_ends_on !== null
-                    ? $remainingDays
-                    : $this->calculator->bonusDays($subscription->period_value, $totalDays, $remainingDays, $invoice->price_amount, $this->days($start, $end));
+            if ($isUpgrade) {
+                $bonusDays = $this->subscriptions->upgradeBonusDays($subscription, $invoice->price_amount, $this->calculator->days($start, $end));
                 $end = $end->addDays($bonusDays);
             }
+
+            // A change scheduled after this invoice was issued stays for the next one.
+            $appliesSchedule = $isUpgrade || ($invoice->plan_id === $subscription->next_plan_id
+                && $invoice->billing_cycle === $subscription->next_billing_cycle
+                && $invoice->month_count === $subscription->next_month_count);
 
             $before = $this->subscriptions->snapshot($subscription);
 
@@ -127,9 +125,7 @@ final class SubscriptionPaymentService
                 'active_until' => $end,
                 'period_value' => $invoice->price_amount + $carried,
                 'trial_ends_on' => null,
-                'next_plan_id' => null,
-                'next_billing_cycle' => null,
-                'next_month_count' => null,
+                ...($appliesSchedule ? ['next_plan_id' => null, 'next_billing_cycle' => null, 'next_month_count' => null] : []),
             ])->save();
 
             $invoice->update([
@@ -183,11 +179,5 @@ final class SubscriptionPaymentService
             'reviewed_by_platform_user_id' => $actor->getKey(),
             'reviewed_at' => now(),
         ]);
-    }
-
-    /** Number of calendar days from $first to $last, both included. */
-    private function days(CarbonImmutable $first, CarbonImmutable $last): int
-    {
-        return (int) $first->diffInDays($last) + 1;
     }
 }

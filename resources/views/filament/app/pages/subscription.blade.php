@@ -1,5 +1,6 @@
 @php
     use App\Enums\BillingCycle;
+    use App\Enums\SubscriptionFeature;
     use App\Enums\SubscriptionInvoiceStatus;
     use App\Support\RupiahFormatter;
 
@@ -30,6 +31,12 @@
                     <dd class="text-base font-semibold text-gray-900">{{ $subscription->active_until !== null ? $formatDate($subscription->active_until) : 'Belum aktif' }}</dd>
                 </div>
             </dl>
+        @endif
+
+        @if ($isAdmin && $subscription?->nextPlan !== null)
+            <p class="mt-4 text-sm text-gray-600">
+                Mulai tagihan berikutnya: {{ $subscription->nextPlan->name }} · {{ $subscription->next_billing_cycle->getLabel() }}@if ($subscription->next_billing_cycle === BillingCycle::Monthly) ({{ $subscription->next_month_count }} bulan)@endif.
+            </p>
         @endif
 
         @unless ($isAdmin)
@@ -69,6 +76,31 @@
                         <p class="mt-1">Bayar tepat sesuai total, lalu unggah buktinya.</p>
                     @endif
                 </div>
+            </div>
+        </x-filament::section>
+    @endif
+
+    @if ($otherPlans->isNotEmpty())
+        <x-filament::section heading="Ganti paket">
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                @foreach ($otherPlans as $plan)
+                    <div class="flex flex-col gap-3 rounded-xl border border-gray-200 p-4" wire:key="plan-{{ $plan->id }}">
+                        <div>
+                            <p class="text-base font-semibold text-gray-900">{{ $plan->name }}</p>
+                            <p class="text-sm text-gray-600">{{ RupiahFormatter::format($plan->monthly_price) }} per bulan · {{ RupiahFormatter::format($plan->yearly_price) }} per tahun</p>
+                        </div>
+
+                        <ul class="grow list-inside list-disc text-sm text-gray-600">
+                            @foreach (SubscriptionFeature::cases() as $feature)
+                                @if ($plan->hasFeature($feature))
+                                    <li>{{ $feature->getLabel() }}</li>
+                                @endif
+                            @endforeach
+                        </ul>
+
+                        <div>{{ ($this->changePlanAction)(['plan' => $plan->id]) }}</div>
+                    </div>
+                @endforeach
             </div>
         </x-filament::section>
     @endif

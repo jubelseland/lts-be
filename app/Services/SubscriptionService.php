@@ -8,8 +8,10 @@ use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
+use App\Models\User;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,11 @@ use Illuminate\Validation\ValidationException;
 
 final class SubscriptionService
 {
-    private const array SNAPSHOT_FIELDS = ['plan_id', 'billing_cycle', 'month_count', 'period_starts_on', 'active_until', 'trial_ends_on'];
+    private const array SNAPSHOT_FIELDS = ['plan_id', 'billing_cycle', 'month_count', 'period_starts_on', 'active_until', 'trial_ends_on', 'next_plan_id', 'next_billing_cycle', 'next_month_count'];
+
+    private const array NO_SCHEDULED_CHANGE = ['next_plan_id' => null, 'next_billing_cycle' => null, 'next_month_count' => null];
+
+    public function __construct(private readonly SubscriptionCalculator $calculator) {}
 
     /** The calendar date every subscription rule is measured against. */
     public function today(): CarbonImmutable
@@ -107,6 +113,102 @@ final class SubscriptionService
 
             return $locked;
         });
+    }
+
+    /**
+     * Change the plan of a running subscription. A higher monthly price is an upgrade: it is billed now,
+     * takes effect once paid, and its invoice is returned. Anything else waits for the next invoice, and
+     * choosing the running plan and cycle again drops a change that was waiting.
+     */
+    public function changePlan(
+        TenantSubscription $subscription,
+        SubscriptionPlan $plan,
+        BillingCycle $cycle,
+        int $monthCount,
+        User | PlatformUser $actor,
+    ): ?SubscriptionInvoice {
+        if ($actor instanceof User && ($actor->tenant_id !== $subscription->tenant_id || ! $actor->hasRole('admin'))) {
+            throw new AuthorizationException('Hanya admin SSB yang dapat mengganti paket.');
+        }
+
+        $months = $cycle->months($monthCount);
+
+        return DB::transaction(function () use ($subscription, $plan, $cycle, $months, $actor): ?SubscriptionInvoice {
+            // Locks the invoice before the subscription, the same order a payment approval uses.
+            SubscriptionInvoice::query()->unsettled()->where('tenant_id', $subscription->tenant_id)->lockForUpdate()->first();
+            $locked = TenantSubscription::query()->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
+            $keeps = $plan->is($locked->plan) && $cycle === $locked->billing_cycle && $months === $cycle->months($locked->month_count);
+
+            if (! $plan->is($locked->plan) && (! $plan->is_active || ($actor instanceof User && ! $plan->is_public))) {
+                throw ValidationException::withMessages(['plan_id' => 'Paket ini tidak sedang ditawarkan.']);
+            }
+
+            if (! $keeps && $plan->price($cycle, $months) < 1) {
+                throw ValidationException::withMessages(['plan_id' => 'Paket ini belum berharga.']);
+            }
+
+            $before = $this->snapshot($locked);
+            $invoices = app(SubscriptionInvoiceService::class);
+
+            if ($plan->monthly_price > $locked->plan->monthly_price) {
+                $invoice = $invoices->issueUpgrade($locked, $plan, $cycle, $months);
+                $locked->update(self::NO_SCHEDULED_CHANGE);
+                $this->record($locked, 'upgrade_requested', $before, $actor);
+
+                return $invoice;
+            }
+
+            $locked->update($keeps ? self::NO_SCHEDULED_CHANGE : ['next_plan_id' => $plan->getKey(), 'next_billing_cycle' => $cycle, 'next_month_count' => $months]);
+            $this->record($locked, 'change_scheduled', $before, $actor);
+            $invoices->reissueOpen($locked);
+
+            return null;
+        });
+    }
+
+    /**
+     * Days of the running period that are still unused, today included, and the length of that period.
+     *
+     * @return array{int, int}
+     */
+    public function unusedPeriod(TenantSubscription $subscription): array
+    {
+        $today = $this->today();
+        $activeUntil = $subscription->active_until;
+        $periodStart = $subscription->period_starts_on;
+
+        $remaining = $activeUntil !== null && $activeUntil->toDateString() >= $today->toDateString()
+            ? $this->calculator->days($today, $activeUntil)
+            : 0;
+        $total = $activeUntil !== null && $periodStart !== null ? $this->calculator->days($periodStart, $activeUntil) : 0;
+
+        return [$remaining, $total];
+    }
+
+    /** Extra days an upgrade earns for what is left of the running period. A trial carries over day for day. */
+    public function upgradeBonusDays(TenantSubscription $subscription, int $newPrice, int $newPeriodDays): int
+    {
+        [$remaining, $total] = $this->unusedPeriod($subscription);
+
+        if ($remaining === 0) {
+            return 0;
+        }
+
+        return $subscription->trial_ends_on !== null
+            ? $remaining
+            : $this->calculator->bonusDays($subscription->period_value, $total, $remaining, $newPrice, $newPeriodDays);
+    }
+
+    /** What the bonus would be if the upgrade were approved today. */
+    public function estimatedBonusDays(TenantSubscription $subscription, SubscriptionPlan $plan, BillingCycle $cycle, int $monthCount): int
+    {
+        $today = $this->today();
+
+        return $this->upgradeBonusDays(
+            $subscription,
+            $plan->price($cycle, $monthCount),
+            $this->calculator->days($today, $this->calculator->periodEnd($today, $cycle, $monthCount)),
+        );
     }
 
     /** @param array<string, mixed>|null $before */

@@ -22,6 +22,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /** Lists every SSB with its subscription, including the ones that have none yet. */
@@ -74,6 +75,7 @@ class TenantSubscriptionResource extends PlatformResource
             ->defaultSort('name')
             ->recordActions([
                 self::assignAction(),
+                self::changePlanAction(),
                 self::extendAction(),
             ]);
     }
@@ -91,26 +93,7 @@ class TenantSubscriptionResource extends PlatformResource
             ->visible(fn (Tenant $record): bool => static::canViewAny() && $record->subscription === null)
             ->modalHeading(fn (Tenant $record): string => 'Beri paket: ' . $record->name)
             ->schema([
-                Select::make('plan_id')
-                    ->label('Paket')
-                    ->options(fn (): array => SubscriptionPlan::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all())
-                    ->required(),
-                Select::make('billing_cycle')
-                    ->label('Siklus')
-                    ->options(BillingCycle::class)
-                    ->default(BillingCycle::Monthly->value)
-                    ->selectablePlaceholder(false)
-                    ->required()
-                    ->live(),
-                TextInput::make('month_count')
-                    ->label('Jumlah bulan')
-                    ->numeric()
-                    ->integer()
-                    ->minValue(1)
-                    ->maxValue(BillingCycle::MAX_MONTH_COUNT)
-                    ->default(1)
-                    ->required()
-                    ->visible(fn (Get $get): bool => self::isMonthly($get('billing_cycle'))),
+                ...self::planFields(),
                 DatePicker::make('active_until')
                     ->label('Masa aktif gratis sampai (opsional)')
                     ->helperText('Kosongkan bila SSB harus membayar dulu: invoice terbit sekarang dan dashboard terkunci sampai dibayar.')
@@ -128,6 +111,61 @@ class TenantSubscriptionResource extends PlatformResource
 
                 Notification::make()->title('Paket diberikan.')->success()->send();
             });
+    }
+
+    private static function changePlanAction(): Action
+    {
+        return Action::make('changePlan')
+            ->label('Ganti paket')
+            ->icon(Heroicon::OutlinedArrowsRightLeft)
+            ->visible(fn (Tenant $record): bool => static::canViewAny() && $record->subscription !== null)
+            ->modalHeading(fn (Tenant $record): string => 'Ganti paket: ' . $record->name)
+            ->modalDescription('Paket dengan harga bulanan lebih tinggi menerbitkan tagihan upgrade. Selain itu berlaku mulai tagihan berikutnya.')
+            ->schema(self::planFields())
+            ->action(function (Tenant $record, array $data): void {
+                try {
+                    $invoice = app(SubscriptionService::class)->changePlan(
+                        $record->subscription,
+                        SubscriptionPlan::query()->findOrFail($data['plan_id']),
+                        $data['billing_cycle'] instanceof BillingCycle ? $data['billing_cycle'] : BillingCycle::from($data['billing_cycle']),
+                        (int) ($data['month_count'] ?? 1),
+                        auth('platform')->user(),
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()->title('Paket tidak dapat diganti.')->body($exception->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                Notification::make()->title($invoice === null ? 'Perubahan paket dijadwalkan.' : 'Tagihan upgrade diterbitkan.')->success()->send();
+            });
+    }
+
+    /** @return array<int, Select|TextInput> */
+    private static function planFields(): array
+    {
+        return [
+            Select::make('plan_id')
+                ->label('Paket')
+                ->options(fn (): array => SubscriptionPlan::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all())
+                ->required(),
+            Select::make('billing_cycle')
+                ->label('Siklus')
+                ->options(BillingCycle::class)
+                ->default(BillingCycle::Monthly->value)
+                ->selectablePlaceholder(false)
+                ->required()
+                ->live(),
+            TextInput::make('month_count')
+                ->label('Jumlah bulan')
+                ->numeric()
+                ->integer()
+                ->minValue(1)
+                ->maxValue(BillingCycle::MAX_MONTH_COUNT)
+                ->default(1)
+                ->required()
+                ->visible(fn (Get $get): bool => self::isMonthly($get('billing_cycle'))),
+        ];
     }
 
     private static function extendAction(): Action

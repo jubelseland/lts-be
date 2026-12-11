@@ -16,6 +16,12 @@ final class SubscriptionCalculator
         return $start->addMonthsNoOverflow($cycle->months($monthCount))->subDay();
     }
 
+    /** Number of calendar days from $first to $last, both included. */
+    public function days(CarbonImmutable $first, CarbonImmutable $last): int
+    {
+        return (int) $first->diffInDays($last) + 1;
+    }
+
     /** Value of the days of a period that have not been used yet, rounded down. */
     public function unusedValue(int $periodValue, int $periodDays, int $remainingDays): int
     {
