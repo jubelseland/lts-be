@@ -113,7 +113,7 @@ Route::get('/lts/competition-payment-proofs/{payment}/download', CompetitionPaym
 Route::get('/app/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
     ->middleware(['auth:web', 'subscription'])
     ->defaults('viewer', CompetitionPaymentProofDownloadController::VIEWER_SSB)
-    ->name('app.competition-payment-proofs.download');
+    ->middleware('feature:competition')->name('app.competition-payment-proofs.download');
 
 Route::get('/platform/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
     ->middleware('auth:platform')
@@ -123,7 +123,7 @@ Route::get('/platform/competition-payment-proofs/{payment}/download', Competitio
 Route::get('/app/finance-payment-proofs/{attempt}/download', FinancePaymentProofDownloadController::class)
     ->middleware(['auth:web', 'subscription'])
     ->defaults('viewer', FinancePaymentProofDownloadController::VIEWER_SSB)
-    ->name('app.finance-payment-proofs.download');
+    ->middleware('feature:student_billing')->name('app.finance-payment-proofs.download');
 
 Route::get('/platform/finance-payment-proofs/{attempt}/download', FinancePaymentProofDownloadController::class)
     ->middleware('auth:platform')
@@ -176,7 +176,7 @@ Route::middleware('auth')
     ->middleware(EnsureLtsTenantImpersonation::class)
     ->middleware(RecordLtsTenantActions::class)
     ->middleware('subscription')
-    ->name('students.import-template');
+    ->middleware('feature:students')->name('students.import-template');
 
 Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class, 'subscription'])->group(function (): void {
     Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
@@ -185,29 +185,29 @@ Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantA
     Route::patch('app/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
     Route::post('app/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
-    Route::get('app/students/export', StudentExportController::class)->name('students.export');
+    Route::get('app/students/export', StudentExportController::class)->middleware('feature:students')->name('students.export');
     Route::get('app/import-error-reports/{token}', ImportErrorReportController::class)->name('imports.error-report');
-    Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->name('employees.import-template');
-    Route::get('app/employees/export', EmployeeExportController::class)->name('employees.export');
-    Route::get('app/employee-attendances/export', EmployeeAttendanceExportController::class)->name('employee-attendances.export');
-    Route::get('app/employee-leaves/export', EmployeeLeaveExportController::class)->name('employee-leaves.export');
-    Route::get('app/finance-bills-export', FinanceBillExportController::class)->name('finance-bills.export');
-    Route::get('app/finance-payment-attempts/export', FinancePaymentAttemptExportController::class)->name('finance-payment-attempts.export');
-    Route::get('app/finance-payments/export', FinancePaymentExportController::class)->name('finance-payments.export');
-    Route::get('app/finance-bills/{bill}/receipt.pdf', [FinanceBillReceiptController::class, 'pdf'])->name('finance-bills.receipt.pdf');
-    Route::get('app/student-attendances/export', StudentAttendanceExportController::class)->name('student-attendances.export');
-    Route::get('app/student-leaves/export', StudentLeaveExportController::class)->name('student-leaves.export');
-    Route::get('app/injuries/export', InjuryExportController::class)->name('injuries.export');
-    Route::get('app/scholarship-students/export', ScholarshipStudentExportController::class)->name('scholarship-students.export');
-    Route::get('app/marketplace-orders-export', MarketplaceOrderExportController::class)->name('marketplace-orders.export');
-    Route::get('app/marketplace-products/export', MarketplaceProductExportController::class)->name('marketplace-products.export');
-    Route::get('app/player-reports/export', PlayerReportExportController::class)->name('player-reports.export');
-    Route::get('app/player-achievements/export', PlayerAchievementExportController::class)->name('player-achievements.export');
-    Route::get('app/schedules/export', ScheduleExportController::class)->name('schedules.export');
-    Route::get('app/teams/students/import-template', GlobalSquadStudentImportTemplateController::class)->name('teams.students.global-import-template');
-    Route::get('app/teams/students/export', SquadsStudentExportController::class)->name('teams.students.export-all');
-    Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->name('teams.students.import-template');
-    Route::get('app/teams/{squad}/students/export', SquadStudentExportController::class)->name('teams.students.export');
+    Route::get('app/employees/import-template', EmployeeImportTemplateController::class)->middleware('feature:personnel')->name('employees.import-template');
+    Route::get('app/employees/export', EmployeeExportController::class)->middleware('feature:personnel')->name('employees.export');
+    Route::get('app/employee-attendances/export', EmployeeAttendanceExportController::class)->middleware('feature:personnel_attendance')->name('employee-attendances.export');
+    Route::get('app/employee-leaves/export', EmployeeLeaveExportController::class)->middleware('feature:personnel_attendance')->name('employee-leaves.export');
+    Route::get('app/finance-bills-export', FinanceBillExportController::class)->middleware('feature:student_billing')->name('finance-bills.export');
+    Route::get('app/finance-payment-attempts/export', FinancePaymentAttemptExportController::class)->middleware('feature:student_billing')->name('finance-payment-attempts.export');
+    Route::get('app/finance-payments/export', FinancePaymentExportController::class)->middleware('feature:student_billing')->name('finance-payments.export');
+    Route::get('app/finance-bills/{bill}/receipt.pdf', [FinanceBillReceiptController::class, 'pdf'])->middleware('feature:student_billing')->name('finance-bills.receipt.pdf');
+    Route::get('app/student-attendances/export', StudentAttendanceExportController::class)->middleware('feature:training')->name('student-attendances.export');
+    Route::get('app/student-leaves/export', StudentLeaveExportController::class)->middleware('feature:personnel_attendance')->name('student-leaves.export');
+    Route::get('app/injuries/export', InjuryExportController::class)->middleware('feature:health')->name('injuries.export');
+    Route::get('app/scholarship-students/export', ScholarshipStudentExportController::class)->middleware('feature:advanced_finance')->name('scholarship-students.export');
+    Route::get('app/marketplace-orders-export', MarketplaceOrderExportController::class)->middleware('feature:marketplace')->name('marketplace-orders.export');
+    Route::get('app/marketplace-products/export', MarketplaceProductExportController::class)->middleware('feature:marketplace')->name('marketplace-products.export');
+    Route::get('app/player-reports/export', PlayerReportExportController::class)->middleware('feature:achievement')->name('player-reports.export');
+    Route::get('app/player-achievements/export', PlayerAchievementExportController::class)->middleware('feature:achievement')->name('player-achievements.export');
+    Route::get('app/schedules/export', ScheduleExportController::class)->middleware('feature:training')->name('schedules.export');
+    Route::get('app/teams/students/import-template', GlobalSquadStudentImportTemplateController::class)->middleware('feature:students')->name('teams.students.global-import-template');
+    Route::get('app/teams/students/export', SquadsStudentExportController::class)->middleware('feature:students')->name('teams.students.export-all');
+    Route::get('app/teams/{squad}/students/import-template', SquadStudentImportTemplateController::class)->middleware('feature:students')->name('teams.students.import-template');
+    Route::get('app/teams/{squad}/students/export', SquadStudentExportController::class)->middleware('feature:students')->name('teams.students.export');
 });
 
 Route::get('/{slug}', [PublicCmsController::class, 'page'])->name('cms.page');

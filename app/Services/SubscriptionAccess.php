@@ -61,11 +61,33 @@ final class SubscriptionAccess
         return $activeUntil === null ? null : max(0, $this->daysUntil($activeUntil));
     }
 
+    /**
+     * The module list is kept on the current request, because a panel page asks about it once for
+     * every menu item.
+     */
     public function allows(Tenant $tenant, SubscriptionFeature $feature): bool
     {
-        $subscription = $this->managed($tenant);
+        $key = 'subscription_features:' . $tenant->getKey();
+        $features = request()->attributes->get($key);
 
-        return $subscription === null || $subscription->plan->hasFeature($feature);
+        if ($features === null) {
+            $features = $this->features($tenant);
+            request()->attributes->set($key, $features);
+        }
+
+        return in_array($feature->value, $features, true);
+    }
+
+    /** @return list<string> Codes of the modules the SSB may use. */
+    private function features(Tenant $tenant): array
+    {
+        $subscription = $this->managed($tenant);
+        $features = array_filter(
+            SubscriptionFeature::cases(),
+            fn (SubscriptionFeature $feature): bool => $subscription === null || $subscription->plan->hasFeature($feature),
+        );
+
+        return array_values(array_map(fn (SubscriptionFeature $feature): string => $feature->value, $features));
     }
 
     /**
@@ -78,10 +100,6 @@ final class SubscriptionAccess
     {
         $state = $this->state($tenant);
         $subscription = $this->managed($tenant);
-        $features = array_filter(
-            SubscriptionFeature::cases(),
-            fn (SubscriptionFeature $feature): bool => $subscription === null || $subscription->plan->hasFeature($feature),
-        );
 
         return [
             'managed' => $subscription !== null,
@@ -89,7 +107,7 @@ final class SubscriptionAccess
             'locked' => $state === SubscriptionState::Locked,
             'days_left' => $this->daysLeft($tenant),
             'active_until' => $subscription?->active_until?->toDateString(),
-            'features' => array_values(array_map(fn (SubscriptionFeature $feature): string => $feature->value, $features)),
+            'features' => $this->features($tenant),
         ];
     }
 

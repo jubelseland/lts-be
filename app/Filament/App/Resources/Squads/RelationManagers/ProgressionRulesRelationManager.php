@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Squads\RelationManagers;
 
 use App\Actions\Promotion\ExecuteManualSquadPromotion;
 use App\Exceptions\ApiException;
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\Squad;
 use App\Models\SquadProgressionRule;
 use App\Models\StudentSquadMembership;
@@ -29,6 +30,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProgressionRulesRelationManager extends RelationManager
 {
+    use RequiresSubscriptionFeature;
+
     protected static string $relationship = 'progressionRulesFrom';
 
     protected static ?string $title = 'Jalur Kenaikan';
@@ -37,7 +40,8 @@ class ProgressionRulesRelationManager extends RelationManager
     {
         $user = auth()->user();
 
-        return $ownerRecord instanceof Squad
+        return static::includedInPlan()
+            && $ownerRecord instanceof Squad
             && $user instanceof User
             && (string) $ownerRecord->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission('squad.progression.manage'));

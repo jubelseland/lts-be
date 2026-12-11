@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureApiAccess;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureSubscriptionActive;
+use App\Http\Middleware\EnsureSubscriptionFeature;
 use App\Http\Middleware\EnsureTenant;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'permission' => EnsurePermission::class,
             'subscription' => EnsureSubscriptionActive::class,
+            'feature' => EnsureSubscriptionFeature::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
