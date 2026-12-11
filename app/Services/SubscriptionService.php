@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\BillingCycle;
 use App\Models\PlatformUser;
+use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
@@ -51,7 +52,10 @@ final class SubscriptionService
     {
         $trialEndsOn = $plan->trial_days > 0 ? $this->today()->addDays($plan->trial_days - 1) : null;
 
-        return $this->create($tenant, $plan, $cycle, $monthCount, $trialEndsOn, $trialEndsOn, 'started', null);
+        $subscription = $this->create($tenant, $plan, $cycle, $monthCount, $trialEndsOn, $trialEndsOn, 'started', null);
+        app(SubscriptionInvoiceService::class)->issueRenewalIfDue($subscription);
+
+        return $subscription;
     }
 
     /** Give a plan to an SSB that has none. An end date grants that time free of charge. */
@@ -65,9 +69,16 @@ final class SubscriptionService
     ): TenantSubscription {
         if ($activeUntil !== null) {
             $this->assertNotInThePast($activeUntil);
+        } elseif ($plan->price($cycle, $monthCount) < 1) {
+            throw ValidationException::withMessages(['active_until' => 'Paket ini belum berharga. Isi harga paket atau beri tanggal masa aktif.']);
         }
 
-        return $this->create($tenant, $plan, $cycle, $monthCount, $activeUntil, null, 'assigned', $actor);
+        return DB::transaction(function () use ($tenant, $plan, $cycle, $monthCount, $activeUntil, $actor): TenantSubscription {
+            $subscription = $this->create($tenant, $plan, $cycle, $monthCount, $activeUntil, null, 'assigned', $actor);
+            app(SubscriptionInvoiceService::class)->issueRenewalIfDue($subscription);
+
+            return $subscription;
+        });
     }
 
     /** Move the end of a trial or paid period further out. */
@@ -91,6 +102,7 @@ final class SubscriptionService
                 'trial_ends_on' => $isTrial ? $activeUntil : $locked->trial_ends_on,
             ])->save();
 
+            SubscriptionInvoice::query()->unsettled()->where('tenant_id', $locked->tenant_id)->update(['due_on' => $activeUntil->toDateString()]);
             $this->record($locked, 'extended', $before, $actor);
 
             return $locked;

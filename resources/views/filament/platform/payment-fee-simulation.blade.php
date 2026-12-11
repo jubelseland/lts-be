@@ -17,12 +17,16 @@
         <div style="{{ $gridStyle }}">
             <div><div style="{{ $labelStyle }}">Nominal pokok</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->principalAmount) }}</div></div>
             <div><div style="{{ $labelStyle }}">Total yang dibayar {{ $payerLabel }}</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->grossAmount) }}</div></div>
-            <div><div style="{{ $labelStyle }}">Biaya platform</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->platformFeeAmount) }}</div></div>
+            @if ($showPlatformFee)
+                <div><div style="{{ $labelStyle }}">Biaya platform</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->platformFeeAmount) }}</div></div>
+            @endif
             <div><div style="{{ $labelStyle }}">MDR QRIS ({{ BasisPointFormatter::format($breakdown->mdrBasisPoints) }} dari total dibayar)</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->mdrAmount) }}</div></div>
             <div><div style="{{ $labelStyle }}">Biaya ditanggung {{ $payerLabel }} ({{ BasisPointFormatter::format($breakdown->payerShareBasisPoints) }})</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->payerFeeAmount) }}</div></div>
             <div><div style="{{ $labelStyle }}">Biaya ditanggung {{ $receiverLabel }} ({{ BasisPointFormatter::format(10000 - $breakdown->payerShareBasisPoints) }})</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->receiverBurdenAmount) }}</div></div>
             <div><div style="{{ $labelStyle }}">Diterima bersih {{ $receiverLabel }}</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->receiverNetAmount) }}</div></div>
-            <div><div style="{{ $labelStyle }}">Pendapatan platform</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->platformFeeAmount) }}</div></div>
+            @if ($showPlatformFee)
+                <div><div style="{{ $labelStyle }}">Pendapatan platform</div><div style="{{ $valueStyle }}">{{ RupiahFormatter::format($breakdown->platformFeeAmount) }}</div></div>
+            @endif
         </div>
     @endif
 </div>

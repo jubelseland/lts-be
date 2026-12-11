@@ -8,12 +8,14 @@ enum PaymentFeePurpose: string implements HasLabel
 {
     case StudentBill = 'student_bill';
     case Competition = 'competition';
+    case Subscription = 'subscription';
 
     public function getLabel(): string
     {
         return match ($this) {
             self::StudentBill => 'Tagihan siswa (siswa → SSB)',
             self::Competition => 'Kompetisi (SSB → LTS)',
+            self::Subscription => 'Langganan SSB (SSB → Platform)',
         };
     }
 
@@ -21,7 +23,7 @@ enum PaymentFeePurpose: string implements HasLabel
     {
         return match ($this) {
             self::StudentBill => 'Siswa',
-            self::Competition => 'SSB',
+            self::Competition, self::Subscription => 'SSB',
         };
     }
 
@@ -30,6 +32,7 @@ enum PaymentFeePurpose: string implements HasLabel
         return match ($this) {
             self::StudentBill => 'SSB',
             self::Competition => 'LTS',
+            self::Subscription => 'Platform',
         };
     }
 
@@ -43,6 +46,7 @@ enum PaymentFeePurpose: string implements HasLabel
         return match ($this) {
             self::StudentBill => 150_000,
             self::Competition => 1_500_000,
+            self::Subscription => 300_000,
         };
     }
 }

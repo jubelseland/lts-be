@@ -56,6 +56,7 @@ class SubscriptionPlan extends Model
     {
         return $this->subscriptions()->exists()
             || TenantSubscription::query()->where('next_plan_id', $this->getKey())->exists()
+            || SubscriptionInvoice::query()->where('plan_id', $this->getKey())->exists()
             || TenantApplication::query()
                 ->where('subscription_plan_id', $this->getKey())
                 ->where('status', TenantApplication::STATUS_PENDING)

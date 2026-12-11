@@ -113,7 +113,7 @@ class TenantSubscriptionResource extends PlatformResource
                     ->visible(fn (Get $get): bool => self::isMonthly($get('billing_cycle'))),
                 DatePicker::make('active_until')
                     ->label('Masa aktif gratis sampai (opsional)')
-                    ->helperText('Kosongkan bila SSB belum mendapat masa aktif.')
+                    ->helperText('Kosongkan bila SSB harus membayar dulu: invoice terbit sekarang dan dashboard terkunci sampai dibayar.')
                     ->minDate(fn (): string => app(SubscriptionService::class)->today()->toDateString()),
             ])
             ->action(function (Tenant $record, array $data): void {

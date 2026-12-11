@@ -33,8 +33,8 @@ function actingAsPlatformUser(): PlatformUser
     return $user;
 }
 
-it('seeds one global policy per purpose where the payer bears everything and the platform takes no fee', function (): void {
-    expect(PaymentFeePolicy::query()->count())->toBe(2);
+it('seeds one global policy per purpose with no platform fee, the platform bearing subscription MDR', function (): void {
+    expect(PaymentFeePolicy::query()->count())->toBe(3);
 
     foreach (PaymentFeePurpose::cases() as $purpose) {
         $policy = globalPolicy($purpose);
@@ -42,7 +42,7 @@ it('seeds one global policy per purpose where the payer bears everything and the
         expect($policy->platform_fee_mode)->toBe(PlatformFeeMode::Fixed)
             ->and($policy->platform_fee_fixed_amount)->toBe(0)
             ->and($policy->estimated_mdr_basis_points)->toBe(70)
-            ->and($policy->payer_share_basis_points)->toBe(10_000)
+            ->and($policy->payer_share_basis_points)->toBe($purpose === PaymentFeePurpose::Subscription ? 0 : 10_000)
             ->and($policy->version)->toBe(1);
     }
 });
@@ -153,7 +153,7 @@ it('never deletes a global policy', function (): void {
     expect(fn () => app(PaymentFeePolicyService::class)->deleteTenantOverride(globalPolicy(PaymentFeePurpose::Competition)))
         ->toThrow(ValidationException::class);
 
-    expect(PaymentFeePolicy::query()->count())->toBe(2);
+    expect(PaymentFeePolicy::query()->count())->toBe(3);
 });
 
 it('keeps the platform policy page behind platform login', function (): void {
@@ -360,7 +360,7 @@ it('resets an SSB override back to the global policy but keeps the global polici
         ->assertNotified();
 
     expect(PaymentFeePolicy::query()->whereKey($override->getKey())->exists())->toBeFalse()
-        ->and(PaymentFeePolicy::query()->count())->toBe(2);
+        ->and(PaymentFeePolicy::query()->count())->toBe(3);
 });
 
 it('simulates a split from form values given in percent', function (): void {
