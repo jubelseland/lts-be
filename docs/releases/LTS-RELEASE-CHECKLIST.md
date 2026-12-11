@@ -41,7 +41,7 @@ This checklist is a release control, not a deployment authorization. Current Tas
 
 - [ ] Use the established `lts:bootstrap-superadmin` command/process from Task 04 in a controlled environment.
 - [ ] Supply the initial account details through approved secret handling; do not put credentials in source control, tickets, shell history, or this checklist.
-- [ ] Verify the account can sign in at `/lts/login`, has the intended LTS permissions, and cannot authenticate into Platform or Tenant realms by identity reuse.
+- [ ] Verify the account can sign in at `/app/login`, has the intended LTS permissions, and cannot authenticate into Platform or Tenant realms by identity reuse.
 - [ ] Rotate or remove bootstrap access according to the operational procedure.
 
 ## Cache and Runtime
@@ -54,7 +54,7 @@ This checklist is a release control, not a deployment authorization. Current Tas
 ## Post-Deploy Health and Smoke
 
 - [ ] Public homepage loads and assets resolve.
-- [ ] `/lts/login` loads; authenticated LTS admin smoke succeeds.
+- [ ] `/app/login` loads; authenticated LTS admin smoke succeeds.
 - [ ] Public competitions, matches, and CMS news load with correct published visibility.
 - [ ] Verify one approved public competition/match detail path and relevant standings/statistics output.
 - [ ] Verify a restricted PlayerDocument cannot be downloaded anonymously or by an unauthorized LTS account.

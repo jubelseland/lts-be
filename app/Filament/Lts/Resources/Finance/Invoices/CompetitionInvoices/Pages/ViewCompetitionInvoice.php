@@ -9,6 +9,7 @@ use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionI
 use App\Models\CompetitionInvoice;
 use App\Models\LtsUser;
 use App\Services\CompetitionFinanceService;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -30,7 +31,7 @@ class ViewCompetitionInvoice extends ViewRecord
                 ->schema([
                     TextInput::make('amount')->label('Nominal')->numeric()->integer()->minValue(1)->prefix('Rp')->required(),
                     Select::make('method')->label('Metode')->options(CompetitionPaymentMethod::class)->required(),
-                    DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran')->default(now())->required(),
+                    DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran (WIB)')->timezone(TenantTimezone::DEFAULT)->default(now())->required(),
                     TextInput::make('reference')->label('Referensi')->maxLength(180),
                     Textarea::make('notes')->label('Catatan internal')->rows(2)->maxLength(10000),
                 ])

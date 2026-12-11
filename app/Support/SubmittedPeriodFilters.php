@@ -27,10 +27,10 @@ class SubmittedPeriodFilters
                     'this_month' => 'Bulan ini',
                 ])
                 ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
-                    'today' => $query->where($column, '>=', now()->startOfDay()),
-                    'last_7_days' => $query->where($column, '>=', now()->subDays(6)->startOfDay()),
-                    'last_30_days' => $query->where($column, '>=', now()->subDays(29)->startOfDay()),
-                    'this_month' => $query->where($column, '>=', now()->startOfMonth()),
+                    'today' => $query->where($column, '>=', now(TenantTimezone::DEFAULT)->startOfDay()->utc()),
+                    'last_7_days' => $query->where($column, '>=', now(TenantTimezone::DEFAULT)->subDays(6)->startOfDay()->utc()),
+                    'last_30_days' => $query->where($column, '>=', now(TenantTimezone::DEFAULT)->subDays(29)->startOfDay()->utc()),
+                    'this_month' => $query->where($column, '>=', now(TenantTimezone::DEFAULT)->startOfMonth()->utc()),
                     default => $query,
                 }),
             Filter::make('submitted_range')
@@ -42,8 +42,8 @@ class SubmittedPeriodFilters
                     DatePicker::make('until')->label('Sampai tanggal'),
                 ])
                 ->query(fn (Builder $query, array $data): Builder => $query
-                    ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '>=', $date))
-                    ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '<=', $date)))
+                    ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '>=', TenantTimezone::utcBounds($date, null, TenantTimezone::DEFAULT)['from']))
+                    ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '<=', TenantTimezone::utcBounds(null, $date, TenantTimezone::DEFAULT)['until'])))
                 ->indicateUsing(fn (array $data): array => array_values(array_filter([
                     filled($data['from'] ?? null) ? $fromLabel . ' ' . $data['from'] : null,
                     filled($data['until'] ?? null) ? 'Sampai ' . $data['until'] : null,

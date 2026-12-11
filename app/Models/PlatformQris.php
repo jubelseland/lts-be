@@ -61,8 +61,13 @@ class PlatformQris extends Model
         });
     }
 
+    /** Null when the platform has switched the QRIS payment method off for every SSB. */
     public static function active(): ?self
     {
+        if (! PlatformPaymentMethod::isEnabled('qris')) {
+            return null;
+        }
+
         return static::query()
             ->where('is_active', true)
             ->orderByDesc('updated_at')

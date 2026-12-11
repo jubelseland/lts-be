@@ -691,3 +691,30 @@ it('renders the SSB wallet screen with summary cards and inline filters', functi
         ->assertSee('Kondisi saldo')
         ->assertDontSee('Terapkan filter');
 });
+
+it('stores a transfer time sent with a local offset as the same instant', function (): void {
+    PlatformQris::factory()->create();
+    [, $bill, $token] = qrisStudentBill($this->tenant);
+    $transferredAt = now()->subMinutes(5)->startOfSecond();
+
+    qrisProofRequest($this, $bill, $token, ['paid_at' => $transferredAt->copy()->setTimezone('Asia/Jakarta')->toIso8601String()])
+        ->assertCreated()
+        ->assertJsonPath('data.paid_at', $transferredAt->copy()->setTimezone('UTC')->toIso8601String());
+
+    expect(FinancePaymentAttempt::query()->firstOrFail()->paid_at->getTimestamp())->toBe($transferredAt->getTimestamp());
+});
+
+it('does not quote a bill the student can no longer pay, so no money is sent for a rejected upload', function (): void {
+    [, $bill, , $token] = qrisPendingAttempt($this, $this->tenant);
+    $url = '/api/v1/pwa/student/bills/' . $bill->id . '/payment-quote';
+
+    app('auth')->forgetGuards();
+    $this->withToken($token)->getJson($url)->assertStatus(409)->assertJsonPath('error_code', 'PAYMENT_ALREADY_SUBMITTED');
+
+    FinancePaymentAttempt::query()->where('finance_bill_id', $bill->id)->update(['status' => 'failed']);
+    $bill->update(['status' => 'cancelled']);
+    $this->getJson($url)->assertStatus(422)->assertJsonPath('error_code', 'BILL_NOT_PAYABLE');
+
+    $bill->update(['status' => 'paid']);
+    $this->getJson($url)->assertStatus(409)->assertJsonPath('error_code', 'BILL_ALREADY_PAID');
+});

@@ -28,7 +28,6 @@ use App\Filament\App\Resources\MarketplaceOrders\RelationManagers\MarketplaceOrd
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\RelationManagers\MarketplaceProductVariantsRelationManager;
 use App\Filament\App\Resources\Notifications\NotificationResource;
-use App\Filament\App\Resources\PaymentMethods\PaymentMethodResource;
 use App\Filament\App\Resources\PlayerReports\PlayerReportResource;
 use App\Filament\App\Resources\PromotionRuns\PromotionRunResource;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
@@ -155,7 +154,6 @@ test('finance sidebar items are sorted by billing and scholarship modules', func
         ->and(BillingRuleResource::shouldRegisterNavigation())->toBeFalse()
         ->and(StudentFeeOverrideResource::shouldRegisterNavigation())->toBeFalse()
         ->and(FinanceBillResource::getNavigationSort())->toBe(2)
-        ->and(PaymentMethodResource::getNavigationSort())->toBe(5)
         ->and(FinancePaymentAttemptResource::getNavigationSort())->toBe(6)
         ->and(ScholarshipResource::getNavigationSort())->toBe(7)
         ->and(ScholarshipStudents::getNavigationSort())->toBe(8);

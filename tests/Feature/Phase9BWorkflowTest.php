@@ -489,5 +489,6 @@ test('student finance payment attempt is owned and admin settlement creates paym
 });
 
 test('platform authentication is provided by the Filament web panel', function (): void {
-    $this->get('/platform/login')->assertOk();
+    $this->get('/platform')->assertRedirect('/app/login');
+    $this->get('/app/login')->assertOk();
 });

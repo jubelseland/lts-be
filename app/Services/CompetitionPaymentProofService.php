@@ -126,7 +126,7 @@ class CompetitionPaymentProofService
                     'proof_original_name' => $this->webpName($file->getClientOriginalName()),
                     'proof_mime_type' => 'image/webp',
                     'proof_file_size' => $disk->size($storedPath),
-                    'paid_at' => CarbonImmutable::parse($validated['paid_at']),
+                    'paid_at' => CarbonImmutable::parse($validated['paid_at'])->setTimezone(config('app.timezone')),
                     'notes' => filled($validated['notes'] ?? null) ? trim($validated['notes']) : null,
                     'submitted_by_user_id' => $submitter->getKey(),
                 ]);

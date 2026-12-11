@@ -9,6 +9,7 @@ use App\Filament\Platform\Resources\SsbWallets\RelationManagers\EntriesRelationM
 use App\Models\SsbWallet;
 use App\Models\Tenant;
 use App\Support\RupiahFormatter;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
@@ -64,7 +65,7 @@ class SsbWalletResource extends PlatformResource
                     ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
                     ->sortable()
                     ->summarize(Sum::make('sum')->label('Total saldo')->formatStateUsing(fn (mixed $state): string => RupiahFormatter::format((int) $state))),
-                TextColumn::make('updated_at')->label('Mutasi terakhir')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('updated_at')->label('Mutasi terakhir')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
             ])
             ->deferFilters(false)
             ->filtersLayout(FiltersLayout::AboveContent)

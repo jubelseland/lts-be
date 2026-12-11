@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\AdministrativeRegionProvider;
 use App\Contracts\BtnInboundInquiryAuthenticator;
 use App\Contracts\BtnInboundPaymentAuthenticator;
+use App\Http\Responses\UnifiedLogoutResponse;
 use App\Models\LtsTenantActionAudit;
 use App\Models\Notification;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Services\LtsTenantActionAuditor;
 use App\Services\UnavailableBtnInboundInquiryAuthenticator;
 use App\Services\WilayahAdministrativeRegionProvider;
 use App\Support\WindowsSafeBladeFilesystem;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -45,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(BtnInboundPaymentAuthenticator::class, BtnHmacInboundPaymentAuthenticator::class);
         $this->app->bind(BtnInboundInquiryAuthenticator::class, UnavailableBtnInboundInquiryAuthenticator::class);
         $this->app->bind(AdministrativeRegionProvider::class, WilayahAdministrativeRegionProvider::class);
+        $this->app->bind(LogoutResponse::class, UnifiedLogoutResponse::class);
     }
 
     public function boot(): void

@@ -39,7 +39,8 @@ test('multi actor users must select an active actor for actor-scoped endpoints',
 });
 
 test('platform authentication is available through the Filament web panel', function (): void {
-    $this->get('/platform/login')->assertOk();
+    $this->get('/platform')->assertRedirect('/app/login');
+    $this->get('/app/login')->assertOk();
 });
 
 test('schedule generation covers the complete template and training period range', function (): void {

@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\PaymentMethod;
+use App\Models\PlatformPaymentMethod;
 use App\Models\Tenant;
 use Illuminate\Database\Seeder;
 
@@ -14,7 +14,7 @@ class PaymentMethodSeeder extends Seeder
     public function run(): void
     {
         Tenant::query()->each(function (Tenant $tenant): void {
-            PaymentMethod::seedDefaultsForTenant((string) $tenant->id);
+            PlatformPaymentMethod::syncTenant((string) $tenant->id);
         });
     }
 }

@@ -12,6 +12,7 @@ use App\Services\StudentBillPaymentVerifier;
 use App\Support\BasisPointFormatter;
 use App\Support\RupiahFormatter;
 use App\Support\SubmittedPeriodFilters;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -58,7 +59,7 @@ class StudentPaymentVerificationResource extends PlatformResource
         return $table
             ->description('Bukti pembayaran QRIS siswa untuk tagihan SSB. Setelah disetujui, tagihan menjadi terbayar dan dana bersih masuk ke dompet SSB.')
             ->columns([
-                TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
                 TextColumn::make('tenant.name')->label('SSB')->searchable(),
                 TextColumn::make('financeBill.student.name')->label('Siswa')->searchable(),
                 TextColumn::make('financeBill.invoice_number')->label('Tagihan')->searchable(),

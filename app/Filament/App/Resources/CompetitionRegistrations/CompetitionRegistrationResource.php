@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\CompetitionFinanceService;
 use App\Services\CompetitionPaymentFeeQuoter;
 use App\Services\CompetitionPaymentProofService;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -198,7 +199,7 @@ class CompetitionRegistrationResource extends TenantResource
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(5120)->storeFiles(false)->required()
                             ->helperText('Foto JPG, PNG, atau WebP. Maksimal 5 MB; foto dikonversi ke WebP saat disimpan.'),
-                        DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran')->default(now())->required(),
+                        DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran')->timezone(fn (): string => TenantTimezone::forUser(Filament::auth()->user()))->default(now())->required(),
                         TextInput::make('reference')->label('Nomor referensi pembayaran')->maxLength(180),
                         Textarea::make('notes')->label('Catatan pembayaran')->rows(2)->maxLength(2000),
                     ])

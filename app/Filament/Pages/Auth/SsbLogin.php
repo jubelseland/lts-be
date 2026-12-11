@@ -38,7 +38,9 @@ class SsbLogin extends FilamentLogin
 
     public function mount(): void
     {
-        $this->clearIntendedUrlNotMatchingPanel(Filament::getCurrentPanel());
+        if (Filament::auth()->check()) {
+            $this->clearIntendedUrlNotMatchingPanel(Filament::getCurrentPanel());
+        }
 
         parent::mount();
     }
@@ -60,7 +62,7 @@ class SsbLogin extends FilamentLogin
 
         /** @var array{panel: Panel, guard: SessionGuard, user: Authenticatable} $matched */
         $matched = app(Timebox::class)->call(function (Timebox $timebox) use ($credentials, $remember): array {
-            foreach ($this->candidatePanelIds() as $panelId) {
+            foreach (self::PANEL_IDS as $panelId) {
                 $panel = Filament::getPanel($panelId);
 
                 /** @var SessionGuard $authGuard */
@@ -189,24 +191,6 @@ class SsbLogin extends FilamentLogin
     {
         return parent::getAuthenticateFormAction()
             ->label('Masuk');
-    }
-
-    /** @return list<string> */
-    private function candidatePanelIds(): array
-    {
-        $currentPanelId = Filament::getCurrentPanel()?->getId();
-
-        if ($currentPanelId === null || ! in_array($currentPanelId, self::PANEL_IDS, true)) {
-            return self::PANEL_IDS;
-        }
-
-        return [
-            $currentPanelId,
-            ...array_values(array_filter(
-                self::PANEL_IDS,
-                static fn (string $panelId): bool => $panelId !== $currentPanelId,
-            )),
-        ];
     }
 
     private function isUserAllowedToAccessTargetPanel(Authenticatable $user, Panel $panel): bool

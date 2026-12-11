@@ -56,7 +56,7 @@
                             @endif
                             <div class="ltsr-thumb-meta">
                                 <span class="ltsr-strong">{{ $proof->method->getLabel() }} · {{ $proof->status->getLabel() }}</span>
-                                <span class="ltsr-muted">{{ $proof->paid_at?->format('d M Y H:i') }}</span>
+                                <span class="ltsr-muted">{{ $proof->paid_at?->timezone(\App\Support\TenantTimezone::DEFAULT)?->format('d M Y H:i') }} WIB</span>
                                 @if (filled($proof->reference))
                                     <span class="ltsr-muted" style="display:block;">Ref. {{ $proof->reference }}</span>
                                 @endif

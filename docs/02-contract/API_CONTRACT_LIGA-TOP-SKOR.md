@@ -61,7 +61,9 @@ Daftar endpoint per menu dan aktor ada di [PWA API Contract](PWA_API_CONTRACT_BY
 | `POST /pwa/student/sessions/{session}/attendance/check-in` | `latitude` (-90..90), `longitude` (-180..180), `selfie` opsional atau wajib menurut tenant | Lokasi diperiksa terhadap titik tenant yang mempunyai koordinat; foto disimpan privat. |
 | `POST /pwa/student/leaves` dan `POST /pwa/employee/leaves` | `start_date`, `end_date` (tidak sebelum awal), `reason`, `attachment` opsional; Employee juga `leave_type` opsional | Status awal `submitted`; batas satu pengajuan per hari kalender tenant. |
 | `POST /pwa/student/injuries` | `category` maksimal 100 karakter, `detail` maksimal 5000 karakter, `image` opsional | Status awal `pending`. |
-| `POST /pwa/student/bills/{bill}/payment-attempts` | `amount` positif, `payment_method_id` UUID metode aktif tenant | Membuat attempt bila tagihan belum lunas/batal dan tidak ada attempt pending lain. |
+| `GET /pwa/student/bills/{bill}/payment-quote` | Query `amount` opsional | Total transfer dan QRIS Platform. Lihat [Kontrak Pembayaran QRIS Siswa](PWA_STUDENT_QRIS_PAYMENT_CONTRACT.md). |
+| `GET/POST /pwa/student/bills/{bill}/payment-proofs` | POST multipart: `proof_file`, `paid_at`; `amount`, `reference`, `notes` opsional | Riwayat dan unggah bukti QRIS; diverifikasi Platform. |
+| `POST /pwa/student/bills/{bill}/payment-attempts` | | Dimatikan: 410 `OFFLINE_PAYMENT_DISABLED`. |
 | `POST /pwa/student/bills/{bill}/payment` | Header `Idempotency-Key`; body `payment_method: "btn_va"` | Memulai BTN VA melalui lifecycle; hasil unknown tidak diulang otomatis. |
 | `GET /pwa/student/bills/{bill}/payment-status` | Tidak ada payload pembayaran | Membaca status Finance/BTN lokal tanpa memanggil Inquiry BTN. |
 | `POST /pwa/marketplace/cart/items` | `product_id`, `quantity` minimal 1; `variant_id` + `variant_size_id` atau `product_size_id` sesuai pilihan | Keranjang user disimpan di server. |
