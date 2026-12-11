@@ -154,11 +154,11 @@ class ProvisionTenantAccount
     {
         $plan = $application->subscriptionPlan;
 
-        if ($plan === null || $application->billing_cycle === null || ! $this->deploymentMode->subscriptionBillingEnabled()) {
+        if ($plan === null || $application->month_count === null || ! $this->deploymentMode->subscriptionBillingEnabled()) {
             return;
         }
 
-        $this->subscriptions->start($tenant, $plan, $application->billing_cycle, $application->month_count ?? 1);
+        $this->subscriptions->start($tenant, $plan, $application->month_count);
     }
 
     private function tenantSlug(TenantApplication $application): string

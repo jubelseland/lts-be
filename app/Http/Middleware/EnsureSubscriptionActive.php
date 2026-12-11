@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\SubscriptionAccess;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -20,7 +21,7 @@ class EnsureSubscriptionActive
         'filament.ssb.auth.*',
         'filament.ssb.pages.paket',
         'app.subscription-proofs.download',
-        'app.subscription-invoices.pdf',
+        'app.subscription-invoices.show',
         'notifications.*',
         'filament.push-tokens.*',
         'lts.impersonation.exit',
@@ -87,7 +88,13 @@ class EnsureSubscriptionActive
                 || ($request->is(...self::OPEN_STUDENT_API_PATHS) && $user->hasRole('siswa'));
         }
 
-        return $request->routeIs(...self::OPEN_ROUTES)
-            || ($request->routeIs(...self::OPEN_ADMIN_ROUTES) && $user->hasRole('admin'));
+        return self::allowsRoute((string) $request->route()?->getName(), $user);
+    }
+
+    /** Whether a web screen stays reachable for this user while the SSB is locked. */
+    public static function allowsRoute(string $routeName, User $user): bool
+    {
+        return Str::is(self::OPEN_ROUTES, $routeName)
+            || (Str::is(self::OPEN_ADMIN_ROUTES, $routeName) && $user->hasRole('admin'));
     }
 }

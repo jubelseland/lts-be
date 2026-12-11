@@ -2,23 +2,27 @@
 
 namespace App\Filament\Platform\Resources\TenantSubscriptions;
 
-use App\Enums\BillingCycle;
 use App\Filament\Platform\Concerns\OnlyInSaasMode;
 use App\Filament\Platform\Resources\PlatformResource;
 use App\Filament\Platform\Resources\TenantSubscriptions\Pages\ListTenantSubscriptions;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Services\SubscriptionService;
+use App\Support\RupiahFormatter;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -67,17 +71,61 @@ class TenantSubscriptionResource extends PlatformResource
             ->columns([
                 TextColumn::make('name')->label('SSB')->searchable()->sortable(),
                 TextColumn::make('subscription.plan.name')->label('Paket')->placeholder('Belum diberi paket'),
-                TextColumn::make('subscription.billing_cycle')->label('Siklus')->placeholder('-'),
+                TextColumn::make('subscription.month_count')->label('Siklus')->suffix(' bulan')->placeholder('-'),
                 TextColumn::make('subscription.active_until')->label('Aktif sampai')->date('d M Y')->placeholder('-'),
                 TextColumn::make('subscription.trial_ends_on')->label('Trial sampai')->date('d M Y')->placeholder('-'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('subscription.plan'))
             ->defaultSort('name')
+            ->deferFilters(false)
+            ->filtersLayout(FiltersLayout::Hidden)
+            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
+            ->filters(self::filters())
             ->recordActions([
                 self::assignAction(),
                 self::changePlanAction(),
                 self::extendAction(),
             ]);
+    }
+
+    /** @return array<int, SelectFilter | Filter> */
+    private static function filters(): array
+    {
+        return [
+            SelectFilter::make('plan_id')->label('Paket')
+                ->placeholder('Semua paket')
+                ->options(fn (): array => SubscriptionPlan::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all())
+                ->query(fn (Builder $query, array $data): Builder => $query->when(
+                    $data['value'] ?? null,
+                    fn (Builder $query, string $planId): Builder => $query->whereHas('subscription', fn (Builder $query): Builder => $query->where('plan_id', $planId)),
+                )),
+            SelectFilter::make('month_count')->label('Siklus')
+                ->placeholder('Semua siklus')
+                ->options(fn (): array => TenantSubscription::query()->distinct()->orderBy('month_count')->pluck('month_count')
+                    ->mapWithKeys(fn (int $months): array => [$months => "{$months} bulan"])
+                    ->all())
+                ->query(fn (Builder $query, array $data): Builder => $query->when(
+                    $data['value'] ?? null,
+                    fn (Builder $query, string $months): Builder => $query->whereHas('subscription', fn (Builder $query): Builder => $query->where('month_count', (int) $months)),
+                )),
+            Filter::make('active_until')
+                ->columnSpan(['md' => 2])
+                ->columns(2)
+                ->schema([
+                    DatePicker::make('from')->label('Aktif sampai, dari'),
+                    DatePicker::make('until')->label('Sampai tanggal'),
+                ])
+                ->query(fn (Builder $query, array $data): Builder => $query->when(
+                    filled($data['from'] ?? null) || filled($data['until'] ?? null),
+                    fn (Builder $query): Builder => $query->whereHas('subscription', fn (Builder $query): Builder => $query
+                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('active_until', '>=', $date))
+                        ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('active_until', '<=', $date))),
+                ))
+                ->indicateUsing(fn (array $data): array => array_values(array_filter([
+                    filled($data['from'] ?? null) ? 'Aktif sampai, dari ' . $data['from'] : null,
+                    filled($data['until'] ?? null) ? 'Sampai ' . $data['until'] : null,
+                ]))),
+        ];
     }
 
     public static function getPages(): array
@@ -104,8 +152,7 @@ class TenantSubscriptionResource extends PlatformResource
                     app(SubscriptionService::class)->assign(
                         $record,
                         SubscriptionPlan::query()->findOrFail($data['plan_id']),
-                        $data['billing_cycle'] instanceof BillingCycle ? $data['billing_cycle'] : BillingCycle::from($data['billing_cycle']),
-                        (int) ($data['month_count'] ?? 1),
+                        (int) $data['month_count'],
                         filled($data['active_until'] ?? null) ? CarbonImmutable::parse($data['active_until']) : null,
                         auth('platform')->user(),
                     );
@@ -126,15 +173,14 @@ class TenantSubscriptionResource extends PlatformResource
             ->icon(Heroicon::OutlinedArrowsRightLeft)
             ->visible(fn (Tenant $record): bool => static::canViewAny() && $record->subscription !== null)
             ->modalHeading(fn (Tenant $record): string => 'Ganti paket: ' . $record->name)
-            ->modalDescription('Paket dengan harga bulanan lebih tinggi menerbitkan tagihan upgrade. Selain itu berlaku mulai tagihan berikutnya.')
+            ->modalDescription('Paket dengan harga per bulan lebih tinggi menerbitkan tagihan upgrade. Selain itu berlaku mulai tagihan berikutnya.')
             ->schema(self::planFields())
             ->action(function (Tenant $record, array $data): void {
                 try {
                     $invoice = app(SubscriptionService::class)->changePlan(
                         $record->subscription,
                         SubscriptionPlan::query()->findOrFail($data['plan_id']),
-                        $data['billing_cycle'] instanceof BillingCycle ? $data['billing_cycle'] : BillingCycle::from($data['billing_cycle']),
-                        (int) ($data['month_count'] ?? 1),
+                        (int) $data['month_count'],
                         auth('platform')->user(),
                     );
                 } catch (ValidationException $exception) {
@@ -147,31 +193,39 @@ class TenantSubscriptionResource extends PlatformResource
             });
     }
 
-    /** @return array<int, Select|TextInput> */
+    /** @return array<int, Select> */
     private static function planFields(): array
     {
         return [
             Select::make('plan_id')
                 ->label('Paket')
                 ->options(fn (): array => SubscriptionPlan::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all())
-                ->required(),
-            Select::make('billing_cycle')
+                ->required()
+                ->live()
+                ->afterStateUpdated(fn (Set $set): mixed => $set('month_count', null)),
+            Select::make('month_count')
                 ->label('Siklus')
-                ->options(BillingCycle::class)
-                ->default(BillingCycle::Monthly->value)
-                ->selectablePlaceholder(false)
-                ->required()
-                ->live(),
-            TextInput::make('month_count')
-                ->label('Jumlah bulan')
-                ->numeric()
-                ->integer()
-                ->minValue(1)
-                ->maxValue(BillingCycle::MAX_MONTH_COUNT)
-                ->default(1)
-                ->required()
-                ->visible(fn (Get $get): bool => self::isMonthly($get('billing_cycle'))),
+                ->options(fn (Get $get): array => self::cycleOptions($get('plan_id')))
+                ->required(),
         ];
+    }
+
+    /** A plan without cycles can still be given free of charge, month by month. */
+    private static function cycleOptions(?string $planId): array
+    {
+        $plan = $planId === null ? null : SubscriptionPlan::query()->find($planId);
+
+        if ($plan === null) {
+            return [];
+        }
+
+        if ($plan->cycles === []) {
+            return [1 => '1 bulan'];
+        }
+
+        return collect($plan->priceList())
+            ->map(fn (int $price, int $months): string => "{$months} bulan, " . RupiahFormatter::format($price))
+            ->all();
     }
 
     private static function extendAction(): Action
@@ -203,10 +257,5 @@ class TenantSubscriptionResource extends PlatformResource
 
                 Notification::make()->title('Masa aktif diperpanjang.')->success()->send();
             });
-    }
-
-    private static function isMonthly(mixed $cycle): bool
-    {
-        return ($cycle instanceof BillingCycle ? $cycle : BillingCycle::tryFrom((string) $cycle)) === BillingCycle::Monthly;
     }
 }

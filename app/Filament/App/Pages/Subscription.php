@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Enums\BillingCycle;
 use App\Enums\PlatformQrisUsage;
+use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Exceptions\ApiException;
@@ -14,31 +14,30 @@ use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Services\DeploymentModePolicy;
+use App\Services\SubscriptionCalculator;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
 use App\Services\SubscriptionService;
 use App\Support\ImageStorage;
 use App\Support\RupiahFormatter;
 use BackedEnum;
+use Carbon\CarbonImmutable;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Locked;
 use UnitEnum;
 
 /**
@@ -63,9 +62,28 @@ class Subscription extends Page implements HasTable
 
     protected string $view = 'filament.app.pages.subscription';
 
-    /** The unpaid bill on screen, which a proof is sent against even if another has replaced it since. */
-    #[Locked]
-    public ?string $shownInvoiceId = null;
+    /** The cycle length the plan cards are priced in. */
+    public int $shownMonths = 1;
+
+    public function mount(): void
+    {
+        $subscription = $this->currentSubscription();
+
+        $this->issueDueRenewal($subscription);
+
+        $this->shownMonths = $subscription?->month_count ?? $this->listedPlans(null)->flatMap->cycleMonths()->min() ?? 1;
+    }
+
+    /**
+     * The nightly job issues renewals. Doing it here too means an admin can still pay on a server where
+     * that job has not run.
+     */
+    private function issueDueRenewal(?TenantSubscription $subscription): void
+    {
+        if ($subscription !== null && static::isAdmin()) {
+            app(SubscriptionInvoiceService::class)->issueRenewalIfDue($subscription);
+        }
+    }
 
     public static function canAccess(): bool
     {
@@ -100,10 +118,10 @@ class Subscription extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->badge(),
             ])
             ->recordActions([
-                Action::make('pdf')
-                    ->label('PDF')
-                    ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->url(fn (SubscriptionInvoice $record): string => route('app.subscription-invoices.pdf', $record))
+                Action::make('invoice')
+                    ->label('Invoice')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->url(fn (SubscriptionInvoice $record): string => route('app.subscription-invoices.show', $record))
                     ->openUrlInNewTab(),
                 Action::make('viewProof')
                     ->label('Bukti')
@@ -118,125 +136,323 @@ class Subscription extends Page implements HasTable
             ->emptyStateHeading('Belum ada tagihan');
     }
 
-    /** @return array<int, Action> */
-    protected function getHeaderActions(): array
+    /** The button on the card of the plan an unpaid upgrade is for. */
+    public function cancelUpgradeAction(): Action
     {
-        return [
-            Action::make('uploadProof')
-                ->label('Unggah bukti bayar')
-                ->icon(Heroicon::OutlinedArrowUpTray)
-                ->visible(fn (): bool => static::isAdmin()
-                    && $this->unsettledInvoice()?->status === SubscriptionInvoiceStatus::Open
-                    && PlatformQris::activeFor(PlatformQrisUsage::Subscription) !== null)
-                ->modalHeading('Unggah bukti pembayaran')
-                ->schema([
-                    Hidden::make('invoice_id')
-                        ->default(fn (): ?string => $this->shownInvoiceId),
-                    FileUpload::make('proof_file')
-                        ->label('Foto bukti pembayaran')
-                        ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
-                        ->maxSize(ImageStorage::MAX_SIZE_KB)
-                        ->helperText(ImageStorage::uploadHelperText())
-                        ->storeFiles(false)
-                        ->required(),
-                ])
-                ->action(function (array $data): void {
-                    $user = Filament::auth()->user();
-                    $invoice = SubscriptionInvoice::query()->where('tenant_id', static::tenantId())->find($data['invoice_id'] ?? null);
+        return Action::make('cancelUpgrade')
+            ->label('Batalkan upgrade')
+            ->color('gray')
+            ->extraAttributes(['class' => 'w-full'])
+            ->visible(function (): bool {
+                $invoice = static::isAdmin() ? $this->unsettledInvoice() : null;
 
-                    abort_unless($user instanceof User && $invoice !== null, 403);
+                return $invoice?->type === SubscriptionInvoiceType::Upgrade && $invoice->status === SubscriptionInvoiceStatus::Open;
+            })
+            ->requiresConfirmation()
+            ->action(function (): void {
+                $invoice = $this->unsettledInvoice();
 
-                    try {
-                        app(SubscriptionPaymentService::class)->submit($user, $invoice, $data['proof_file']);
-                    } catch (ValidationException | ApiException $exception) {
-                        Notification::make()->danger()->title('Bukti tidak dapat dikirim')->body($exception->getMessage())->send();
+                abort_unless(static::isAdmin() && $invoice !== null, 403);
 
-                        return;
-                    }
+                try {
+                    app(SubscriptionInvoiceService::class)->cancelUpgrade($invoice);
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Upgrade tidak dapat dibatalkan')->body($exception->getMessage())->send();
 
-                    Notification::make()->success()->title('Bukti pembayaran terkirim')->body('Platform akan memeriksa pembayaran Anda.')->send();
-                }),
-            Action::make('cancelUpgrade')
-                ->label('Batalkan upgrade')
-                ->color('gray')
-                ->visible(function (): bool {
-                    $invoice = static::isAdmin() ? $this->unsettledInvoice() : null;
+                    return;
+                }
 
-                    return $invoice?->type === SubscriptionInvoiceType::Upgrade && $invoice->status === SubscriptionInvoiceStatus::Open;
-                })
-                ->requiresConfirmation()
-                ->action(function (): void {
-                    $invoice = $this->unsettledInvoice();
-
-                    abort_unless(static::isAdmin() && $invoice !== null, 403);
-
-                    try {
-                        app(SubscriptionInvoiceService::class)->cancelUpgrade($invoice);
-                    } catch (ValidationException $exception) {
-                        Notification::make()->danger()->title('Upgrade tidak dapat dibatalkan')->body($exception->getMessage())->send();
-
-                        return;
-                    }
-
-                    Notification::make()->success()->title('Upgrade dibatalkan')->send();
-                }),
-            Action::make('cancelScheduledChange')
-                ->label('Batalkan perubahan paket')
-                ->color('gray')
-                ->visible(fn (): bool => static::isAdmin() && $this->currentSubscription()?->next_plan_id !== null)
-                ->requiresConfirmation()
-                ->action(function (): void {
-                    $subscription = $this->currentSubscription();
-
-                    abort_unless($subscription !== null, 403);
-
-                    $this->applyPlanChange($subscription->plan, $subscription->billing_cycle, $subscription->month_count, 'Perubahan paket dibatalkan');
-                }),
-        ];
+                Notification::make()->success()->title('Upgrade dibatalkan')->send();
+            });
     }
 
-    /** The button on each other plan, called from the view with the plan id. */
+    /** The button on the card of the plan scheduled for the next bill. */
+    public function cancelScheduledChangeAction(): Action
+    {
+        return Action::make('cancelScheduledChange')
+            ->label('Batalkan perubahan')
+            ->color('gray')
+            ->extraAttributes(['class' => 'w-full'])
+            ->visible(fn (): bool => static::isAdmin() && $this->currentSubscription()?->next_plan_id !== null)
+            ->requiresConfirmation()
+            ->modalHeading('Batalkan perubahan paket')
+            ->modalDescription(fn (): string => $this->scheduledChangeDescription())
+            ->action(function (): void {
+                $subscription = $this->currentSubscription();
+
+                abort_unless($subscription !== null, 403);
+
+                $this->applyPlanChange($subscription->plan, $subscription->month_count, 'Perubahan paket dibatalkan');
+            });
+    }
+
+    /** What is scheduled and from when, so the admin knows what cancelling gives up. */
+    private function scheduledChangeDescription(): string
+    {
+        $subscription = $this->currentSubscription();
+
+        if ($subscription?->nextPlan === null) {
+            return 'Tidak ada perubahan paket yang dijadwalkan.';
+        }
+
+        $months = (int) $subscription->next_month_count;
+        $price = RupiahFormatter::format($subscription->nextPlan->price($months)) . ' ' . SubscriptionPlan::priceSuffix($months);
+        $startsOn = $this->changeStartsOn($subscription, $subscription->next_plan_id, $months);
+        $when = $startsOn === null
+            ? 'setelah pembayaran tagihan berikutnya disetujui'
+            : 'untuk masa aktif mulai ' . $startsOn->locale('id')->translatedFormat('j F Y');
+
+        return "Dijadwalkan: paket {$subscription->nextPlan->name}, siklus {$months} bulan ({$price}), berlaku {$when}. "
+            . "Jika dibatalkan, tetap paket {$subscription->plan->name}, siklus {$subscription->month_count} bulan.";
+    }
+
+    /** First day of the period that will use a change to this plan and cycle, null when it depends on the payment date. */
+    private function changeStartsOn(TenantSubscription $subscription, string $planId, int $months): ?CarbonImmutable
+    {
+        $activeUntil = $subscription->active_until;
+
+        if ($activeUntil === null || $activeUntil->toDateString() < app(SubscriptionService::class)->today()->toDateString()) {
+            return null;
+        }
+
+        $startsOn = $activeUntil->addDay();
+        $invoice = $this->unsettledInvoice();
+
+        // A bill for the old plan that is being verified takes the next period first.
+        $oldPlanFirst = $invoice?->status === SubscriptionInvoiceStatus::PendingVerification
+            && ($invoice->plan_id !== $planId || $invoice->month_count !== $months);
+
+        return $oldPlanFirst
+            ? app(SubscriptionCalculator::class)->periodEnd($startsOn, $invoice->month_count)->addDay()
+            : $startsOn;
+    }
+
+    /**
+     * QRIS and proof upload of the bill named in the arguments: the one on screen when the button was
+     * pressed, so a bill replaced in the meantime is refused instead of silently swapped.
+     */
+    public function payInvoiceAction(): Action
+    {
+        return Action::make('payInvoice')
+            ->label('Bayar tagihan')
+            ->visible(fn (): bool => static::isAdmin()
+                && $this->unsettledInvoice()?->status === SubscriptionInvoiceStatus::Open
+                && PlatformQris::activeFor(PlatformQrisUsage::Subscription) !== null)
+            ->modalHeading('Bayar tagihan')
+            ->modalWidth(Width::Large)
+            ->modalContent(fn (array $arguments): View => $this->invoicePayment($arguments))
+            ->schema([$this->proofUpload()])
+            ->modalSubmitActionLabel('Kirim bukti pembayaran')
+            ->action(function (array $data, array $arguments): void {
+                $user = Filament::auth()->user();
+                $invoice = $this->ownInvoice($arguments);
+
+                abort_unless($user instanceof User && $invoice !== null, 403);
+
+                $this->sendProof(fn () => app(SubscriptionPaymentService::class)->submit($user, $invoice, $data['proof_file']));
+            });
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function invoicePayment(array $arguments): View
+    {
+        $invoice = $this->ownInvoice($arguments);
+
+        return $this->paymentView(
+            blockedReason: $invoice?->status === SubscriptionInvoiceStatus::Open ? null : 'Tagihan ini sudah berubah. Tutup jendela ini untuk melihat tagihan terbaru.',
+            summary: $invoice === null ? [] : [
+                'Nomor' => $invoice->number,
+                'Paket' => "{$invoice->plan_name}, {$invoice->month_count} bulan",
+                'Jatuh tempo' => $invoice->due_on->locale('id')->translatedFormat('j F Y'),
+                'Harga paket' => RupiahFormatter::format($invoice->price_amount),
+                ...($invoice->payer_fee_amount > 0 ? ['Biaya MDR QRIS' => RupiahFormatter::format($invoice->payer_fee_amount)] : []),
+            ],
+            total: $invoice?->total_amount ?? 0,
+        );
+    }
+
+    /** @param array<string, string> $summary */
+    private function paymentView(?string $blockedReason, array $summary, int $total): View
+    {
+        $qris = PlatformQris::activeFor(PlatformQrisUsage::Subscription);
+
+        return view('filament.app.pages.subscription-payment', [
+            'blockedReason' => $blockedReason ?? ($qris === null ? 'QRIS pembayaran belum tersedia. Hubungi admin Platform.' : null),
+            'summary' => $summary,
+            'total' => $total,
+            'qris' => $qris,
+        ]);
+    }
+
+    private function proofUpload(): FileUpload
+    {
+        return FileUpload::make('proof_file')
+            ->label('Foto bukti pembayaran')
+            ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+            ->maxSize(ImageStorage::MAX_SIZE_KB)
+            ->helperText(ImageStorage::uploadHelperText())
+            ->storeFiles(false)
+            ->required();
+    }
+
+    private function sendProof(Closure $send): void
+    {
+        try {
+            $send();
+        } catch (ValidationException | ApiException $exception) {
+            Notification::make()->danger()->title('Bukti tidak dapat dikirim')->body($exception->getMessage())->send();
+
+            return;
+        }
+
+        Notification::make()->success()->title('Bukti pembayaran terkirim')->body('Platform akan memeriksa pembayaran Anda.')->send();
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function ownInvoice(array $arguments): ?SubscriptionInvoice
+    {
+        return SubscriptionInvoice::query()->where('tenant_id', static::tenantId())->find($arguments['invoice'] ?? null);
+    }
+
+    /**
+     * The button on a plan card. The card passes the plan, the cycle it shows and its total. An upgrade
+     * is paid right in the modal; any other change only waits for the next bill.
+     */
     public function changePlanAction(): Action
     {
         return Action::make('changePlan')
             ->label(fn (array $arguments): string => $this->changeLabel($this->offeredPlan($arguments)))
+            ->color(fn (array $arguments): string => $this->changeLabel($this->offeredPlan($arguments)) === 'Turun paket' ? 'gray' : 'primary')
+            ->extraAttributes(['class' => 'w-full'])
             ->visible(fn (): bool => static::isAdmin() && $this->currentSubscription() !== null)
-            ->modalHeading(fn (array $arguments): string => $this->changeLabel($this->offeredPlan($arguments)) . ' ke ' . $this->offeredPlan($arguments)?->name)
-            ->modalDescription(fn (array $arguments): string => $this->changeLabel($this->offeredPlan($arguments)) === 'Upgrade'
-                ? 'Tagihan baru seharga paket ini diterbitkan. Paket aktif setelah pembayaran disetujui, dan sisa masa aktif menjadi bonus hari.'
-                : 'Paket yang sedang berjalan tetap aktif. Paket ini berlaku mulai tagihan berikutnya.')
-            ->schema(fn (array $arguments): array => [
-                Select::make('billing_cycle')
-                    ->label('Siklus')
-                    ->options(BillingCycle::class)
-                    ->default($this->currentSubscription()?->billing_cycle->value)
-                    ->selectablePlaceholder(false)
-                    ->required()
-                    ->live(),
-                TextInput::make('month_count')
-                    ->label('Jumlah bulan')
-                    ->numeric()
-                    ->integer()
-                    ->minValue(1)
-                    ->maxValue(BillingCycle::MAX_MONTH_COUNT)
-                    ->default(1)
-                    ->required()
-                    ->live(onBlur: true)
-                    ->visible(fn (Get $get): bool => $this->asCycle($get('billing_cycle')) === BillingCycle::Monthly),
-                TextEntry::make('estimate')
-                    ->label('Perkiraan')
-                    ->state(fn (Get $get): string => $this->changeEstimate($this->offeredPlan($arguments), $this->asCycle($get('billing_cycle')), (int) $get('month_count'))),
-            ])
+            ->modalHeading(function (array $arguments): string {
+                $plan = $this->offeredPlan($arguments);
+                $label = $this->changeLabel($plan);
+
+                return $label === 'Ganti siklus' ? "{$label} {$plan?->name}" : "{$label} ke {$plan?->name}";
+            })
+            ->modalDescription(fn (array $arguments): string => $this->isUpgrade($arguments)
+                ? 'Paket aktif setelah pembayaran disetujui.'
+                : 'Tidak ada pembayaran sekarang. Perubahan ini dipakai di tagihan berikutnya.')
+            ->modalIcon(fn (array $arguments): ?Heroicon => match ($this->changeLabel($this->offeredPlan($arguments))) {
+                'Turun paket' => Heroicon::OutlinedArrowTrendingDown,
+                'Ganti siklus' => Heroicon::OutlinedArrowPath,
+                default => null,
+            })
+            ->modalWidth(Width::Large)
+            ->modalContent(fn (array $arguments): ?View => $this->isUpgrade($arguments)
+                ? $this->upgradePayment($arguments)
+                : $this->changeSummary($arguments))
+            ->schema(fn (array $arguments): array => $this->isUpgrade($arguments) && $this->upgradeBlockedReason() === null
+                ? [$this->proofUpload()]
+                : [])
+            ->modalSubmitActionLabel(fn (array $arguments): string => $this->isUpgrade($arguments) ? 'Kirim bukti pembayaran' : 'Jadwalkan')
+            ->modalSubmitAction(fn (Action $action, array $arguments): Action | bool => $this->isUpgrade($arguments) && $this->upgradeBlockedReason() !== null
+                ? false
+                : $action)
             ->action(function (array $data, array $arguments): void {
                 $plan = $this->offeredPlan($arguments);
+                $months = (int) ($arguments['month_count'] ?? 0);
 
                 abort_unless($plan !== null, 404);
 
-                $this->applyPlanChange($plan, $this->asCycle($data['billing_cycle']), (int) ($data['month_count'] ?? 1), 'Perubahan paket dijadwalkan');
+                if (! $this->isUpgrade($arguments)) {
+                    $this->applyPlanChange($plan, $months, 'Perubahan paket dijadwalkan');
+
+                    return;
+                }
+
+                $user = Filament::auth()->user();
+                $subscription = $this->currentSubscription();
+
+                abort_unless($user instanceof User && $subscription !== null, 403);
+
+                if (! isset($data['proof_file'])) {
+                    Notification::make()->danger()->title('Bukti tidak dapat dikirim')->body($this->upgradeBlockedReason() ?? 'Unggah foto bukti pembayaran.')->send();
+
+                    return;
+                }
+
+                $this->sendProof(fn () => app(SubscriptionPaymentService::class)
+                    ->submitUpgrade($user, $subscription, $plan, $months, (int) ($arguments['total'] ?? 0), $data['proof_file']));
             });
     }
 
-    private function applyPlanChange(SubscriptionPlan $plan, BillingCycle $cycle, int $monthCount, string $scheduledTitle): void
+    /** @param array<string, mixed> $arguments */
+    private function isUpgrade(array $arguments): bool
+    {
+        return $this->changeLabel($this->offeredPlan($arguments)) === 'Upgrade';
+    }
+
+    private function upgradeBlockedReason(): ?string
+    {
+        return match (true) {
+            $this->unsettledInvoice()?->status === SubscriptionInvoiceStatus::PendingVerification => 'Masih ada bukti pembayaran yang menunggu verifikasi. Tunggu sampai selesai diperiksa.',
+            PlatformQris::activeFor(PlatformQrisUsage::Subscription) === null => 'QRIS pembayaran belum tersedia. Hubungi admin Platform.',
+            default => null,
+        };
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function upgradePayment(array $arguments): View
+    {
+        $plan = $this->offeredPlan($arguments);
+        $subscription = $this->currentSubscription();
+        $months = (int) ($arguments['month_count'] ?? 0);
+        $price = $plan?->price($months) ?? 0;
+
+        if ($plan === null || $subscription === null || $price < 1) {
+            return $this->paymentView('Paket ini sudah tidak ditawarkan. Tutup jendela ini lalu pilih lagi.', [], 0);
+        }
+
+        $quote = app(SubscriptionInvoiceService::class)->quote($price);
+        $bonusDays = app(SubscriptionService::class)->estimatedBonusDays($subscription, $plan, $months);
+
+        return $this->paymentView(
+            blockedReason: $this->upgradeBlockedReason(),
+            summary: [
+                'Paket' => "{$plan->name}, {$months} bulan",
+                'Harga paket' => RupiahFormatter::format($price),
+                ...($quote->payerFeeAmount > 0 ? ['Biaya MDR QRIS' => RupiahFormatter::format($quote->payerFeeAmount)] : []),
+                ...($bonusDays > 0 ? ['Bonus sisa masa aktif' => "kira-kira {$bonusDays} hari"] : []),
+            ],
+            total: $quote->grossAmount,
+        );
+    }
+
+    /**
+     * What a change that waits for the next bill costs then, when it starts, and what it takes away.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function changeSummary(array $arguments): ?View
+    {
+        $plan = $this->offeredPlan($arguments);
+        $subscription = $this->currentSubscription();
+        $months = (int) ($arguments['month_count'] ?? 0);
+        $price = $plan?->price($months) ?? 0;
+
+        if ($plan === null || $subscription === null || $price < 1) {
+            return null;
+        }
+
+        $current = $subscription->plan;
+        $quote = app(SubscriptionInvoiceService::class)->quote($price);
+
+        return view('filament.app.pages.subscription-change', [
+            'from' => ['name' => $current->name, 'months' => $subscription->month_count, 'price' => $current->price($subscription->month_count) ?? 0],
+            'to' => ['name' => $plan->name, 'months' => $months, 'price' => $price],
+            'fee' => $quote->payerFeeAmount,
+            'total' => $quote->grossAmount,
+            'startsOn' => $this->changeStartsOn($subscription, $plan->getKey(), $months),
+            'lost' => array_values(array_filter(
+                SubscriptionFeature::cases(),
+                fn (SubscriptionFeature $feature): bool => $current->hasFeature($feature) && ! $plan->hasFeature($feature),
+            )),
+        ]);
+    }
+
+    private function applyPlanChange(SubscriptionPlan $plan, int $months, string $scheduledTitle): void
     {
         $user = Filament::auth()->user();
         $subscription = $this->currentSubscription();
@@ -244,64 +460,51 @@ class Subscription extends Page implements HasTable
         abort_unless($user instanceof User && $subscription !== null, 403);
 
         try {
-            $invoice = app(SubscriptionService::class)->changePlan($subscription, $plan, $cycle, $monthCount, $user);
+            app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $user);
         } catch (ValidationException $exception) {
             Notification::make()->danger()->title('Paket tidak dapat diganti')->body($exception->getMessage())->send();
 
             return;
         }
 
-        $invoice === null
-            ? Notification::make()->success()->title($scheduledTitle)->send()
-            : Notification::make()->success()->title('Tagihan upgrade diterbitkan')->body('Bayar lewat QRIS lalu unggah buktinya.')->send();
+        Notification::make()->success()->title($scheduledTitle)->send();
     }
 
     private function changeLabel(?SubscriptionPlan $plan): string
     {
-        return $plan !== null && $plan->monthly_price > (int) $this->currentSubscription()?->plan->monthly_price ? 'Upgrade' : 'Turun paket';
-    }
+        $current = $this->currentSubscription()?->plan;
 
-    private function changeEstimate(?SubscriptionPlan $plan, BillingCycle $cycle, int $monthCount): string
-    {
-        $subscription = $this->currentSubscription();
-
-        if ($plan === null || $subscription === null) {
-            return '-';
-        }
-
-        $monthCount = max(1, min(BillingCycle::MAX_MONTH_COUNT, $monthCount));
-        $price = RupiahFormatter::format($plan->price($cycle, $monthCount));
-
-        if ($this->changeLabel($plan) !== 'Upgrade') {
-            return $price . ' pada tagihan berikutnya';
-        }
-
-        $bonusDays = app(SubscriptionService::class)->estimatedBonusDays($subscription, $plan, $cycle, $monthCount);
-
-        return $price . ($bonusDays > 0 ? ", ditambah kira-kira {$bonusDays} hari bonus" : '');
-    }
-
-    private function asCycle(mixed $cycle): BillingCycle
-    {
-        return $cycle instanceof BillingCycle ? $cycle : (BillingCycle::tryFrom((string) $cycle) ?? BillingCycle::Monthly);
+        return match (true) {
+            $plan === null || $current === null => 'Turun paket',
+            $plan->is($current) => 'Ganti siklus',
+            $plan->isPricierThan($current) => 'Upgrade',
+            default => 'Turun paket',
+        };
     }
 
     /** @param array<string, mixed> $arguments */
     private function offeredPlan(array $arguments): ?SubscriptionPlan
     {
-        return $this->otherPlans()->firstWhere('id', $arguments['plan'] ?? null);
+        return $this->listedPlans($this->currentSubscription())->firstWhere('id', $arguments['plan'] ?? null);
     }
 
-    /** @return Collection<int, SubscriptionPlan> */
-    private function otherPlans(): Collection
+    /**
+     * Every plan on offer with a price, and the running or scheduled one even when it no longer is.
+     *
+     * @return Collection<int, SubscriptionPlan>
+     */
+    private function listedPlans(?TenantSubscription $subscription): Collection
     {
         return SubscriptionPlan::query()
-            ->where('is_active', true)
-            ->where('is_public', true)
-            ->whereKeyNot($this->currentSubscription()?->plan_id)
+            ->where(fn (Builder $query): Builder => $query->where('is_active', true)->where('is_public', true))
+            ->when($subscription !== null, fn (Builder $query): Builder => $query->orWhereIn('id', array_filter([$subscription->plan_id, $subscription->next_plan_id])))
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->filter(fn (SubscriptionPlan $plan): bool => $plan->cycles !== []
+                || $plan->id === $subscription?->plan_id
+                || $plan->id === $subscription?->next_plan_id)
+            ->values();
     }
 
     private function currentSubscription(): ?TenantSubscription
@@ -314,19 +517,31 @@ class Subscription extends Page implements HasTable
     {
         $isAdmin = static::isAdmin();
         $invoice = $isAdmin ? $this->unsettledInvoice() : null;
-        $this->shownInvoiceId = $invoice?->getKey();
         $lastProof = $invoice?->latestProof()->first();
 
         $subscription = $this->currentSubscription();
 
+        $plans = $isAdmin ? $this->listedPlans($subscription) : new Collection;
+
         return [
             'subscription' => $subscription,
-            'otherPlans' => $isAdmin && $subscription !== null ? $this->otherPlans() : new Collection,
+            'plans' => $plans,
+            'cycleOptions' => $plans->flatMap->cycleMonths()->unique()->sort()->values(),
+            'periodDays' => $subscription?->active_until === null || $subscription->period_starts_on === null
+                ? null
+                : (int) $subscription->period_starts_on->diffInDays($subscription->active_until) + 1,
+            'daysLeft' => $subscription?->active_until === null
+                ? null
+                : (int) app(SubscriptionService::class)->today()->diffInDays($subscription->active_until, false),
             'isAdmin' => $isAdmin,
             'invoice' => $invoice,
-            'qris' => $invoice?->status === SubscriptionInvoiceStatus::Open
-                ? PlatformQris::activeFor(PlatformQrisUsage::Subscription)
-                : null,
+            'upgradeInvoice' => $invoice?->type === SubscriptionInvoiceType::Upgrade ? $invoice : null,
+            'scheduledStartsOn' => $subscription?->next_plan_id === null
+                ? null
+                : $this->changeStartsOn($subscription, $subscription->next_plan_id, (int) $subscription->next_month_count),
+            'hasQris' => $invoice !== null && PlatformQris::activeFor(PlatformQrisUsage::Subscription) !== null,
+            'feeNote' => app(SubscriptionInvoiceService::class)->feeNote(...),
+            'totalOf' => fn (int $price): int => app(SubscriptionInvoiceService::class)->quote($price)->grossAmount,
             'rejectionReason' => $lastProof?->status === SubscriptionPaymentProof::STATUS_REJECTED ? $lastProof->rejection_reason : null,
         ];
     }

@@ -87,7 +87,6 @@ final class StudentBillQrisPaymentService
                 }
 
                 $quote = $this->quote($lockedBill, $amount);
-                $mimeType = $file->getMimeType() ?: 'application/octet-stream';
                 $storedPath = ImageStorage::storeWithVisibility(
                     $file,
                     'finance-payment-proofs/' . $lockedBill->tenant_id . '/' . $lockedBill->getKey(),
@@ -110,8 +109,8 @@ final class StudentBillQrisPaymentService
                     'status' => 'pending',
                     'proof_path' => $storedPath,
                     'proof_original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'proof_mime_type' => $mimeType,
-                    'proof_file_size' => (int) $file->getSize(),
+                    'proof_mime_type' => 'image/webp',
+                    'proof_file_size' => $disk->size($storedPath),
                     'paid_at' => CarbonImmutable::parse($paidAt)->setTimezone(config('app.timezone')),
                     'reference' => $reference,
                     'notes' => $notes,

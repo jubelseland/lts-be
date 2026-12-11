@@ -30,7 +30,7 @@ class PlatformPaymentMethodResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCreditCard;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Pembayaran';
 
     protected static ?string $navigationLabel = 'Metode Pembayaran';
 
@@ -38,7 +38,7 @@ class PlatformPaymentMethodResource extends PlatformResource
 
     protected static ?string $pluralModelLabel = 'Metode Pembayaran';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     public static function canDelete(Model $record): bool
     {

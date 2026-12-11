@@ -1,8 +1,5 @@
 @php
     $report = $this->report();
-    $money = fn (int $amount): string => \App\Support\RupiahFormatter::format($amount);
-    $totals = $report['totals'];
-    $rows = $this->visibleRows($report['rows']);
     $activePreset = $this->activePreset();
     $problemTenants = count(array_filter($report['rows'], fn (array $row): bool => $row['issues'] !== []));
     $isClean = $report['issues_count'] === 0;
@@ -72,7 +69,7 @@
             @if ($isClean)
                 Saldo dompet, buku besar, pembayaran terverifikasi, dan penarikan {{ count($report['rows']) }} SSB cocok satu sama lain.
             @else
-                Saldo, buku besar, pembayaran, dan penarikan tidak cocok. Aktifkan "Hanya yang bermasalah" pada tabel di bawah untuk melihat rinciannya.
+                Saldo, buku besar, pembayaran, dan penarikan tidak cocok. Aktifkan "Hanya yang bermasalah" lewat ikon filter pada tabel di bawah untuk melihat rinciannya.
             @endif
         </div>
     </div>
@@ -101,99 +98,5 @@
         @endforeach
     </div>
 
-    <x-filament::section>
-        <x-slot name="heading">Rincian per SSB</x-slot>
-        <x-slot name="description">{{ count($rows) }} dari {{ count($report['rows']) }} SSB ditampilkan.</x-slot>
-
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1rem;">
-            <div style="flex:1 1 16rem;max-width:24rem;">
-                <x-filament::input.wrapper>
-                    <x-filament::input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari nama SSB..." />
-                </x-filament::input.wrapper>
-            </div>
-            <label style="display:flex;align-items:center;gap:.5rem;font-size:.875rem;">
-                <x-filament::input.checkbox wire:model.live="onlyIssues" />
-                <span>Hanya yang bermasalah</span>
-            </label>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm" data-testid="reconciliation-table">
-                <thead>
-                    <tr class="border-b text-gray-500">
-                        <th class="py-2 pr-4">SSB</th>
-                        <th class="py-2 pr-4">Pembayaran</th>
-                        <th class="py-2 pr-4">Bruto</th>
-                        <th class="py-2 pr-4">MDR</th>
-                        <th class="py-2 pr-4">Fee platform</th>
-                        <th class="py-2 pr-4">Kredit dompet</th>
-                        <th class="py-2 pr-4">Ditransfer</th>
-                        <th class="py-2 pr-4">Tertahan</th>
-                        <th class="py-2 pr-4">Saldo</th>
-                        <th class="py-2">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($rows as $row)
-                        @php($walletUrl = $this->walletUrl($row['wallet_id'] ?? null))
-                        <tr class="border-b align-top" @if ($row['issues'] !== []) style="background:rgba(220,38,38,.07);" @endif>
-                            <td class="py-2 pr-4 font-medium">
-                                @if ($walletUrl)
-                                    <a href="{{ $walletUrl }}" style="text-decoration:underline;">{{ $row['tenant_name'] }}</a>
-                                @else
-                                    {{ $row['tenant_name'] }}
-                                @endif
-                            </td>
-                            <td class="py-2 pr-4">{{ $row['payments_count'] }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['gross_amount']) }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['mdr_amount']) }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['platform_fee_amount']) }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['net_credited']) }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['withdrawals_paid']) }}</td>
-                            <td class="py-2 pr-4">{{ $money($row['withdrawals_held']) }}</td>
-                            <td class="py-2 pr-4 font-medium">{{ $money($row['balance']) }}</td>
-                            <td class="py-2">
-                                @if ($row['issues'] === [])
-                                    <x-filament::badge color="success">Sesuai</x-filament::badge>
-                                @else
-                                    <x-filament::badge color="danger">{{ count($row['issues']) }} temuan</x-filament::badge>
-                                    <ul class="list-disc pl-4 text-danger-600" style="margin-top:.35rem;">
-                                        @foreach ($row['issues'] as $issue)
-                                            <li>{{ $issue }}</li>
-                                        @endforeach
-                                    </ul>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="10" class="py-6 text-center text-gray-500">
-                                @if ($this->onlyIssues || filled($this->search))
-                                    Tidak ada SSB yang cocok dengan pencarian atau filter ini.
-                                @else
-                                    Belum ada transaksi dompet.
-                                @endif
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-                @if ($rows !== [])
-                    <tfoot>
-                        <tr style="font-weight:600;">
-                            <td class="py-2 pr-4">Total ({{ count($rows) }} SSB)</td>
-                            <td class="py-2 pr-4">{{ array_sum(array_column($rows, 'payments_count')) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'gross_amount'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'mdr_amount'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'platform_fee_amount'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'net_credited'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'withdrawals_paid'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'withdrawals_held'))) }}</td>
-                            <td class="py-2 pr-4">{{ $money(array_sum(array_column($rows, 'balance'))) }}</td>
-                            <td class="py-2"></td>
-                        </tr>
-                    </tfoot>
-                @endif
-            </table>
-        </div>
-    </x-filament::section>
+    {{ $this->table }}
 </x-filament-panels::page>

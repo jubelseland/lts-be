@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\BillingCycle;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Filament\App\Pages\Subscription;
@@ -25,8 +24,8 @@ use Livewire\Livewire;
 beforeEach(function (): void {
     CarbonImmutable::setTestNow('2026-12-16 03:00:00');
     enableSubscriptionBilling();
-    $this->basic = SubscriptionPlan::factory()->create(['name' => 'Paket Dasar', 'monthly_price' => 100_000, 'yearly_price' => 1_000_000]);
-    $this->full = SubscriptionPlan::factory()->create(['name' => 'Paket Lengkap', 'monthly_price' => 300_000, 'yearly_price' => 3_000_000]);
+    $this->basic = SubscriptionPlan::factory()->create(['name' => 'Paket Dasar', 'cycles' => cycles([1 => 100_000, 12 => 1_000_000])]);
+    $this->full = SubscriptionPlan::factory()->create(['name' => 'Paket Lengkap', 'cycles' => cycles([1 => 300_000, 12 => 3_000_000])]);
 });
 
 /** A subscription on the given plan, paid for 1 to 30 December. */
@@ -35,14 +34,14 @@ function paidSubscription(SubscriptionPlan $plan, array $attributes = []): Tenan
     return TenantSubscription::factory()->for($plan, 'plan')->create([
         'period_starts_on' => '2026-12-01',
         'active_until' => '2026-12-30',
-        'period_value' => $plan->monthly_price,
+        'period_value' => $plan->price(1),
         ...$attributes,
     ]);
 }
 
-function changeTo(TenantSubscription $subscription, SubscriptionPlan $plan, ?object $actor = null, BillingCycle $cycle = BillingCycle::Monthly, int $months = 1): ?SubscriptionInvoice
+function changeTo(TenantSubscription $subscription, SubscriptionPlan $plan, ?object $actor = null, int $months = 1): ?SubscriptionInvoice
 {
-    return app(SubscriptionService::class)->changePlan($subscription, $plan, $cycle, $months, $actor ?? PlatformUser::factory()->create());
+    return app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $actor ?? PlatformUser::factory()->create());
 }
 
 function submitProofFor(SubscriptionInvoice $invoice): SubscriptionPaymentProof
@@ -161,15 +160,37 @@ it('drops a scheduled change when the current plan is chosen again', function ()
 
     expect(changeTo($subscription, $this->full))->toBeNull()
         ->and($subscription->refresh()->next_plan_id)->toBeNull()
-        ->and($subscription->next_billing_cycle)->toBeNull();
+        ->and($subscription->next_month_count)->toBeNull();
 });
 
-it('treats a cheaper monthly price with a yearly cycle as a scheduled change', function (): void {
+it('treats a cheaper plan on a longer cycle as a scheduled change', function (): void {
     $subscription = paidSubscription($this->full);
 
-    expect(changeTo($subscription, $this->basic, cycle: BillingCycle::Yearly))->toBeNull()
-        ->and($subscription->refresh()->next_billing_cycle)->toBe(BillingCycle::Yearly)
-        ->and($subscription->next_month_count)->toBe(12);
+    expect(changeTo($subscription, $this->basic, months: 12))->toBeNull()
+        ->and($subscription->refresh()->next_month_count)->toBe(12);
+});
+
+it('moves an SSB to another cycle of its own plan from the next bill', function (): void {
+    $subscription = paidSubscription($this->basic);
+
+    expect(changeTo($subscription, $this->basic, months: 12))->toBeNull()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->basic->id)
+        ->and($subscription->next_month_count)->toBe(12)
+        ->and($subscription->month_count)->toBe(1);
+});
+
+it('refuses a cycle the plan does not offer', function (): void {
+    $subscription = paidSubscription($this->basic);
+
+    expect(fn () => changeTo($subscription, $this->full, months: 2))->toThrow(ValidationException::class);
+});
+
+it('does not go back to a cycle that is no longer offered', function (): void {
+    $subscription = paidSubscription($this->basic);
+    changeTo($subscription, $this->basic, months: 12);
+    $this->basic->update(['cycles' => cycles([12 => 1_000_000])]);
+
+    expect(fn () => changeTo($subscription->refresh(), $this->basic->refresh()))->toThrow(ValidationException::class);
 });
 
 it('writes who changed the plan', function (): void {
@@ -197,17 +218,14 @@ it('lets only the SSB admin change the plan, and only to a plan on offer', funct
         ->and(changeTo($subscription, $this->full))->toBeInstanceOf(SubscriptionInvoice::class);
 });
 
-it('lets the SSB admin upgrade and cancel from the Paket page', function (): void {
+it('lets the SSB admin cancel an unpaid upgrade from the Paket page', function (): void {
     subscriptionQris();
     $subscription = paidSubscription($this->basic);
+    changeTo($subscription, $this->full);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 
     $page = Livewire::actingAs(subscriptionAdmin($subscription->tenant_id))->test(Subscription::class)
         ->assertSee('Paket Lengkap')
-        ->assertSee('Upgrade')
-        ->callAction(TestAction::make('changePlan')->arguments(['plan' => $this->full->id]), ['billing_cycle' => BillingCycle::Monthly->value, 'month_count' => 1])
-        ->assertHasNoActionErrors()
-        ->assertNotified('Tagihan upgrade diterbitkan')
         ->assertSee('Rp300.000')
         ->assertActionVisible('cancelUpgrade');
 
@@ -219,7 +237,7 @@ it('lets the SSB admin upgrade and cancel from the Paket page', function (): voi
 it('shows the estimated bonus days before upgrading', function (): void {
     $subscription = paidSubscription($this->basic);
 
-    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, BillingCycle::Monthly, 1))->toBe(6);
+    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, 1))->toBe(6);
 });
 
 it('tells the SSB admin about a scheduled downgrade', function (): void {
@@ -228,9 +246,29 @@ it('tells the SSB admin about a scheduled downgrade', function (): void {
 
     Livewire::actingAs(subscriptionAdmin($subscription->tenant_id))->test(Subscription::class)
         ->assertSee('Turun paket')
-        ->callAction(TestAction::make('changePlan')->arguments(['plan' => $this->basic->id]), ['billing_cycle' => BillingCycle::Monthly->value, 'month_count' => 1])
+        ->callAction(TestAction::make('changePlan')->arguments(['plan' => $this->basic->id, 'month_count' => 1]))
         ->assertNotified('Perubahan paket dijadwalkan')
-        ->assertSee('Mulai tagihan berikutnya: Paket Dasar');
+        ->assertSee('Mulai tagihan berikutnya: Paket Dasar')
+        ->assertActionVisible('cancelScheduledChange')
+        ->callAction('cancelScheduledChange')
+        ->assertNotified('Perubahan paket dibatalkan')
+        ->assertDontSee('Mulai tagihan berikutnya')
+        ->assertActionHidden('cancelScheduledChange');
+
+    expect($subscription->refresh()->next_plan_id)->toBeNull();
+});
+
+it('shows what a downgrade costs next and which features it takes away', function (): void {
+    $subscription = paidSubscription($this->full);
+    $this->basic->update(['features' => ['students']]);
+    $this->full->update(['features' => ['students', 'marketplace']]);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs(subscriptionAdmin($subscription->tenant_id))->test(Subscription::class)
+        ->mountAction(TestAction::make('changePlan')->arguments(['plan' => $this->basic->id, 'month_count' => 1]))
+        ->assertMountedActionModalSee('Dibayar sekarang')
+        ->assertMountedActionModalSee('1 fitur tidak ada di paket')
+        ->assertMountedActionModalSee('Toko merchandise');
 });
 
 it('lets Platform change the plan of an SSB', function (): void {
@@ -240,7 +278,6 @@ it('lets Platform change the plan of an SSB', function (): void {
     Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
         ->callAction(TestAction::make('changePlan')->table($subscription->tenant), [
             'plan_id' => $this->full->id,
-            'billing_cycle' => BillingCycle::Monthly->value,
             'month_count' => 1,
         ])
         ->assertHasNoActionErrors();
@@ -274,7 +311,7 @@ it('carries the free days left before a paid period day for day', function (): v
     $subscription = paidDuringTrial($this->basic);
     CarbonImmutable::setTestNow('2026-12-08 03:00:00');
 
-    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, BillingCycle::Monthly, 1))->toBe(18);
+    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, 1))->toBe(18);
 
     $invoice = changeTo($subscription, $this->full);
     approveInvoice($invoice);
@@ -304,14 +341,13 @@ it('tells Platform why an extension is refused', function (): void {
 });
 
 it('tells Platform why a plan cannot be given', function (): void {
-    $unpriced = SubscriptionPlan::factory()->create(['monthly_price' => 0, 'yearly_price' => 0]);
+    $unpriced = SubscriptionPlan::factory()->create(['cycles' => []]);
     $tenant = Tenant::factory()->create();
     Filament::setCurrentPanel(Filament::getPanel('platform'));
 
     Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
         ->callAction(TestAction::make('assign')->table($tenant), [
             'plan_id' => $unpriced->id,
-            'billing_cycle' => BillingCycle::Monthly->value,
             'month_count' => 1,
         ])
         ->assertNotified('Paket tidak dapat diberikan.');

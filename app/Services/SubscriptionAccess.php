@@ -11,6 +11,7 @@ use App\Models\TenantSubscription;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * What an SSB may use right now. Everything is worked out from the subscription on each call, so an
@@ -52,6 +53,42 @@ final class SubscriptionAccess
             $subscription->trial_ends_on !== null => SubscriptionState::Trial,
             default => SubscriptionState::Active,
         };
+    }
+
+    /**
+     * Ids of the subscribed SSBs under the names Platform uses for them. "ending" overlaps the others:
+     * it is every SSB inside its reminder or grace days.
+     *
+     * @return array{active: list<string>, trial: list<string>, ending: list<string>, locked: list<string>}
+     */
+    public function tenantGroups(): array
+    {
+        $groups = ['active' => [], 'trial' => [], 'ending' => [], 'locked' => []];
+
+        Tenant::query()
+            ->whereHas('subscription')
+            ->with(['subscription.plan', 'subscription.nextPlan'])
+            ->chunkById(200, function (Collection $tenants) use (&$groups): void {
+                foreach ($tenants as $tenant) {
+                    $state = $this->state($tenant);
+
+                    if ($state === SubscriptionState::Unmanaged) {
+                        continue;
+                    }
+
+                    $groups[match (true) {
+                        $state === SubscriptionState::Locked => 'locked',
+                        $tenant->subscription->trial_ends_on !== null => 'trial',
+                        default => 'active',
+                    }][] = (string) $tenant->getKey();
+
+                    if (in_array($state, [SubscriptionState::Expiring, SubscriptionState::Grace], true)) {
+                        $groups['ending'][] = (string) $tenant->getKey();
+                    }
+                }
+            });
+
+        return $groups;
     }
 
     public function isLocked(Tenant $tenant): bool

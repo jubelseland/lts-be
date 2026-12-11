@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\BillingCycle;
 use App\Filament\Platform\Resources\SubscriptionPlans\Pages\ManageSubscriptionPlans;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionHistory;
@@ -35,7 +34,7 @@ it('starts a trial counted from today in Jakarta', function (): void {
     $plan = SubscriptionPlan::factory()->create(['trial_days' => 14]);
     $tenant = Tenant::factory()->create();
 
-    $subscription = subscriptionService()->start($tenant, $plan, BillingCycle::Monthly, 3);
+    $subscription = subscriptionService()->start($tenant, $plan, 3);
 
     expect($subscription->refresh())
         ->month_count->toBe(3)
@@ -50,7 +49,7 @@ it('starts a trial counted from today in Jakarta', function (): void {
 it('gives no active period when the plan has no trial', function (): void {
     $plan = SubscriptionPlan::factory()->create(['trial_days' => 0]);
 
-    $subscription = subscriptionService()->start(Tenant::factory()->create(), $plan, BillingCycle::Yearly);
+    $subscription = subscriptionService()->start(Tenant::factory()->create(), $plan, 12);
 
     expect($subscription)
         ->active_until->toBeNull()
@@ -61,9 +60,9 @@ it('gives no active period when the plan has no trial', function (): void {
 it('never starts a second subscription for the same SSB', function (): void {
     $plan = SubscriptionPlan::factory()->create(['trial_days' => 14]);
     $tenant = Tenant::factory()->create();
-    subscriptionService()->start($tenant, $plan, BillingCycle::Monthly);
+    subscriptionService()->start($tenant, $plan, 1);
 
-    expect(fn () => subscriptionService()->start($tenant->refresh(), $plan, BillingCycle::Monthly))
+    expect(fn () => subscriptionService()->start($tenant->refresh(), $plan, 1))
         ->toThrow(ValidationException::class)
         ->and(TenantSubscription::query()->count())->toBe(1);
 });
@@ -72,7 +71,7 @@ it('lets the platform give an existing SSB a plan and extend it, recording who d
     $actor = PlatformUser::factory()->create();
     $plan = SubscriptionPlan::factory()->create();
 
-    $subscription = subscriptionService()->assign(Tenant::factory()->create(), $plan, BillingCycle::Monthly, 1, CarbonImmutable::parse('2026-12-31'), $actor);
+    $subscription = subscriptionService()->assign(Tenant::factory()->create(), $plan, 1, CarbonImmutable::parse('2026-12-31'), $actor);
     subscriptionService()->extend($subscription, CarbonImmutable::parse('2027-01-15'), $actor);
 
     expect($subscription->refresh()->active_until->toDateString())->toBe('2027-01-15');
@@ -87,7 +86,7 @@ it('lets the platform give an existing SSB a plan and extend it, recording who d
 it('keeps a trial a trial when it is extended', function (): void {
     $actor = PlatformUser::factory()->create();
     $plan = SubscriptionPlan::factory()->create(['trial_days' => 14]);
-    $subscription = subscriptionService()->start(Tenant::factory()->create(), $plan, BillingCycle::Monthly);
+    $subscription = subscriptionService()->start(Tenant::factory()->create(), $plan, 1);
 
     subscriptionService()->extend($subscription, CarbonImmutable::parse('2026-12-31'), $actor);
 
@@ -97,7 +96,7 @@ it('keeps a trial a trial when it is extended', function (): void {
 it('refuses an end date in the past or one that shortens the period', function (string $date): void {
     $actor = PlatformUser::factory()->create();
     $plan = SubscriptionPlan::factory()->create();
-    $subscription = subscriptionService()->assign(Tenant::factory()->create(), $plan, BillingCycle::Monthly, 1, CarbonImmutable::parse('2026-12-31'), $actor);
+    $subscription = subscriptionService()->assign(Tenant::factory()->create(), $plan, 1, CarbonImmutable::parse('2026-12-31'), $actor);
 
     subscriptionService()->extend($subscription, CarbonImmutable::parse($date), $actor);
 })->with(['2026-12-01', '2026-12-31'])->throws(ValidationException::class);

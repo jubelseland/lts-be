@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\BillingCycle;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Models\PlatformSetting;
@@ -85,7 +84,7 @@ it('keeps the old end when the proof was sent in time but verified late', functi
 ]);
 
 it('activates a first payment from today', function (): void {
-    $subscription = activeSubscription(['period_starts_on' => null, 'active_until' => null, 'period_value' => 0, 'billing_cycle' => BillingCycle::Yearly, 'month_count' => 12]);
+    $subscription = activeSubscription(['period_starts_on' => null, 'active_until' => null, 'period_value' => 0, 'month_count' => 12]);
 
     approveProof(SubscriptionPaymentProof::factory()->forRenewal($subscription, price: 1_000_000)->create());
 
@@ -198,4 +197,14 @@ it('reopens the invoice and keeps the reason when a proof is rejected', function
         ->and($proof->reviewed_by_platform_user_id)->toBe($actor->id)
         ->and($proof->invoice->status)->toBe(SubscriptionInvoiceStatus::Open)
         ->and(fn () => $service->approve($proof, $actor))->toThrow(ValidationException::class);
+});
+
+it('records the type and size of the WebP file it stores, not of the upload', function (): void {
+    subscriptionQris();
+    $invoice = app(SubscriptionInvoiceService::class)->issueRenewal(activeSubscription());
+
+    $proof = app(SubscriptionPaymentService::class)->submit(subscriptionAdmin($invoice->tenant_id), $invoice, UploadedFile::fake()->image('bukti.png', 300, 300));
+
+    expect($proof->proof_mime_type)->toBe('image/webp')
+        ->and($proof->proof_file_size)->toBe(Storage::disk('s3')->size($proof->proof_path));
 });

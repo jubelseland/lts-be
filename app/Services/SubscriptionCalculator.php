@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\BillingCycle;
 use Carbon\CarbonImmutable;
 
 /**
@@ -11,9 +10,9 @@ use Carbon\CarbonImmutable;
 final class SubscriptionCalculator
 {
     /** Last active day of a period that starts on $start. */
-    public function periodEnd(CarbonImmutable $start, BillingCycle $cycle, int $monthCount): CarbonImmutable
+    public function periodEnd(CarbonImmutable $start, int $months): CarbonImmutable
     {
-        return $start->addMonthsNoOverflow($cycle->months($monthCount))->subDay();
+        return $start->addMonthsNoOverflow($months)->subDay();
     }
 
     /** Number of calendar days from $first to $last, both included. */

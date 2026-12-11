@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\BillingCycle;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use Carbon\CarbonImmutable;
@@ -28,7 +27,6 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property SubscriptionInvoiceStatus $status
  * @property string $plan_name
  * @property list<string> $plan_features
- * @property BillingCycle $billing_cycle
  * @property int $month_count
  * @property int $price_amount
  * @property int $mdr_basis_points
@@ -58,7 +56,6 @@ class SubscriptionInvoice extends Model
         'status',
         'plan_name',
         'plan_features',
-        'billing_cycle',
         'month_count',
         'price_amount',
         'mdr_basis_points',
@@ -80,7 +77,6 @@ class SubscriptionInvoice extends Model
             'type' => SubscriptionInvoiceType::class,
             'status' => SubscriptionInvoiceStatus::class,
             'plan_features' => 'array',
-            'billing_cycle' => BillingCycle::class,
             'month_count' => 'integer',
             'price_amount' => 'integer',
             'mdr_basis_points' => 'integer',

@@ -23,7 +23,6 @@ use App\Support\MatchResultFormSupport;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -661,9 +660,7 @@ class CompetitionLeague extends Page
                 TextInput::make('away_penalty_score')->label('Skor penalti tandang')->numeric()->integer()->minValue(0)
                     ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
                     ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($match, $get, 'events')),
-                FileUpload::make('evidence_path')->label('Foto bukti skor')->image()->disk('lts-private')
-                    ->directory('competition-match-evidence')->visibility('private')
-                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240),
+                MatchResultFormSupport::evidenceUpload(),
             ];
         }
 
@@ -685,9 +682,7 @@ class CompetitionLeague extends Page
                 TextInput::make('away_penalty_score')->label('Skor penalti tandang')->numeric()->integer()->minValue(0)
                     ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
                     ->visible(fn (Get $get): bool => (bool) $get('penalties_played')),
-                FileUpload::make('evidence_path')->label('Foto bukti skor')->image()->disk('lts-private')
-                    ->directory('competition-match-evidence')->visibility('private')
-                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240),
+                MatchResultFormSupport::evidenceUpload(),
                 TextInput::make('discrepancy_reason')->label('Alasan perbedaan skor')->maxLength(5000),
                 Textarea::make('notes')->label('Catatan hasil')->rows(2)->maxLength(5000),
             ];

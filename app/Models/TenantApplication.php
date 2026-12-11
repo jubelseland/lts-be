@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\BillingCycle;
 use App\Support\EmailNormalizer;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -43,7 +42,6 @@ class TenantApplication extends Model
         'reviewed_by',
         'reviewed_at',
         'subscription_plan_id',
-        'billing_cycle',
         'month_count',
     ];
 
@@ -52,7 +50,6 @@ class TenantApplication extends Model
         return [
             'privacy_consent_at' => 'datetime',
             'reviewed_at' => 'datetime',
-            'billing_cycle' => BillingCycle::class,
             'month_count' => 'integer',
         ];
     }

@@ -33,7 +33,7 @@ class PlatformQrisResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedQrCode;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Pembayaran';
 
     protected static ?string $navigationLabel = 'QRIS Platform';
 

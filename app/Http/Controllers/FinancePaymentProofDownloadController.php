@@ -30,8 +30,10 @@ class FinancePaymentProofDownloadController extends Controller
 
         abort_unless($disk->exists($path), 404);
 
+        // Stored proofs are WebP, but older rows still carry the type and name of the upload.
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
         $headers = [
-            'Content-Type' => $attempt->proof_mime_type ?: 'application/octet-stream',
+            'Content-Type' => $extension === 'webp' ? 'image/webp' : ($attempt->proof_mime_type ?: 'application/octet-stream'),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ];
@@ -40,7 +42,7 @@ class FinancePaymentProofDownloadController extends Controller
             return response($disk->get($path) ?? '', 200, $headers);
         }
 
-        return $disk->download($path, $attempt->proof_original_name ?: basename($path), $headers);
+        return $disk->download($path, pathinfo($attempt->proof_original_name ?: basename($path), PATHINFO_FILENAME) . '.' . $extension, $headers);
     }
 
     private function viewerMayOpen(FinancePaymentAttempt $attempt, string $viewer): bool

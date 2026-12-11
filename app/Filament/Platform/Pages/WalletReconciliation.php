@@ -12,14 +12,24 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Throwable;
 use UnitEnum;
 
-class WalletReconciliation extends Page
+class WalletReconciliation extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedScale;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Transaksi';
 
     protected static ?string $navigationLabel = 'Rekonsiliasi Dompet';
 
@@ -27,7 +37,7 @@ class WalletReconciliation extends Page
 
     protected static ?string $slug = 'wallet-reconciliation';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 0;
 
     protected string $view = 'filament.platform.pages.wallet-reconciliation';
 
@@ -37,9 +47,8 @@ class WalletReconciliation extends Page
 
     public ?string $tenantId = null;
 
-    public string $search = '';
-
-    public bool $onlyIssues = false;
+    /** @var array<string, array<string, mixed>> */
+    private array $reports = [];
 
     public function mount(): void
     {
@@ -50,6 +59,58 @@ class WalletReconciliation extends Page
     public function applyPreset(string $preset): void
     {
         [$this->from, $this->until] = static::presetRange($preset) ?? [$this->from, $this->until];
+
+        $this->resetPage($this->getTablePaginationPageName());
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['from', 'until', 'tenantId'], true)) {
+            $this->resetPage($this->getTablePaginationPageName());
+        }
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading('Rincian per SSB')
+            ->description(fn (): string => $this->filteredRows($this->getTableSearch(), $this->onlyIssues())->count()
+                . ' dari ' . count($this->report()['rows']) . ' SSB ditampilkan.')
+            ->records(function (?string $search, ?array $filters, ?string $sortColumn, ?string $sortDirection, int | string $page, int | string $recordsPerPage): LengthAwarePaginator {
+                $rows = $this->filteredRows($search, (bool) ($filters['only_issues']['isActive'] ?? false))
+                    ->when(filled($sortColumn), fn (Collection $rows): Collection => $rows->sortBy($sortColumn, SORT_NATURAL | SORT_FLAG_CASE, $sortDirection === 'desc'));
+
+                return new LengthAwarePaginator($rows->forPage((int) $page, (int) $recordsPerPage), $rows->count(), (int) $recordsPerPage, (int) $page);
+            })
+            ->columns([
+                TextColumn::make('tenant_name')->label('SSB')->weight('medium')->sortable(),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->state(fn (array $record): string => $record['issues'] === [] ? 'Sesuai' : count($record['issues']) . ' temuan')
+                    ->color(fn (array $record): string => $record['issues'] === [] ? 'success' : 'danger')
+                    ->description(fn (array $record): ?string => $record['issues'] === [] ? null : implode(' ', $record['issues']))
+                    ->wrap(),
+                TextColumn::make('payments_count')->label('Pembayaran')->sortable(),
+                $this->moneyColumn('gross_amount', 'Bruto'),
+                $this->moneyColumn('mdr_amount', 'MDR'),
+                $this->moneyColumn('platform_fee_amount', 'Fee platform'),
+                $this->moneyColumn('net_credited', 'Kredit dompet'),
+                $this->moneyColumn('withdrawals_paid', 'Ditransfer'),
+                $this->moneyColumn('withdrawals_held', 'Tertahan'),
+                $this->moneyColumn('balance', 'Saldo')->weight('medium'),
+            ])
+            ->searchable()
+            ->searchPlaceholder('Cari nama SSB...')
+            ->deferFilters(false)
+            ->filters([
+                Filter::make('only_issues')->label('Hanya yang bermasalah')->toggle(),
+            ])
+            ->recordUrl(fn (array $record): ?string => $this->walletUrl($record['wallet_id']))
+            ->contentFooter(fn (): View => view('filament.platform.pages.wallet-reconciliation-totals', [
+                'totals' => $this->totals($this->filteredRows($this->getTableSearch(), $this->onlyIssues())),
+            ]))
+            ->emptyStateHeading(fn (): string => $this->onlyIssues() || filled($this->getTableSearch())
+                ? 'Tidak ada SSB yang cocok dengan pencarian atau filter ini.'
+                : 'Belum ada transaksi dompet.');
     }
 
     /**
@@ -113,18 +174,6 @@ class WalletReconciliation extends Page
         return ($from?->translatedFormat('d M Y') ?? 'Awal') . ' – ' . ($until?->translatedFormat('d M Y') ?? 'Sekarang');
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $rows
-     * @return list<array<string, mixed>>
-     */
-    public function visibleRows(array $rows): array
-    {
-        $search = mb_strtolower(trim($this->search));
-
-        return array_values(array_filter($rows, fn (array $row): bool => (! $this->onlyIssues || $row['issues'] !== [])
-            && ($search === '' || str_contains(mb_strtolower((string) $row['tenant_name']), $search))));
-    }
-
     public function walletUrl(?string $walletId): ?string
     {
         return $walletId === null ? null : SsbWalletResource::getUrl('view', ['record' => $walletId]);
@@ -183,7 +232,7 @@ class WalletReconciliation extends Page
             TenantTimezone::DEFAULT,
         );
 
-        return app(WalletReconciliationService::class)->report(
+        return $this->reports["{$this->from}|{$this->until}|{$this->tenantId}"] ??= app(WalletReconciliationService::class)->report(
             $bounds['from'],
             $bounds['until'],
             filled($this->tenantId) ? $this->tenantId : null,
@@ -203,6 +252,50 @@ class WalletReconciliation extends Page
                     'tenant_id' => $this->tenantId,
                 ])), shouldOpenInNewTab: true),
         ];
+    }
+
+    /** @return Collection<string, array<string, mixed>> */
+    private function filteredRows(?string $search, bool $onlyIssues): Collection
+    {
+        $search = mb_strtolower(trim((string) $search));
+
+        return collect($this->report()['rows'])
+            ->filter(fn (array $row): bool => (! $onlyIssues || $row['issues'] !== [])
+                && ($search === '' || str_contains(mb_strtolower((string) $row['tenant_name']), $search)))
+            ->keyBy('tenant_id');
+    }
+
+    private function onlyIssues(): bool
+    {
+        return (bool) ($this->tableFilters['only_issues']['isActive'] ?? false);
+    }
+
+    /**
+     * @param  Collection<string, array<string, mixed>>  $rows
+     * @return array<string, string>
+     */
+    private function totals(Collection $rows): array
+    {
+        $money = fn (string $key): string => RupiahFormatter::format((int) $rows->sum($key));
+
+        return [
+            'tenant_name' => 'Total (' . $rows->count() . ' SSB)',
+            'payments_count' => (string) $rows->sum('payments_count'),
+            'gross_amount' => $money('gross_amount'),
+            'mdr_amount' => $money('mdr_amount'),
+            'platform_fee_amount' => $money('platform_fee_amount'),
+            'net_credited' => $money('net_credited'),
+            'withdrawals_paid' => $money('withdrawals_paid'),
+            'withdrawals_held' => $money('withdrawals_held'),
+            'balance' => $money('balance'),
+        ];
+    }
+
+    private function moneyColumn(string $name, string $label): TextColumn
+    {
+        return TextColumn::make($name)->label($label)
+            ->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state))
+            ->sortable();
     }
 
     private function parseDate(?string $value): ?CarbonImmutable

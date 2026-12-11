@@ -35,7 +35,6 @@ class SubscriptionPaymentProofFactory extends Factory
             'invoice_id' => SubscriptionInvoice::factory()->state([
                 'subscription_id' => $subscription->getKey(),
                 'plan_id' => $subscription->plan_id,
-                'billing_cycle' => $subscription->billing_cycle,
                 'month_count' => $subscription->month_count,
                 'status' => SubscriptionInvoiceStatus::PendingVerification,
                 'price_amount' => $price,

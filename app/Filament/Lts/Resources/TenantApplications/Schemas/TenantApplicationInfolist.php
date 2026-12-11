@@ -2,7 +2,6 @@
 
 namespace App\Filament\Lts\Resources\TenantApplications\Schemas;
 
-use App\Enums\BillingCycle;
 use App\Models\TenantApplication;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -42,9 +41,7 @@ class TenantApplicationInfolist
             Section::make('Paket langganan')
                 ->schema([
                     TextEntry::make('subscriptionPlan.name')->label('Paket'),
-                    TextEntry::make('billing_cycle')->label('Siklus'),
-                    TextEntry::make('month_count')->label('Jumlah bulan')
-                        ->visible(fn (TenantApplication $record): bool => $record->billing_cycle === BillingCycle::Monthly),
+                    TextEntry::make('month_count')->label('Siklus')->suffix(' bulan'),
                 ])
                 ->columns(3)
                 ->visible(fn (TenantApplication $record): bool => $record->subscription_plan_id !== null),

@@ -9,6 +9,7 @@ use App\Models\PlatformQris;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPaymentProof;
+use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\ImageStorage;
@@ -69,8 +70,8 @@ final class SubscriptionPaymentService
                     'platform_qris_id' => $qris->getKey(),
                     'proof_path' => $storedPath,
                     'proof_original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'proof_mime_type' => $file->getMimeType() ?: 'application/octet-stream',
-                    'proof_file_size' => (int) $file->getSize(),
+                    'proof_mime_type' => 'image/webp',
+                    'proof_file_size' => $disk->size($storedPath),
                     'status' => SubscriptionPaymentProof::STATUS_PENDING,
                     'submitted_by_user_id' => $user->getKey(),
                 ]);
@@ -86,6 +87,29 @@ final class SubscriptionPaymentService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Upgrade and pay in one step, so an upgrade is only billed once its proof is in. Nothing changes
+     * when the total differs from the one the admin was shown.
+     */
+    public function submitUpgrade(
+        User $user,
+        TenantSubscription $subscription,
+        SubscriptionPlan $plan,
+        int $months,
+        int $expectedTotal,
+        UploadedFile $file,
+    ): SubscriptionPaymentProof {
+        return DB::transaction(function () use ($user, $subscription, $plan, $months, $expectedTotal, $file): SubscriptionPaymentProof {
+            $invoice = $this->subscriptions->changePlan($subscription, $plan, $months, $user);
+
+            if ($invoice === null || $invoice->total_amount !== $expectedTotal) {
+                throw ValidationException::withMessages(['proof' => 'Harga paket atau biaya QRIS baru saja berubah. Periksa total terbaru, lalu unggah lagi.']);
+            }
+
+            return $this->submit($user, $invoice, $file);
+        });
     }
 
     /** Accept a payment and move the subscription into the period it paid for. */
@@ -104,7 +128,7 @@ final class SubscriptionPaymentService
             $isUpgrade = $invoice->type === SubscriptionInvoiceType::Upgrade;
 
             $start = $isUpgrade || $this->access->hasLapsed($activeUntil, $lockedProof->created_at) ? $today : $activeUntil->addDay();
-            $end = $this->calculator->periodEnd($start, $invoice->billing_cycle, $invoice->month_count);
+            $end = $this->calculator->periodEnd($start, $invoice->month_count);
             $bonusDays = 0;
 
             if ($isUpgrade) {
@@ -114,7 +138,6 @@ final class SubscriptionPaymentService
 
             // A change scheduled after this invoice was issued stays for the next one.
             $appliesSchedule = $isUpgrade || ($invoice->plan_id === $subscription->next_plan_id
-                && $invoice->billing_cycle === $subscription->next_billing_cycle
                 && $invoice->month_count === $subscription->next_month_count);
 
             // The period carrying a value begins where the paid time does, so free days before it keep none.
@@ -124,13 +147,12 @@ final class SubscriptionPaymentService
 
             $subscription->fill([
                 'plan_id' => $invoice->plan_id,
-                'billing_cycle' => $invoice->billing_cycle,
                 'month_count' => $invoice->month_count,
                 'period_starts_on' => $periodStart,
                 'active_until' => $end,
                 'period_value' => $invoice->price_amount + $carried,
                 'trial_ends_on' => null,
-                ...($appliesSchedule ? ['next_plan_id' => null, 'next_billing_cycle' => null, 'next_month_count' => null] : []),
+                ...($appliesSchedule ? ['next_plan_id' => null, 'next_month_count' => null] : []),
             ])->save();
 
             $invoice->update([

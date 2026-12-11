@@ -2,3 +2,10 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+
+/* Six cards sit better as two rows of three than as four and two. */
+@media (min-width: 1101px) {
+    .fi-panel-platform .fi-resource-tenant-subscriptions .ssb-student-summary__grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}

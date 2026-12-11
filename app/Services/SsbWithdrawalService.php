@@ -13,7 +13,6 @@ use App\Support\ImageStorage;
 use App\Support\RupiahFormatter;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -328,12 +327,14 @@ final class SsbWithdrawalService
         });
     }
 
-    public function markPaid(PlatformUser $reviewer, SsbWithdrawal $withdrawal, UploadedFile $proof, string $reference, Carbon $paidAt): SsbWithdrawal
+    public function markPaid(PlatformUser $reviewer, SsbWithdrawal $withdrawal, UploadedFile $proof, ?string $notes = null): SsbWithdrawal
     {
         $this->assertReviewer($reviewer);
 
-        if (trim($reference) === '' || mb_strlen($reference) > 180) {
-            throw new ApiException('TRANSFER_REFERENCE_REQUIRED', 'Referensi transfer wajib diisi (maksimal 180 karakter).', 422);
+        $notes = trim((string) $notes);
+
+        if (mb_strlen($notes) > 1000) {
+            throw new ApiException('TRANSFER_NOTES_TOO_LONG', 'Catatan maksimal 1000 karakter.', 422);
         }
 
         if (! in_array($proof->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true) || ! $proof->isValid()
@@ -345,7 +346,7 @@ final class SsbWithdrawalService
         $disk = Storage::disk('s3');
 
         try {
-            $paid = DB::transaction(function () use ($reviewer, $withdrawal, $proof, $reference, $paidAt, $disk, &$storedPath): SsbWithdrawal {
+            $paid = DB::transaction(function () use ($reviewer, $withdrawal, $proof, $notes, $disk, &$storedPath): SsbWithdrawal {
                 $locked = SsbWithdrawal::query()->whereKey($withdrawal->getKey())->lockForUpdate()->firstOrFail();
                 $this->assertRequested($locked);
 
@@ -359,12 +360,12 @@ final class SsbWithdrawalService
                     'status' => SsbWithdrawal::STATUS_PAID,
                     'reviewed_by_platform_user_id' => $reviewer->getKey(),
                     'reviewed_at' => now(),
-                    'paid_at' => $paidAt,
-                    'transfer_reference' => trim($reference),
+                    'paid_at' => now(),
+                    'notes' => $notes === '' ? null : $notes,
                     'transfer_proof_path' => $storedPath,
                     'transfer_proof_original_name' => mb_substr($proof->getClientOriginalName(), 0, 255),
-                    'transfer_proof_mime_type' => $proof->getMimeType(),
-                    'transfer_proof_file_size' => (int) $proof->getSize(),
+                    'transfer_proof_mime_type' => 'image/webp',
+                    'transfer_proof_file_size' => $disk->size($storedPath),
                 ])->save();
 
                 return $locked;

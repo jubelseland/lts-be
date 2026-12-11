@@ -9,9 +9,11 @@ use App\Filament\Platform\Resources\SubscriptionPlans\Pages\ManageSubscriptionPl
 use App\Models\SubscriptionPlan;
 use App\Support\RupiahFormatter;
 use BackedEnum;
+use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -19,6 +21,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -63,8 +66,6 @@ class SubscriptionPlanResource extends PlatformResource
                         ->unique(ignoreRecord: true),
                     TextInput::make('sort_order')->label('Urutan')->numeric()->integer()->minValue(0)->maxValue(65535)->default(0)->required(),
                     Textarea::make('description')->label('Deskripsi (opsional)')->rows(2)->maxLength(500)->columnSpanFull(),
-                    static::priceInput('monthly_price', 'Harga per bulan'),
-                    static::priceInput('yearly_price', 'Harga per tahun'),
                     TextInput::make('trial_days')
                         ->label('Lama trial (hari)')
                         ->helperText('0 berarti tanpa trial.')
@@ -76,8 +77,16 @@ class SubscriptionPlanResource extends PlatformResource
                         ->required(),
                     Toggle::make('is_active')->label('Aktif')->default(true),
                     Toggle::make('is_public')->label('Tampil di pendaftaran SSB')->default(false)->live(),
+                    Toggle::make('is_featured')
+                        ->label('Paket rekomendasi')
+                        ->helperText('Ditonjolkan di kartu paket. Hanya satu paket.')
+                        ->default(false),
                 ])
                 ->columns(2)
+                ->columnSpanFull(),
+            Section::make('Siklus langganan')
+                ->description('Tiap baris adalah satu pilihan bayar untuk SSB: lama siklus dan harga sekali tagih.')
+                ->schema([static::cycleRepeater()])
                 ->columnSpanFull(),
             Section::make('Modul')
                 ->description('Perubahan checklist langsung berlaku untuk semua SSB yang memakai paket ini.')
@@ -101,14 +110,21 @@ class SubscriptionPlanResource extends PlatformResource
         return $table
             ->columns([
                 TextColumn::make('name')->label('Nama paket')->searchable(),
-                TextColumn::make('monthly_price')->label('Per bulan')->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state)),
-                TextColumn::make('yearly_price')->label('Per tahun')->formatStateUsing(fn (int $state): string => RupiahFormatter::format($state)),
+                TextColumn::make('cycle_prices')
+                    ->label('Siklus dan harga')
+                    ->state(fn (SubscriptionPlan $record): array => collect($record->priceList())
+                        ->map(fn (int $price, int $months): string => "{$months} bulan: " . RupiahFormatter::format($price))
+                        ->values()
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->placeholder('Belum ada siklus'),
                 TextColumn::make('trial_days')->label('Trial')->suffix(' hari'),
                 TextColumn::make('features')
                     ->label('Jumlah modul')
                     ->state(fn (SubscriptionPlan $record): int => count($record->features)),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 IconColumn::make('is_public')->label('Di pendaftaran')->boolean(),
+                IconColumn::make('is_featured')->label('Rekomendasi')->boolean(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('name'))
             ->recordActions([
@@ -123,16 +139,44 @@ class SubscriptionPlanResource extends PlatformResource
         return ['index' => ManageSubscriptionPlans::route('/')];
     }
 
-    private static function priceInput(string $name, string $label): TextInput
+    private static function cycleRepeater(): Repeater
     {
-        return TextInput::make($name)
-            ->label($label)
-            ->prefix('Rp')
-            ->numeric()
-            ->integer()
-            ->minValue(fn (Get $get): int => $get('is_public') ? 1 : 0)
-            ->maxValue(1_000_000_000)
-            ->default(0)
-            ->required();
+        return Repeater::make('cycles')
+            ->hiddenLabel()
+            ->schema([
+                TextInput::make('months')
+                    ->label('Lama siklus')
+                    ->suffix('bulan')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(SubscriptionPlan::MAX_CYCLE_MONTHS)
+                    ->distinct()
+                    ->required(),
+                TextInput::make('price')
+                    ->label('Harga per siklus')
+                    ->prefix('Rp')
+                    // A number input cannot show thousand separators, so this stays a text input.
+                    ->integer()
+                    ->type('text')
+                    ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
+                    ->stripCharacters('.')
+                    ->minValue(fn (Get $get): int => $get('../../is_public') ? 1 : 0)
+                    ->maxValue(1_000_000_000)
+                    ->required(),
+            ])
+            ->columns(2)
+            ->default([])
+            ->reorderable(false)
+            ->addActionLabel('Tambah siklus')
+            ->required(fn (Get $get): bool => (bool) $get('is_public'))
+            ->rule(fn (?SubscriptionPlan $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                $kept = collect($value)->pluck('months')->map(fn (mixed $months): int => (int) $months);
+                $missing = collect($record?->monthsInUse() ?? [])->intersect($record?->cycleMonths() ?? [])->diff($kept);
+
+                if ($missing->isNotEmpty()) {
+                    $fail('Siklus ' . $missing->implode(', ') . ' bulan masih dipakai SSB. Pindahkan SSB itu ke siklus lain dulu.');
+                }
+            });
     }
 }

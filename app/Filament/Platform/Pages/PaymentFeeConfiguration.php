@@ -59,7 +59,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Pembayaran';
 
     protected static ?string $navigationLabel = 'Konfigurasi Biaya Pembayaran dan Penarikan';
 
@@ -67,7 +67,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
 
     protected static ?string $slug = 'payment-fee-policies';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     public const int MAX_WITHDRAWAL_AMOUNT = 1_000_000_000;
 
@@ -122,7 +122,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                     Group::make(static::flowFields(PaymentFeePurpose::Competition))->statePath('competition'),
                                 ]),
                             Section::make('Langganan SSB (SSB → Platform)')
-                                ->description('Pembayaran QRIS invoice langganan. Hanya MDR yang berlaku, tanpa biaya platform tambahan.')
+                                ->description('Pembayaran QRIS invoice langganan. Hanya MDR yang berlaku, tanpa biaya platform tambahan. Tagihan yang belum dibayar ikut dihitung ulang saat disimpan.')
                                 ->icon(Heroicon::OutlinedCube)
                                 ->visible(fn (): bool => static::managesSubscriptionFees())
                                 ->schema([

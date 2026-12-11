@@ -17,10 +17,8 @@ use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -34,7 +32,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use UnitEnum;
 
 class SsbWithdrawalResource extends PlatformResource
@@ -45,7 +42,7 @@ class SsbWithdrawalResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Transaksi';
 
     protected static ?string $navigationLabel = 'Penarikan Dana SSB';
 
@@ -53,7 +50,7 @@ class SsbWithdrawalResource extends PlatformResource
 
     protected static ?string $pluralModelLabel = 'penarikan dana';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 3;
 
     public static function form(Schema $schema): Schema
     {
@@ -92,11 +89,11 @@ class SsbWithdrawalResource extends PlatformResource
                         default => 'gray',
                     }),
                 TextColumn::make('paid_at')->label('Ditransfer')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->placeholder('—'),
-                TextColumn::make('transfer_reference')->label('Referensi')->placeholder('—')->toggleable(),
+                TextColumn::make('notes')->label('Catatan')->placeholder('—')->wrap()->toggleable(),
                 TextColumn::make('rejection_reason')->label('Alasan penolakan')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->deferFilters(false)
-            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersLayout(FiltersLayout::Hidden)
             ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
             ->filters([
                 SelectFilter::make('tenant_id')->label('SSB')
@@ -119,13 +116,13 @@ class SsbWithdrawalResource extends PlatformResource
                     ->modalHeading('Konfirmasi transfer ke SSB')
                     ->modalDescription(fn (SsbWithdrawal $record): string => 'Transfer ' . RupiahFormatter::format($record->amount) . ' ke ' . $record->bank_name . ' ' . $record->account_number . ' a.n. ' . $record->account_holder_name . ', lalu unggah bukti transfer.')
                     ->schema([
-                        TextInput::make('transfer_reference')->label('Referensi transfer')->required()->maxLength(180),
-                        DateTimePicker::make('paid_at')->label('Waktu transfer (WIB)')->timezone(TenantTimezone::DEFAULT)->default(now())->maxDate(fn () => now(TenantTimezone::DEFAULT)->addMinute())->required(),
                         FileUpload::make('proof')->label('Bukti transfer')->image()
+                            ->helperText('Foto atau tangkapan layar JPG, PNG, atau WebP, maksimal ' . ImageStorage::MAX_SIZE_KB / 1024 . ' MB (PDF tidak didukung). Pastikan nominal, tanggal, dan rekening tujuan terbaca.')
                             ->storeFiles(false)
                             ->maxSize(ImageStorage::MAX_SIZE_KB)
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->required(),
+                        Textarea::make('notes')->label('Catatan (opsional)')->maxLength(1000)->rows(3),
                     ])
                     ->visible(fn (SsbWithdrawal $record): bool => $record->isRequested())
                     ->action(fn (array $data, SsbWithdrawal $record) => static::guarded(function () use ($data, $record): void {
@@ -139,8 +136,7 @@ class SsbWithdrawalResource extends PlatformResource
                             static::reviewer(),
                             $record,
                             $proof,
-                            (string) $data['transfer_reference'],
-                            Carbon::parse($data['paid_at']),
+                            $data['notes'] ?? null,
                         );
                         Notification::make()->success()->title('Penarikan ditandai sudah ditransfer')->send();
                     })),

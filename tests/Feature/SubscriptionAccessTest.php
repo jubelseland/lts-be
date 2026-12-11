@@ -132,7 +132,7 @@ it('warns inside the panel when the subscription is about to end', function (str
     $subscription = subscriptionEndingOn($activeUntil);
 
     $response = $this->actingAs(subscriptionAdmin($subscription->tenant_id, $role))
-        ->get(route('filament.ssb.pages.paket'))
+        ->get(route($role === 'admin' ? 'filament.ssb.pages.dashboard' : 'filament.ssb.pages.paket'))
         ->assertOk();
 
     $expected === null
@@ -144,6 +144,17 @@ it('warns inside the panel when the subscription is about to end', function (str
     'staff, ending soon' => ['pelatih', '2026-12-14', 'Hubungi admin SSB'],
     'admin, plenty of time' => ['admin', '2027-01-30', null],
 ]);
+
+it('leaves the banner off the admin own plan page', function (): void {
+    enableSubscriptionBilling();
+    CarbonImmutable::setTestNow('2026-12-11 03:00:00');
+    $subscription = subscriptionEndingOn('2026-12-14');
+
+    $this->actingAs(subscriptionAdmin($subscription->tenant_id))
+        ->get(route('filament.ssb.pages.paket'))
+        ->assertOk()
+        ->assertDontSee('data-subscription-banner', false);
+});
 
 it('lets Platform set the reminder and grace days', function (): void {
     enableSubscriptionBilling();
@@ -188,7 +199,7 @@ it('hides the settings page in dedicated mode', function (): void {
 it('never locks an SSB that cannot be billed', function (?string $activeUntil): void {
     enableSubscriptionBilling();
     CarbonImmutable::setTestNow('2026-12-11 03:00:00');
-    $free = SubscriptionPlan::factory()->create(['monthly_price' => 0, 'yearly_price' => 0]);
+    $free = SubscriptionPlan::factory()->create(['cycles' => []]);
     $subscription = subscriptionEndingOn($activeUntil, ['plan_id' => $free->id]);
     $access = app(SubscriptionAccess::class);
 
@@ -201,7 +212,7 @@ it('still locks while there is a bill the SSB can pay', function (): void {
     CarbonImmutable::setTestNow('2026-12-11 03:00:00');
     $subscription = subscriptionEndingOn('2026-11-30');
     app(SubscriptionInvoiceService::class)->issueRenewal($subscription);
-    $subscription->plan->update(['monthly_price' => 0]);
+    $subscription->plan->update(['cycles' => cycles([1 => 0])]);
 
     expect(app(SubscriptionAccess::class)->isLocked($subscription->tenant->refresh()))->toBeTrue();
 });

@@ -21,6 +21,17 @@ uses(TestCase::class, RefreshDatabase::class)
 uses(TestCase::class)->in('Integration');
 uses(TestCase::class)->in('Unit');
 
+/**
+ * The billing cycles of a plan, written as [months => price].
+ *
+ * @param  array<int, int>  $prices
+ * @return list<array{months: int, price: int}>
+ */
+function cycles(array $prices): array
+{
+    return array_map(fn (int $months, int $price): array => ['months' => $months, 'price' => $price], array_keys($prices), $prices);
+}
+
 function enableSubscriptionBilling(): void
 {
     PlatformSetting::query()->whereKey(1)->update([

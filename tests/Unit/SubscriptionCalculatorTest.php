@@ -1,16 +1,15 @@
 <?php
 
-use App\Enums\BillingCycle;
 use App\Services\SubscriptionCalculator;
 use Carbon\CarbonImmutable;
 
-it('ends a period the day before the same date next month without overflowing', function (string $start, BillingCycle $cycle, int $count, string $end): void {
-    expect((new SubscriptionCalculator)->periodEnd(CarbonImmutable::parse($start), $cycle, $count)->toDateString())->toBe($end);
+it('ends a period the day before the same date next month without overflowing', function (string $start, int $months, string $end): void {
+    expect((new SubscriptionCalculator)->periodEnd(CarbonImmutable::parse($start), $months)->toDateString())->toBe($end);
 })->with([
-    'one month' => ['2026-12-11', BillingCycle::Monthly, 1, '2027-01-10'],
-    'three months' => ['2026-12-11', BillingCycle::Monthly, 3, '2027-03-10'],
-    'end of january' => ['2027-01-31', BillingCycle::Monthly, 1, '2027-02-27'],
-    'one year' => ['2026-12-11', BillingCycle::Yearly, 1, '2027-12-10'],
+    'one month' => ['2026-12-11', 1, '2027-01-10'],
+    'three months' => ['2026-12-11', 3, '2027-03-10'],
+    'end of january' => ['2027-01-31', 1, '2027-02-27'],
+    'one year' => ['2026-12-11', 12, '2027-12-10'],
 ]);
 
 it('values the unused days of a period, rounded down', function (): void {

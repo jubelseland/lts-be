@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\BillingCycle;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
@@ -22,7 +21,6 @@ class TenantSubscriptionFactory extends Factory
         return [
             'tenant_id' => Tenant::factory(),
             'plan_id' => SubscriptionPlan::factory(),
-            'billing_cycle' => BillingCycle::Monthly,
             'month_count' => 1,
             'period_starts_on' => $today->toDateString(),
             'active_until' => $today->addDays(29)->toDateString(),

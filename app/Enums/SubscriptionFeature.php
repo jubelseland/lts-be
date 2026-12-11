@@ -44,6 +44,50 @@ enum SubscriptionFeature: string implements HasDescription, HasLabel
         };
     }
 
+    public function getIcon(): string
+    {
+        return match ($this) {
+            self::Students => 'heroicon-o-user-group',
+            self::Personnel => 'heroicon-o-identification',
+            self::Training => 'heroicon-o-calendar-days',
+            self::StudentBilling => 'heroicon-o-banknotes',
+            self::Competition => 'heroicon-o-trophy',
+            self::Announcement => 'heroicon-o-megaphone',
+            self::PersonnelAttendance => 'heroicon-o-clock',
+            self::Achievement => 'heroicon-o-academic-cap',
+            self::AdvancedFinance => 'heroicon-o-calculator',
+            self::PublicContent => 'heroicon-o-globe-alt',
+            self::Marketplace => 'heroicon-o-shopping-bag',
+            self::Tournament => 'heroicon-o-flag',
+            self::Health => 'heroicon-o-heart',
+        };
+    }
+
+    /**
+     * What the module holds, listed on the plan cards. Name only what an SSB can really open, on the
+     * dashboard or in the app.
+     *
+     * @return list<string>
+     */
+    public function getPoints(): array
+    {
+        return match ($this) {
+            self::Students => ['Biodata siswa, wali, dan dokumen', 'Kelompok usia dan tim', 'Riwayat perpindahan tim', 'Impor dan ekspor data Excel'],
+            self::Personnel => ['Data official dan pelatih', 'Penugasan pelatih per tim', 'Riwayat penugasan pelatih'],
+            self::Training => ['Jadwal latihan, bisa dibuat massal', 'Kalender dan periode akademik', 'Absensi siswa dengan scan QR', 'Sesi latihan di aplikasi pelatih'],
+            self::StudentBilling => ['Tagihan sekali bayar dan berkala', 'Pembayaran QRIS dari aplikasi siswa', 'Riwayat pembayaran', 'Kuitansi PDF'],
+            self::Competition => ['Daftar kompetisi yang dibuka', 'Pendaftaran tim dan pemain', 'Biaya pendaftaran lewat QRIS', 'Riwayat pendaftaran'],
+            self::Announcement => ['Pengumuman untuk anggota SSB', 'Tampil di aplikasi siswa dan pelatih'],
+            self::PersonnelAttendance => ['Absensi masuk dan pulang official serta pelatih', 'Pengajuan izin siswa', 'Pengajuan izin official dan pelatih', 'Persetujuan izin'],
+            self::Achievement => ['Rapor perkembangan siswa', 'Daftar dan jenis prestasi', 'Aturan kenaikan tim tahunan', 'Unduh rapor di aplikasi siswa'],
+            self::AdvancedFinance => ['Program beasiswa', 'Daftar penerima beasiswa', 'Ekspor data penerima'],
+            self::PublicContent => ['Profil SSB di website publik', 'Galeri foto', 'Banner beranda'],
+            self::Marketplace => ['Produk dan kategori', 'Riwayat pesanan', 'QRIS toko sendiri'],
+            self::Tournament => ['Info turnamen di aplikasi pelatih dan siswa', 'Daftar tim peserta', 'Jadwal pertandingan'],
+            self::Health => ['Riwayat cedera siswa', 'Persetujuan laporan cedera oleh pelatih', 'Info cedera di aplikasi siswa'],
+        };
+    }
+
     public function getDescription(): string
     {
         return match ($this) {

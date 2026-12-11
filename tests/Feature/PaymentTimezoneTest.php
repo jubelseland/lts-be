@@ -39,41 +39,34 @@ function tzWithdrawal(Tenant $tenant): SsbWithdrawal
     return app(SsbWithdrawalService::class)->request($admin, 100_000);
 }
 
-it('reads the withdrawal transfer time a Platform admin types as Western Indonesia Time', function (): void {
+it('records the withdrawal transfer time at confirmation and shows it in Western Indonesia Time', function (): void {
     $this->travelTo('2026-12-11 03:00:00');
     $withdrawal = tzWithdrawal($this->tenant);
 
     Livewire::test(ListSsbWithdrawals::class)
-        ->mountAction(TestAction::make('markPaid')->table($withdrawal))
-        ->tap(fn ($page) => expect($page->get('mountedActions.0.data.paid_at'))->toBe('2026-12-11 10:00:00'));
-
-    Livewire::test(ListSsbWithdrawals::class)
         ->callAction(TestAction::make('markPaid')->table($withdrawal), [
-            'transfer_reference' => 'TRF-WIB',
-            'paid_at' => '2026-12-11 09:55:00',
             'proof' => UploadedFile::fake()->image('transfer.png'),
         ])
         ->assertHasNoActionErrors()
         ->assertNotified('Penarikan ditandai sudah ditransfer');
 
-    expect($withdrawal->refresh()->paid_at->toDateTimeString())->toBe('2026-12-11 02:55:00');
+    expect($withdrawal->refresh()->paid_at->toDateTimeString())->toBe('2026-12-11 03:00:00');
 
     Livewire::test(ListSsbWithdrawals::class)
         ->set('activeTab', 'all')
-        ->assertTableColumnFormattedStateSet('paid_at', '11 Des 2026 09:55', $withdrawal);
+        ->assertTableColumnFormattedStateSet('paid_at', '11 Des 2026 10:00', $withdrawal);
 });
 
-it('rejects a withdrawal transfer time that is still in the future in Western Indonesia Time', function (): void {
-    $this->travelTo('2026-12-11 03:00:00');
+it('asks only for a transfer proof and an optional note when confirming a withdrawal', function (): void {
     $withdrawal = tzWithdrawal($this->tenant);
 
     Livewire::test(ListSsbWithdrawals::class)
-        ->callAction(TestAction::make('markPaid')->table($withdrawal), [
-            'transfer_reference' => 'TRF-FUTURE',
-            'paid_at' => '2026-12-11 11:00:00',
-            'proof' => UploadedFile::fake()->image('transfer.png'),
-        ])
-        ->assertHasActionErrors(['paid_at']);
+        ->mountAction(TestAction::make('markPaid')->table($withdrawal))
+        ->tap(fn ($page) => expect(array_keys($page->get('mountedActions.0.data')))->toBe(['proof', 'notes']))
+        ->tap(fn ($page) => expect($page->instance()->getSchema('mountedActionSchema0')->toHtml())->toContain('JPG, PNG, atau WebP, maksimal 5 MB'))
+        ->callMountedAction()
+        ->assertHasActionErrors(['proof' => 'required'])
+        ->assertHasNoActionErrors(['notes']);
 });
 
 it('counts a submission made just after midnight in Jakarta as submitted today', function (): void {

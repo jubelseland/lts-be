@@ -1,10 +1,10 @@
 <?php
 
 use App\Actions\TenantApplications\ReviewTenantApplication;
-use App\Enums\BillingCycle;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Filament\Platform\Resources\TenantSubscriptions\Pages\ListTenantSubscriptions;
 use App\Filament\Platform\Resources\TenantSubscriptions\TenantSubscriptionResource;
+use App\Models\PaymentFeePolicy;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
@@ -34,7 +34,7 @@ function listTenantSubscriptions(): mixed
 it('creates the trial subscription when LTS approves the application', function (): void {
     enableSubscriptionBilling();
     $plan = SubscriptionPlan::factory()->create(['trial_days' => 14, 'is_public' => true]);
-    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'billing_cycle' => 'monthly', 'month_count' => 3]);
+    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'month_count' => 3]);
 
     $subscription = approveSubscriptionApplication($application);
 
@@ -50,7 +50,7 @@ it('approves an application without creating a subscription when it has no plan 
         enableSubscriptionBilling();
     }
     $plan = SubscriptionPlan::factory()->create();
-    $application = makeTenantApplication($withPlan ? ['subscription_plan_id' => $plan->id, 'billing_cycle' => 'yearly'] : []);
+    $application = makeTenantApplication($withPlan ? ['subscription_plan_id' => $plan->id, 'month_count' => 12] : []);
 
     expect(approveSubscriptionApplication($application))->toBeNull();
 })->with([
@@ -58,10 +58,10 @@ it('approves an application without creating a subscription when it has no plan 
     'dedicated with a chosen plan' => [false, true],
 ]);
 
-it('shows the public plans on the signup page and stores the choice', function (): void {
+it('shows the public plans first and the form only after one is chosen', function (): void {
     enableSubscriptionBilling();
     seedTenantApplicationRegionData();
-    $plan = SubscriptionPlan::factory()->create(['name' => 'Paket Prestasi', 'trial_days' => 14]);
+    $plan = SubscriptionPlan::factory()->create(['name' => 'Paket Prestasi', 'trial_days' => 14, 'cycles' => cycles([1 => 150_000, 3 => 400_000, 12 => 1_500_000])]);
     SubscriptionPlan::factory()->create(['name' => 'Paket Rahasia', 'is_public' => false]);
     SubscriptionPlan::factory()->create(['name' => 'Paket Lama', 'is_active' => false]);
 
@@ -69,36 +69,102 @@ it('shows the public plans on the signup page and stores the choice', function (
         ->assertOk()
         ->assertSee('Pilih paket')
         ->assertSee('Paket Prestasi')
+        ->assertSee('Rp150.000')
+        ->assertSee('Rp1.500.000')
+        ->assertSee('Rp400.000')
+        ->assertSee('Hemat Rp50.000')
+        ->assertSee('Hemat Rp300.000')
+        ->assertSee('3 bulan')
         ->assertSee('Trial 14 hari')
-        ->assertSee('name="billing_cycle"', false)
-        ->assertSee('name="month_count"', false)
+        ->assertSee('name="paket" value="' . $plan->id . '"', false)
+        ->assertDontSee('name="academy_name"', false)
         ->assertDontSee('Paket Rahasia')
         ->assertDontSee('Paket Lama');
 
+    $this->get(route('tenant-applications.create', ['paket' => $plan->id]))
+        ->assertOk()
+        ->assertSee('Paket Prestasi')
+        ->assertSee('Ganti paket')
+        ->assertSee('name="academy_name"', false)
+        ->assertSee('name="subscription_plan_id" value="' . $plan->id . '"', false)
+        ->assertSee('name="month_count" value="1"', false)
+        ->assertSee('name="month_count" value="3"', false)
+        ->assertSee('name="month_count" value="12"', false)
+        ->assertDontSee('name="billing_cycle"', false)
+        ->assertDontSee('type="number"', false);
+
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
         'subscription_plan_id' => $plan->id,
-        'billing_cycle' => 'monthly',
         'month_count' => '3',
     ]))->assertRedirect(route('tenant-applications.submitted'));
 
     $application = TenantApplication::query()->sole();
     expect($application->subscription_plan_id)->toBe($plan->id)
-        ->and($application->billing_cycle)->toBe(BillingCycle::Monthly)
         ->and($application->month_count)->toBe(3);
 });
 
-it('does not need a month count for a yearly choice', function (): void {
+it('carries the cycle chosen on the plan cards into the form', function (): void {
+    enableSubscriptionBilling();
+    $plan = SubscriptionPlan::factory()->create();
+
+    $content = $this->get(route('tenant-applications.create', ['paket' => $plan->id, 'siklus' => 12]))->assertOk()->getContent();
+
+    expect($content)->toMatch('/name="month_count" value="12"[^>]*\schecked/')
+        ->not->toMatch('/name="month_count" value="1"[^>]*\schecked/');
+});
+
+it('shows the plans again when the chosen one is not offered', function (mixed $chosen, mixed $cycle): void {
+    enableSubscriptionBilling();
+    SubscriptionPlan::factory()->create(['name' => 'Paket Prestasi']);
+    $hidden = SubscriptionPlan::factory()->create(['is_public' => false]);
+
+    $this->get(route('tenant-applications.create', ['paket' => $chosen ?? $hidden->id, 'siklus' => $cycle]))
+        ->assertOk()
+        ->assertSee('Paket Prestasi')
+        ->assertDontSee('name="academy_name"', false);
+})->with([
+    'a hidden plan' => [null, 1],
+    'an unknown plan' => ['nope', 'weekly'],
+    'a tampered query' => [['nope'], ['12']],
+]);
+
+it('returns to the form with the errors after a failed submission', function (): void {
     enableSubscriptionBilling();
     seedTenantApplicationRegionData();
     $plan = SubscriptionPlan::factory()->create();
 
-    $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
-        'subscription_plan_id' => $plan->id,
-        'billing_cycle' => 'yearly',
-        'month_count' => '5',
-    ]))->assertRedirect(route('tenant-applications.submitted'));
+    $this->from(route('tenant-applications.create'))
+        ->followingRedirects()
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+            'subscription_plan_id' => $plan->id,
+            'month_count' => 7,
+        ]))
+        ->assertSee('Periksa kembali')
+        ->assertSee('name="academy_name"', false);
+});
 
-    expect(TenantApplication::query()->sole()->month_count)->toBeNull();
+it('marks only the plan Platform recommends and says what it adds', function (): void {
+    enableSubscriptionBilling();
+    SubscriptionPlan::factory()->create(['name' => 'Paket Dasar', 'features' => ['students'], 'sort_order' => 1]);
+    $bigger = SubscriptionPlan::factory()->create(['name' => 'Paket Juara', 'features' => ['students', 'marketplace'], 'sort_order' => 2]);
+
+    $this->get(route('tenant-applications.create'))
+        ->assertSee('Semua fitur Paket Dasar, ditambah')
+        ->assertDontSee('Rekomendasi');
+
+    $bigger->update(['is_featured' => true]);
+
+    $this->get(route('tenant-applications.create'))->assertSee('Rekomendasi');
+});
+
+it('keeps the details of each module folded until it is opened', function (): void {
+    enableSubscriptionBilling();
+    SubscriptionPlan::factory()->create(['features' => ['students']]);
+
+    $this->get(route('tenant-applications.create'))
+        ->assertSee('<details class="group">', false)
+        ->assertSee('Biodata siswa, wali, dan dokumen')
+        ->assertSee('Buka semua');
 });
 
 it('requires a plan and a cycle on signup in SaaS mode', function (): void {
@@ -107,7 +173,7 @@ it('requires a plan and a cycle on signup in SaaS mode', function (): void {
     SubscriptionPlan::factory()->create();
 
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload())
-        ->assertSessionHasErrors(['subscription_plan_id', 'billing_cycle']);
+        ->assertSessionHasErrors(['subscription_plan_id', 'month_count']);
 
     $this->assertDatabaseCount('tenant_applications', 0);
 });
@@ -120,24 +186,24 @@ it('rejects a plan that is not offered', function (array $state): void {
 
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
         'subscription_plan_id' => $hidden->id,
-        'billing_cycle' => 'yearly',
+        'month_count' => 12,
     ]))->assertSessionHasErrors(['subscription_plan_id']);
 })->with([
     'not public' => [['is_public' => false]],
     'inactive' => [['is_active' => false]],
 ]);
 
-it('rejects a monthly choice outside 1 to 11 months', function (mixed $monthCount): void {
+it('rejects a cycle the chosen plan does not offer', function (mixed $monthCount): void {
     enableSubscriptionBilling();
     seedTenantApplicationRegionData();
     $plan = SubscriptionPlan::factory()->create();
+    SubscriptionPlan::factory()->create(['cycles' => cycles([2 => 180_000])]);
 
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
         'subscription_plan_id' => $plan->id,
-        'billing_cycle' => 'monthly',
         'month_count' => $monthCount,
     ]))->assertSessionHasErrors(['month_count']);
-})->with(['empty' => null, 'zero' => 0, 'twelve' => 12]);
+})->with(['empty' => null, 'zero' => 0, 'a cycle of another plan' => 2, 'not a number' => 'tahunan']);
 
 it('hides the plan section and still accepts the form when no plan can be chosen', function (bool $billing, bool $isPublic): void {
     if ($billing) {
@@ -148,13 +214,13 @@ it('hides the plan section and still accepts the form when no plan can be chosen
 
     $this->get(route('tenant-applications.create'))
         ->assertOk()
+        ->assertSee('name="academy_name"', false)
         ->assertDontSee('Pilih paket')
         ->assertDontSee('name="subscription_plan_id"', false);
 
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
         'subscription_plan_id' => $plan->id,
-        'billing_cycle' => 'monthly',
-        'month_count' => 2,
+        'month_count' => 12,
     ]))->assertRedirect(route('tenant-applications.submitted'));
 
     expect(TenantApplication::query()->sole()->subscription_plan_id)->toBeNull();
@@ -166,18 +232,18 @@ it('hides the plan section and still accepts the form when no plan can be chosen
 it('shows the chosen plan to the LTS reviewer', function (): void {
     enableSubscriptionBilling();
     $plan = SubscriptionPlan::factory()->create(['name' => 'Paket Prestasi']);
-    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'billing_cycle' => 'monthly', 'month_count' => 4]);
+    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'month_count' => 4]);
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     Livewire::actingAs(tenantApplicationSuperAdmin(), 'lts')
         ->test(ListTenantApplications::class)
         ->mountTableAction('view', $application)
-        ->assertMountedActionModalSee(['Paket Prestasi', 'Bulanan']);
+        ->assertMountedActionModalSee(['Paket Prestasi', '4 bulan']);
 });
 
 it('keeps a plan that a pending application chose', function (): void {
     $plan = SubscriptionPlan::factory()->create();
-    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'billing_cycle' => 'yearly']);
+    $application = makeTenantApplication(['subscription_plan_id' => $plan->id, 'month_count' => 12]);
 
     expect($plan->isInUse())->toBeTrue();
 
@@ -210,8 +276,7 @@ it('lets Platform give a plan to an SSB that has none', function (): void {
     listTenantSubscriptions()
         ->callAction(TestAction::make('assign')->table($tenant), [
             'plan_id' => $plan->id,
-            'billing_cycle' => 'monthly',
-            'month_count' => 2,
+            'month_count' => 12,
             'active_until' => $until,
         ])
         ->assertHasNoFormErrors()
@@ -219,7 +284,7 @@ it('lets Platform give a plan to an SSB that has none', function (): void {
 
     $subscription = $tenant->refresh()->subscription;
     expect($subscription->plan_id)->toBe($plan->id)
-        ->and($subscription->month_count)->toBe(2)
+        ->and($subscription->month_count)->toBe(12)
         ->and($subscription->active_until->toDateString())->toBe($until);
 });
 
@@ -244,4 +309,17 @@ it('keeps the SSB subscription list out of dedicated mode', function (): void {
     enableSubscriptionBilling();
 
     expect(TenantSubscriptionResource::canViewAny())->toBeTrue();
+});
+
+it('keeps the plan cards to the price and what a longer cycle saves', function (): void {
+    enableSubscriptionBilling();
+    PaymentFeePolicy::query()->where('purpose', 'subscription')->update(['payer_share_basis_points' => 10_000]);
+    SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 300_000, 3 => 900_000, 12 => 3_000_000])]);
+
+    $this->get(route('tenant-applications.create'))
+        ->assertOk()
+        ->assertSee('Hemat Rp600.000')
+        ->assertDontSee('biaya QRIS')
+        ->assertDontSee('Ditagih setiap bulan')
+        ->assertDontSee('Sekali bayar');
 });

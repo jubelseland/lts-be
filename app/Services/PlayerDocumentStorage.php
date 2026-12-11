@@ -6,6 +6,8 @@ use App\Enums\PlayerDocumentType;
 use App\Models\LtsUser;
 use App\Models\Player;
 use App\Models\PlayerDocument;
+use App\Support\ImageOptimizer;
+use App\Support\ImageStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -49,11 +51,25 @@ class PlayerDocumentStorage
             throw ValidationException::withMessages(['file' => 'Ukuran file maksimal 10 MB.']);
         }
 
+        $originalName = $this->safeOriginalName($file->getClientOriginalName());
         $extension = self::ALLOWED_MIME_TYPES[$mimeType];
+        $webpContents = null;
+
+        if (ImageStorage::isImage($file)) {
+            $webpContents = ImageOptimizer::optimizeToWebp((string) $file->getRealPath());
+            $mimeType = 'image/webp';
+            $extension = 'webp';
+            $fileSize = strlen($webpContents);
+            $originalName = pathinfo($originalName, PATHINFO_FILENAME) . '.webp';
+        }
+
         $path = 'players/' . $player->getKey() . '/' . Str::uuid() . '.' . $extension;
         $disk = Storage::disk('lts-private');
+        $stored = $webpContents === null
+            ? $disk->putFileAs(dirname($path), $file, basename($path))
+            : $disk->put($path, $webpContents);
 
-        if (! $disk->putFileAs(dirname($path), $file, basename($path))) {
+        if (! $stored) {
             throw ValidationException::withMessages(['file' => 'Dokumen tidak dapat disimpan. Silakan coba kembali.']);
         }
 
@@ -61,7 +77,7 @@ class PlayerDocumentStorage
             return $player->documents()->create([
                 'type' => $type,
                 'label' => filled($label) ? trim($label) : null,
-                'original_name' => $this->safeOriginalName($file->getClientOriginalName()),
+                'original_name' => $originalName,
                 'file_path' => $path,
                 'mime_type' => $mimeType,
                 'file_size' => $fileSize,

@@ -84,8 +84,9 @@ class PlatformPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
             ->navigationGroups([
                 NavigationGroup::make('Langganan SaaS')->icon(Heroicon::OutlinedCube),
+                NavigationGroup::make('Dompet & Transaksi')->icon(Heroicon::OutlinedWallet),
+                NavigationGroup::make('Pengaturan Pembayaran')->icon(Heroicon::OutlinedAdjustmentsHorizontal),
                 NavigationGroup::make('Operasional Platform')->icon(Heroicon::OutlinedCog6Tooth),
-                NavigationGroup::make('Dompet & Pembayaran')->icon(Heroicon::OutlinedWallet),
             ])
             ->middleware([
                 EncryptCookies::class,

@@ -17,8 +17,7 @@ class SubscriptionPlanFactory extends Factory
         return [
             'name' => 'Paket ' . fake()->unique()->numberBetween(1, 100_000),
             'description' => null,
-            'monthly_price' => 100_000,
-            'yearly_price' => 1_000_000,
+            'cycles' => [['months' => 1, 'price' => 100_000], ['months' => 12, 'price' => 1_000_000]],
             'trial_days' => 0,
             'features' => array_column(SubscriptionFeature::cases(), 'value'),
             'is_active' => true,

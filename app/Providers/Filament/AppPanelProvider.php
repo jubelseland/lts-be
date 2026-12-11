@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Enums\SubscriptionState;
 use App\Filament\App\Pages\ScholarshipStudents;
+use App\Filament\App\Pages\Subscription;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
@@ -93,7 +94,7 @@ class AppPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
-                fn (): string => $this->subscriptionBannerView(),
+                fn (array $scopes): string => $this->subscriptionBannerView(in_array(Subscription::class, $scopes, true)),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
@@ -203,11 +204,12 @@ class AppPanelProvider extends PanelProvider
             ]);
     }
 
-    private function subscriptionBannerView(): string
+    /** The admin's own plan page already says all of this, so only other staff see the banner there. */
+    private function subscriptionBannerView(bool $onPlanPage): string
     {
         $user = auth('web')->user();
 
-        if ($user?->tenant === null) {
+        if ($user?->tenant === null || ($onPlanPage && $user->hasRole('admin'))) {
             return '';
         }
 

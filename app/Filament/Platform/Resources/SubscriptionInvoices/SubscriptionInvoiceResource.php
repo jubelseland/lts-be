@@ -3,14 +3,18 @@
 namespace App\Filament\Platform\Resources\SubscriptionInvoices;
 
 use App\Enums\SubscriptionInvoiceStatus;
+use App\Enums\SubscriptionInvoiceType;
 use App\Filament\Platform\Concerns\OnlyInSaasMode;
 use App\Filament\Platform\Resources\PlatformResource;
 use App\Filament\Platform\Resources\SubscriptionInvoices\Pages\ListSubscriptionInvoices;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPaymentProof;
+use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
 use App\Services\SubscriptionPaymentService;
 use App\Support\RupiahFormatter;
+use App\Support\SubmittedPeriodFilters;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Closure;
@@ -20,6 +24,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -76,8 +81,21 @@ class SubscriptionInvoiceResource extends PlatformResource
                 TextColumn::make('status')->label('Status')->badge(),
                 TextColumn::make('latestProof.rejection_reason')->label('Alasan penolakan')->placeholder('-')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->deferFilters(false)
+            ->filtersLayout(FiltersLayout::Hidden)
+            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
             ->filters([
-                SelectFilter::make('status')->label('Status')->options(SubscriptionInvoiceStatus::class),
+                SelectFilter::make('tenant_id')->label('SSB')
+                    ->placeholder('Semua SSB')
+                    ->options(fn (): array => Tenant::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable(),
+                SelectFilter::make('plan_id')->label('Paket')
+                    ->placeholder('Semua paket')
+                    ->options(fn (): array => SubscriptionPlan::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id')->all()),
+                SelectFilter::make('type')->label('Jenis')
+                    ->placeholder('Semua jenis')
+                    ->options(SubscriptionInvoiceType::class),
+                ...SubmittedPeriodFilters::make(periodLabel: 'Periode terbit', fromLabel: 'Terbit dari'),
             ])
             ->recordActions([
                 Action::make('viewProof')

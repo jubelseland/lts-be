@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\BillingCycle;
 use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
@@ -30,7 +29,6 @@ class SubscriptionInvoiceFactory extends Factory
             'status' => SubscriptionInvoiceStatus::Open,
             'plan_name' => 'Paket Uji',
             'plan_features' => array_column(SubscriptionFeature::cases(), 'value'),
-            'billing_cycle' => BillingCycle::Monthly,
             'month_count' => 1,
             'price_amount' => 100_000,
             'mdr_basis_points' => 70,

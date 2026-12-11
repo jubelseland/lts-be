@@ -11,6 +11,9 @@ use App\Models\User;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\SubscriptionPaymentService;
 use App\Services\SubscriptionService;
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Illuminate\Testing\TestResponse;
 
 function lockedSubscription(): TenantSubscription
@@ -73,6 +76,36 @@ it('sends a locked SSB to the Paket page', function (string $routeName, string $
     'dashboard staf' => ['filament.ssb.pages.dashboard', 'pelatih'],
     'dompet untuk staf' => ['filament.ssb.resources.ssb-wallet-entries.index', 'pelatih'],
 ]);
+
+it('padlocks the menu of a locked SSB and leaves billing and wallet clickable', function (): void {
+    $subscription = lockedSubscription();
+    $this->actingAs(subscriptionAdmin($subscription->tenant_id));
+
+    $this->get(route('filament.ssb.pages.paket'))->assertOk();
+    $items = collect(Filament::getNavigation())
+        ->flatMap(fn (NavigationGroup $group): array => collect($group->getItems())->all())
+        ->keyBy(fn (NavigationItem $item): string => $item->getLabel());
+
+    foreach (['Dashboard', 'Data Siswa', 'Data Pengguna'] as $label) {
+        expect($items[$label]->getUrl())->toBeNull()
+            ->and($items[$label]->getExtraAttributes()['class'])->toBe('ssb-nav-locked');
+    }
+
+    foreach (['Beranda', 'Paket', 'Dompet Digital', 'Rekening Pencairan'] as $label) {
+        expect($items[$label]->getUrl())->not->toBeNull()
+            ->and($items[$label]->getExtraAttributes())->toBe([]);
+    }
+});
+
+it('removes the padlocks once the SSB is active', function (): void {
+    enableSubscriptionBilling();
+    $subscription = TenantSubscription::factory()->create();
+
+    $this->actingAs(subscriptionAdmin($subscription->tenant_id))
+        ->get(route('filament.ssb.pages.dashboard'))
+        ->assertOk()
+        ->assertDontSee('ssb-nav-locked', false);
+});
 
 it('keeps billing, wallet and sign-out open for a locked SSB', function (): void {
     $subscription = lockedSubscription();

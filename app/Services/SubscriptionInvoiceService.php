@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Enums\BillingCycle;
+use App\DTOs\PaymentFeeBreakdown;
 use App\Enums\PaymentFeePurpose;
 use App\Enums\PlatformFeeMode;
 use App\Enums\SubscriptionInvoiceStatus;
@@ -11,6 +11,7 @@ use App\Models\PlatformSetting;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
+use App\Support\RupiahFormatter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,9 +39,9 @@ final class SubscriptionInvoiceService
                 return $unsettled;
             }
 
-            [$plan, $cycle, $months, $price] = $this->nextPeriod($locked);
+            [$plan, $months, $price] = $this->nextPeriod($locked);
 
-            return $this->create($locked, SubscriptionInvoiceType::Renewal, $plan, $cycle, $months, $price);
+            return $this->create($locked, SubscriptionInvoiceType::Renewal, $plan, $months, $price);
         });
     }
 
@@ -48,9 +49,9 @@ final class SubscriptionInvoiceService
      * Bill a new plan at its full price. The unpaid renewal makes way for it; a payment that is being
      * verified has to be reviewed first.
      */
-    public function issueUpgrade(TenantSubscription $subscription, SubscriptionPlan $plan, BillingCycle $cycle, int $monthCount): SubscriptionInvoice
+    public function issueUpgrade(TenantSubscription $subscription, SubscriptionPlan $plan, int $months): SubscriptionInvoice
     {
-        return DB::transaction(function () use ($subscription, $plan, $cycle, $monthCount): SubscriptionInvoice {
+        return DB::transaction(function () use ($subscription, $plan, $months): SubscriptionInvoice {
             $unsettled = $this->unsettled($subscription, lock: true);
 
             if ($unsettled?->status === SubscriptionInvoiceStatus::PendingVerification) {
@@ -62,9 +63,8 @@ final class SubscriptionInvoiceService
             }
 
             $locked = TenantSubscription::query()->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
-            $months = $cycle->months($monthCount);
 
-            return $this->create($locked, SubscriptionInvoiceType::Upgrade, $plan, $cycle, $months, $plan->price($cycle, $months));
+            return $this->create($locked, SubscriptionInvoiceType::Upgrade, $plan, $months, $plan->price($months));
         });
     }
 
@@ -121,7 +121,7 @@ final class SubscriptionInvoiceService
             }
         }
 
-        if ($this->nextPeriod($subscription)[3] < 1) {
+        if ($this->nextPeriod($subscription)[2] < 1) {
             return null;
         }
 
@@ -131,7 +131,78 @@ final class SubscriptionInvoiceService
     /** Whether the SSB has something it can pay: an unpaid bill, or a next period with a price. */
     public function canBill(TenantSubscription $subscription): bool
     {
-        return $this->unsettled($subscription) !== null || $this->nextPeriod($subscription)[3] > 0;
+        return $this->unsettled($subscription) !== null || $this->nextPeriod($subscription)[2] > 0;
+    }
+
+    /** What a bill of this price costs with the QRIS fee Platform has configured now. */
+    public function quote(int $price): PaymentFeeBreakdown
+    {
+        $policy = $this->policies->resolve(PaymentFeePurpose::Subscription);
+
+        return $this->calculator->calculate(
+            principalAmount: $price,
+            platformFeeMode: PlatformFeeMode::Fixed,
+            platformFeeConfiguredValue: 0,
+            mdrBasisPoints: $policy->estimated_mdr_basis_points,
+            payerShareBasisPoints: $policy->payer_share_basis_points,
+        );
+    }
+
+    /** The line under a price when the SSB carries part of the QRIS fee, null when it pays the price alone. */
+    public function feeNote(int $price): ?string
+    {
+        if ($price < 1) {
+            return null;
+        }
+
+        $quote = $this->quote($price);
+
+        return $quote->payerFeeAmount > 0
+            ? '+ biaya QRIS ' . RupiahFormatter::format($quote->payerFeeAmount) . ', total transfer ' . RupiahFormatter::format($quote->grossAmount)
+            : null;
+    }
+
+    /**
+     * Bring unpaid bills in line with the configured QRIS fee. A bill whose total changes is replaced, so
+     * a proof of the old amount is refused. Bills being verified or already paid keep their figures.
+     */
+    public function repriceOpen(): void
+    {
+        $ids = SubscriptionInvoice::query()->where('status', SubscriptionInvoiceStatus::Open)->pluck('id');
+
+        foreach ($ids as $id) {
+            DB::transaction(function () use ($id): void {
+                $invoice = SubscriptionInvoice::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+
+                if ($invoice->status !== SubscriptionInvoiceStatus::Open) {
+                    return;
+                }
+
+                $quote = $this->quote($invoice->price_amount);
+                $figures = $this->feeFigures($quote);
+
+                if ($quote->grossAmount === $invoice->total_amount) {
+                    $invoice->update($figures);
+
+                    return;
+                }
+
+                $replacement = $invoice->replicate()->fill([...$figures, 'number' => $this->number()]);
+                $this->cancel($invoice);
+                $replacement->save();
+            });
+        }
+    }
+
+    /** @return array<string, int> */
+    private function feeFigures(PaymentFeeBreakdown $quote): array
+    {
+        return [
+            'mdr_basis_points' => $quote->mdrBasisPoints,
+            'payer_share_basis_points' => $quote->payerShareBasisPoints,
+            'payer_fee_amount' => $quote->payerFeeAmount,
+            'total_amount' => $quote->grossAmount,
+        ];
     }
 
     private function unsettled(TenantSubscription $subscription, bool $lock = false): ?SubscriptionInvoice
@@ -152,7 +223,6 @@ final class SubscriptionInvoiceService
         TenantSubscription $subscription,
         SubscriptionInvoiceType $type,
         SubscriptionPlan $plan,
-        BillingCycle $cycle,
         int $months,
         int $price,
     ): SubscriptionInvoice {
@@ -160,14 +230,7 @@ final class SubscriptionInvoiceService
             throw ValidationException::withMessages(['plan_id' => 'Paket ini belum berharga, tagihan tidak bisa diterbitkan.']);
         }
 
-        $policy = $this->policies->resolve(PaymentFeePurpose::Subscription);
-        $fee = $this->calculator->calculate(
-            principalAmount: $price,
-            platformFeeMode: PlatformFeeMode::Fixed,
-            platformFeeConfiguredValue: 0,
-            mdrBasisPoints: $policy->estimated_mdr_basis_points,
-            payerShareBasisPoints: $policy->payer_share_basis_points,
-        );
+        $quote = $this->quote($price);
         $today = $this->subscriptions->today();
         $activeUntil = $subscription->active_until;
         // A renewal is due when the period ends; an upgrade can be paid at once, never with a past date.
@@ -184,13 +247,9 @@ final class SubscriptionInvoiceService
             'status' => SubscriptionInvoiceStatus::Open,
             'plan_name' => $plan->name,
             'plan_features' => $plan->features,
-            'billing_cycle' => $cycle,
             'month_count' => $months,
             'price_amount' => $price,
-            'mdr_basis_points' => $fee->mdrBasisPoints,
-            'payer_share_basis_points' => $fee->payerShareBasisPoints,
-            'payer_fee_amount' => $fee->payerFeeAmount,
-            'total_amount' => $fee->grossAmount,
+            ...$this->feeFigures($quote),
             'due_on' => $dueOn,
         ]);
     }
@@ -201,19 +260,16 @@ final class SubscriptionInvoiceService
     }
 
     /**
-     * Plan, cycle, month count and price of the period after the current one, honouring a scheduled change.
+     * Plan, month count and price of the period after the current one, honouring a scheduled change.
      *
-     * @return array{SubscriptionPlan, BillingCycle, int, int}
+     * @return array{SubscriptionPlan, int, int}
      */
     private function nextPeriod(TenantSubscription $subscription): array
     {
         $plan = $subscription->nextPlan ?? $subscription->plan;
-        $cycle = $subscription->next_billing_cycle ?? $subscription->billing_cycle;
-        $months = $cycle->months(
-            $subscription->next_month_count ?? ($cycle === $subscription->billing_cycle ? $subscription->month_count : 1),
-        );
+        $months = $subscription->next_month_count ?? $subscription->month_count;
 
-        return [$plan, $cycle, $months, $plan->price($cycle, $months)];
+        return [$plan, $months, $plan->price($months)];
     }
 
     private function number(): string

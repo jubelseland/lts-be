@@ -8,6 +8,9 @@
     <x-marketing.header />
 
     <main id="main-content" class="tenant-application-page min-h-screen bg-[#F3F4F6] text-[#172033]">
+        @if ($plans->isNotEmpty() && $selectedPlan === null)
+            <x-marketing.plan-picker :plans="$plans" :months="$selectedMonths" />
+        @else
         <section class="relative isolate overflow-hidden bg-[#111d38] pb-12 pt-28 text-white sm:pb-16 sm:pt-32" style="background: linear-gradient(112deg, #111d38 0%, #1E2A68 56%, #293B91 100%);">
             <div class="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle_at_top_right,_rgba(41,59,145,0.2),_transparent_55%)]"></div>
             <div class="relative z-10 mx-auto max-w-[1320px] px-4 sm:px-7 lg:px-12">
@@ -52,6 +55,39 @@
 
                     <form method="POST" action="{{ route('tenant-applications.store') }}" class="space-y-6" x-data="tenantApplicationAddressForm()" @submit="submitting = true">
                         @csrf
+
+                        @if ($selectedPlan !== null)
+                            <section class="overflow-hidden rounded-3xl bg-white shadow-sm ring-2 ring-[#293B91]" aria-labelledby="subscription-plan-heading">
+                                <input type="hidden" name="subscription_plan_id" value="{{ $selectedPlan->id }}">
+                                <div class="flex flex-wrap items-center justify-between gap-4 bg-[#E8EEFF] px-5 py-5 sm:px-8">
+                                    <div>
+                                        <h2 id="subscription-plan-heading" class="text-lg font-extrabold text-[#1E2A68] sm:text-xl">{{ $selectedPlan->name }}</h2>
+                                        @if ($selectedPlan->trial_days > 0)
+                                            <p class="mt-1 text-sm font-bold text-emerald-800">Trial {{ $selectedPlan->trial_days }} hari sebelum tagihan pertama</p>
+                                        @endif
+                                    </div>
+                                    <a href="{{ route('tenant-applications.create') }}" class="inline-flex min-h-11 items-center rounded-xl border border-[#293B91]/30 bg-white px-4 text-sm font-bold text-[#293B91] transition hover:bg-[#F5F7FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91]">Ganti paket</a>
+                                </div>
+                                <fieldset class="p-5 sm:p-8">
+                                    <legend class="float-left mb-3 w-full text-sm font-bold text-slate-800">Siklus pembayaran <span class="text-red-600">*</span></legend>
+                                    <div class="clear-left grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+                                        @foreach ($selectedPlan->cycleMonths() as $months)
+                                            <label class="flex cursor-pointer flex-col rounded-2xl border border-slate-300 p-4 transition has-checked:border-[#293B91] has-checked:bg-[#E8EEFF] has-checked:ring-1 has-checked:ring-[#293B91] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#293B91]">
+                                                <input type="radio" name="month_count" value="{{ $months }}" @checked($selectedMonths === $months) required class="sr-only">
+                                                <span class="text-sm font-bold text-[#1E2A68]">{{ $months }} bulan</span>
+                                                <span class="mt-1 text-xl font-extrabold text-[#172033] tabular-nums">{{ \App\Support\RupiahFormatter::format($selectedPlan->price($months)) }}</span>
+                                                @if (($note = app(\App\Services\SubscriptionInvoiceService::class)->feeNote($selectedPlan->price($months))) !== null)
+                                                    <span class="text-xs leading-5 text-slate-600">{{ $note }}</span>
+                                                @endif
+                                                <span @class(['mt-1 text-xs leading-5', 'font-bold text-emerald-700' => $selectedPlan->cycleSaving($months) > 0, 'text-slate-600' => $selectedPlan->cycleSaving($months) === 0])>{{ $selectedPlan->cycleNote($months) }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                    @error('month_count') <p class="mt-2 text-sm text-red-700">{{ $message }}</p> @enderror
+                                    @error('subscription_plan_id') <p class="mt-2 text-sm text-red-700">{{ $message }}</p> @enderror
+                                </fieldset>
+                            </section>
+                        @endif
 
                         <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="academy-profile-heading">
                             <div class="border-b border-slate-100 px-5 py-5 sm:px-8">
@@ -208,69 +244,6 @@
                             </div>
                         </section>
 
-                        @if ($plans->isNotEmpty())
-                            <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="subscription-plan-heading" x-data="{ billingCycle: @js(old('billing_cycle', 'monthly')), monthCount: @js((int) old('month_count', 1)), rupiah(value) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(value) } }">
-                                <div class="border-b border-slate-100 px-5 py-5 sm:px-8">
-                                    <div class="flex items-start gap-4">
-                                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#293B91] text-sm font-extrabold text-white">04</span>
-                                        <div>
-                                            <h2 id="subscription-plan-heading" class="text-lg font-extrabold text-slate-900 sm:text-xl">Pilih paket</h2>
-                                            <p class="mt-1 text-sm leading-6 text-slate-500">Pilihan dipakai saat pengajuan disetujui. Trial, bila ada, mulai dari tanggal persetujuan.</p>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-8">
-                                    <fieldset>
-                                        <legend class="mb-2 block text-sm font-bold text-slate-800">Siklus pembayaran <span class="text-red-600">*</span></legend>
-                                        <div class="grid grid-cols-2 gap-2">
-                                            @foreach (\App\Enums\BillingCycle::cases() as $cycle)
-                                                <label class="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 has-checked:border-[#293B91] has-checked:bg-[#E8EEFF] has-checked:text-[#293B91] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#293B91]">
-                                                    <input type="radio" name="billing_cycle" value="{{ $cycle->value }}" x-model="billingCycle" @checked(old('billing_cycle', 'monthly') === $cycle->value) required class="sr-only">
-                                                    {{ $cycle->getLabel() }}
-                                                </label>
-                                            @endforeach
-                                        </div>
-                                        @error('billing_cycle') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
-                                    </fieldset>
-
-                                    <div x-show="billingCycle === 'monthly'">
-                                        <label for="month_count" class="mb-2 block text-sm font-bold text-slate-800">Jumlah bulan <span class="text-red-600">*</span></label>
-                                        <input id="month_count" name="month_count" type="number" inputmode="numeric" min="1" max="{{ \App\Enums\BillingCycle::MAX_MONTH_COUNT }}" value="{{ old('month_count', 1) }}" x-model.number="monthCount" :disabled="billingCycle !== 'monthly'" required class="application-field @error('month_count') !border-red-500 @enderror" @error('month_count') aria-invalid="true" @enderror>
-                                        @error('month_count') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
-                                    </div>
-
-                                    <fieldset class="grid gap-3 sm:col-span-2">
-                                        <legend class="sr-only">Paket langganan</legend>
-                                        @foreach ($plans as $plan)
-                                            <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-4 transition has-checked:border-[#293B91] has-checked:bg-[#F5F7FF] sm:p-5">
-                                                <input type="radio" name="subscription_plan_id" value="{{ $plan->id }}" @checked(old('subscription_plan_id') === $plan->id) required class="mt-1 size-4 shrink-0 border-slate-300 text-[#293B91] focus:ring-[#293B91]">
-                                                <span class="min-w-0 flex-1">
-                                                    <span class="flex flex-wrap items-center justify-between gap-2">
-                                                        <span class="flex flex-wrap items-center gap-2">
-                                                            <span class="text-base font-extrabold text-slate-900">{{ $plan->name }}</span>
-                                                            @if ($plan->trial_days > 0)
-                                                                <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">Trial {{ $plan->trial_days }} hari</span>
-                                                            @endif
-                                                        </span>
-                                                        <span class="text-sm font-bold text-[#293B91]">
-                                                            <span x-show="billingCycle === 'monthly'">{{ \App\Support\RupiahFormatter::format($plan->monthly_price) }} / bulan</span>
-                                                            <span x-cloak x-show="billingCycle === 'yearly'">{{ \App\Support\RupiahFormatter::format($plan->yearly_price) }} / tahun</span>
-                                                        </span>
-                                                    </span>
-                                                    @if (filled($plan->description))
-                                                        <span class="mt-1 block text-sm leading-6 text-slate-600">{{ $plan->description }}</span>
-                                                    @endif
-                                                    <span x-cloak x-show="billingCycle === 'monthly' && monthCount > 1 && monthCount <= {{ \App\Enums\BillingCycle::MAX_MONTH_COUNT }}" class="mt-1 block text-sm font-semibold text-slate-700" x-text="'Total ' + monthCount + ' bulan: ' + rupiah({{ $plan->monthly_price }} * monthCount)"></span>
-                                                    <span class="mt-2 block text-xs leading-5 text-slate-500">{{ collect($plan->features)->map(fn (string $feature): ?string => \App\Enums\SubscriptionFeature::tryFrom($feature)?->getLabel())->filter()->implode(' · ') }}</span>
-                                                </span>
-                                            </label>
-                                        @endforeach
-                                        @error('subscription_plan_id') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
-                                    </fieldset>
-                                </div>
-                            </section>
-                        @endif
-
                         <div class="space-y-2">
                             <label for="privacy_consent" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm @error('privacy_consent') !border-red-400 @enderror">
                                 <input id="privacy_consent" name="privacy_consent" type="checkbox" value="1" @checked(old('privacy_consent')) required class="mt-1 size-4 shrink-0 rounded border-slate-300 text-[#293B91] focus:ring-[#293B91]">
@@ -317,6 +290,7 @@
                 </aside>
             </div>
         </section>
+        @endif
     </main>
 
     <x-marketing.footer />

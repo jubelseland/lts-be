@@ -39,7 +39,7 @@ use App\Http\Controllers\StudentAttendanceExportController;
 use App\Http\Controllers\StudentExportController;
 use App\Http\Controllers\StudentImportTemplateController;
 use App\Http\Controllers\StudentLeaveExportController;
-use App\Http\Controllers\SubscriptionInvoicePdfController;
+use App\Http\Controllers\SubscriptionInvoiceController;
 use App\Http\Controllers\SubscriptionProofDownloadController;
 use App\Http\Controllers\TenantReviewController;
 use App\Http\Controllers\WalletReconciliationExportController;
@@ -144,8 +144,8 @@ Route::middleware(['auth:web', EnsureLtsTenantImpersonation::class, RecordLtsTen
     Route::get('/app/subscription-proofs/{proof}/download', SubscriptionProofDownloadController::class)
         ->defaults('viewer', SubscriptionProofDownloadController::VIEWER_SSB)
         ->name('app.subscription-proofs.download');
-    Route::get('/app/subscription-invoices/{invoice}/pdf', SubscriptionInvoicePdfController::class)
-        ->name('app.subscription-invoices.pdf');
+    Route::get('/app/subscription-invoices/{invoice}', SubscriptionInvoiceController::class)
+        ->name('app.subscription-invoices.show');
 });
 
 Route::get('/platform/subscription-proofs/{proof}/download', SubscriptionProofDownloadController::class)

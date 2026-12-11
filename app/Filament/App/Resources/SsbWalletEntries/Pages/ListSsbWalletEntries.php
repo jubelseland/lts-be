@@ -22,6 +22,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View as ViewContract;
@@ -118,11 +119,19 @@ class ListSsbWalletEntries extends ListRecords
                     TextInput::make('amount')
                         ->label('Nominal penarikan')
                         ->prefix('Rp')
+                        ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
+                        ->stripCharacters('.')
                         ->numeric()
                         ->integer()
                         ->required()
                         ->minValue(fn (): int => $this->minimumWithdrawal())
                         ->maxValue(fn (): int => $this->withdrawableBalance())
+                        ->live(debounce: 500)
+                        ->afterStateUpdated(fn (TextInput $component) => $this->validateFieldImmediately($component))
+                        ->validationMessages([
+                            'min' => fn (): string => 'Penarikan minimal ' . RupiahFormatter::format($this->minimumWithdrawal()) . '.',
+                            'max' => fn (): string => 'Nominal melebihi saldo yang dapat ditarik (' . RupiahFormatter::format($this->withdrawableBalance()) . ').',
+                        ])
                         ->helperText(fn (): string => 'Minimal ' . RupiahFormatter::format($this->minimumWithdrawal())
                             . ', maksimal ' . RupiahFormatter::format($this->withdrawableBalance()) . '.'),
                 ])
@@ -131,6 +140,18 @@ class ListSsbWalletEntries extends ListRecords
                     Notification::make()->success()->title('Penarikan diajukan')->body('Platform akan mentransfer ke rekening pencairan.')->send();
                 })),
         ];
+    }
+
+    /**
+     * Livewire's `validateOnly()` ignores a schema field's own messages, so they are passed in explicitly.
+     */
+    protected function validateFieldImmediately(TextInput $component): void
+    {
+        $statePath = $component->getStatePath();
+
+        $this->validateOnly($statePath, messages: collect($component->getValidationMessages())
+            ->mapWithKeys(fn (string $message, string $rule): array => ["{$statePath}.{$rule}" => $message])
+            ->all());
     }
 
     protected function withdrawalBlockedReason(): ?string
