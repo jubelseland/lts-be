@@ -14,7 +14,10 @@ use App\Services\LtsAuthorizationSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-uses(TestCase::class, RefreshDatabase::class)->in('Feature');
+// An installation migrates into SaaS mode. Tests start with no mode chosen and pick the one they cover.
+uses(TestCase::class, RefreshDatabase::class)
+    ->beforeEach(fn () => PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => null, 'version' => 0]))
+    ->in('Feature');
 uses(TestCase::class)->in('Integration');
 uses(TestCase::class)->in('Unit');
 
