@@ -18,9 +18,9 @@
                     class="lts-tenant-switcher__search"
                     type="search"
                     data-lts-tenant-search
-                    data-search-url="{{ route('lts.tenant.switch-search', [], false) }}"
-                    data-switch-url-base="{{ url('/lts/tenants') }}"
-                    data-csrf-refresh-url="{{ route('lts.tenant.switch-token', [], false) }}"
+                    data-search-url="{{ route($panel . '.tenant.switch-search', [], false) }}"
+                    data-switch-url-base="{{ url('/' . $panel . '/tenants') }}"
+                    data-csrf-refresh-url="{{ route($panel . '.tenant.switch-token', [], false) }}"
                     data-login-url="{{ route('filament.ssb.auth.login', [], false) }}"
                     placeholder="Cari nama atau slug SSB"
                     autocomplete="off"
@@ -35,9 +35,9 @@
                     <li>
                         <form
                             method="POST"
-                            action="{{ route('lts.tenant.switch', $tenant, false) }}"
+                            action="{{ route($panel . '.tenant.switch', $tenant, false) }}"
                             data-lts-tenant-switch
-                            data-csrf-refresh-url="{{ route('lts.tenant.switch-token', [], false) }}"
+                            data-csrf-refresh-url="{{ route($panel . '.tenant.switch-token', [], false) }}"
                             data-login-url="{{ route('filament.ssb.auth.login', [], false) }}"
                         >
                             @csrf

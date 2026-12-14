@@ -9,6 +9,7 @@ class LtsTenantActionAudit extends Model
 {
     protected $fillable = [
         'actor_lts_user_id',
+        'actor_platform_user_id',
         'tenant_id',
         'effective_user_id',
         'event',
@@ -33,6 +34,12 @@ class LtsTenantActionAudit extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(LtsUser::class, 'actor_lts_user_id');
+    }
+
+    /** @return BelongsTo<PlatformUser, $this> */
+    public function platformActor(): BelongsTo
+    {
+        return $this->belongsTo(PlatformUser::class, 'actor_platform_user_id');
     }
 
     public function tenant(): BelongsTo

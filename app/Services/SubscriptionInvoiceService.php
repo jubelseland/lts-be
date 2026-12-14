@@ -256,7 +256,7 @@ final class SubscriptionInvoiceService
 
     private function reminderDays(): int
     {
-        return (int) PlatformSetting::query()->whereKey(1)->value('subscription_reminder_days');
+        return (int) PlatformSetting::current()?->subscription_reminder_days;
     }
 
     /**

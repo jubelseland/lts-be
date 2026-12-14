@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\LtsTenantActionAudit;
 use App\Models\LtsUser;
+use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -18,13 +19,14 @@ class LtsTenantActionAuditor
 
     public function recordSessionTransition(
         Request $request,
-        LtsUser $operator,
+        LtsUser | PlatformUser $operator,
         Tenant $tenant,
         User $effectiveUser,
         string $event,
     ): void {
         $this->write($request, [
             'operator_id' => (string) $operator->getKey(),
+            'operator_guard' => LtsTenantImpersonationService::guardOf($operator),
             'tenant_id' => (string) $tenant->getKey(),
             'target_user_id' => (string) $effectiveUser->getKey(),
         ], $event, [
@@ -131,8 +133,11 @@ class LtsTenantActionAuditor
      */
     private function write(Request $request, array $context, string $event, array $attributes): void
     {
+        $isPlatform = LtsTenantImpersonationService::contextGuard($context) === 'platform';
+
         LtsTenantActionAudit::query()->create([
-            'actor_lts_user_id' => Arr::get($context, 'operator_id'),
+            'actor_lts_user_id' => $isPlatform ? null : Arr::get($context, 'operator_id'),
+            'actor_platform_user_id' => $isPlatform ? Arr::get($context, 'operator_id') : null,
             'tenant_id' => Arr::get($context, 'tenant_id'),
             'effective_user_id' => Arr::get($context, 'target_user_id'),
             'event' => $event,

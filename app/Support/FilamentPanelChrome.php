@@ -6,6 +6,7 @@ use App\Models\LtsUser;
 use App\Models\PlatformUser;
 use App\Models\User;
 use App\Services\LtsTenantActionAuditor;
+use App\Services\LtsTenantImpersonationService;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 
@@ -14,13 +15,12 @@ final class FilamentPanelChrome
     public function sidebarAccountFooter(): string
     {
         $panel = Filament::getCurrentPanel();
-        $operator = Auth::guard('lts')->user();
         $impersonation = app()->bound('request')
             ? request()->attributes->get(LtsTenantActionAuditor::CONTEXT_ATTRIBUTE)
             : null;
-        $isLtsTenantMode = $panel?->getId() === 'ssb'
-            && is_array($impersonation)
-            && $operator instanceof LtsUser;
+        $operator = LtsTenantImpersonationService::operator($impersonation);
+        $isLtsTenantMode = $panel?->getId() === 'ssb' && $operator !== null;
+        $operatorArea = $operator instanceof PlatformUser ? 'Platform' : 'LTS';
         $user = $isLtsTenantMode
             ? $operator
             : ($panel === null ? null : Auth::guard($panel->getAuthGuard())->user());
@@ -42,7 +42,7 @@ final class FilamentPanelChrome
         };
         $roleName = match (true) {
             $user instanceof User => $user->roles()->value('roles.name'),
-            $isLtsTenantMode => 'Admin LTS',
+            $isLtsTenantMode => 'Admin ' . $operatorArea,
             $user instanceof LtsUser => $user->roles()->value('lts_roles.name'),
             $user instanceof PlatformUser => 'Platform',
             default => null,
@@ -56,6 +56,7 @@ final class FilamentPanelChrome
             'avatarUrl' => null,
             'initials' => $initials,
             'isLtsTenantMode' => $isLtsTenantMode,
+            'exitLabel' => 'Kembali ke ' . $operatorArea,
         ])->render();
     }
 }

@@ -4,7 +4,6 @@ namespace App\Filament\Lts\Resources\Tenants\RelationManagers;
 
 use App\Filament\Lts\Resources\Tenants\TenantResource;
 use App\Models\Employee;
-use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsTenantAdminAccountService;
@@ -244,14 +243,11 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->visible(function (User $record) use ($resource): bool {
                         $operator = $resource::operator();
 
-                        return $operator instanceof LtsUser
-                            && $operator->is_active
-                            && $operator->hasRole('superadmin')
-                            && $record->is_active;
+                        return LtsTenantImpersonationService::mayImpersonate($operator) && $record->is_active;
                     })
                     ->action(function (User $record, LtsTenantImpersonationService $impersonation) use ($tenant, $resource): RedirectResponse {
                         $operator = $resource::operator();
-                        abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
+                        abort_unless($operator !== null && LtsTenantImpersonationService::mayImpersonate($operator), 403);
 
                         return $impersonation->start(request(), $operator, $tenant, $record);
                     }),

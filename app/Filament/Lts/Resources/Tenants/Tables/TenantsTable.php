@@ -3,7 +3,6 @@
 namespace App\Filament\Lts\Resources\Tenants\Tables;
 
 use App\Filament\Lts\Resources\Tenants\TenantResource;
-use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsTenantImpersonationService;
@@ -183,12 +182,12 @@ class TenantsTable
                     ->label('Masuk Dashboard SSB')
                     ->icon(Heroicon::OutlinedArrowRightOnRectangle)
                     ->iconButton()
-                    ->tooltip('Masuk ke Dashboard SSB ini sebagai Super Admin LTS')
+                    ->tooltip('Masuk ke Dashboard SSB ini sebagai Super Admin SSB')
                     ->color('primary')
                     ->visible(fn (Tenant $record): bool => self::canImpersonateTenant($record, $resource))
                     ->action(function (Tenant $record, LtsTenantImpersonationService $impersonation) use ($resource): ?RedirectResponse {
                         $operator = $resource::operator();
-                        abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
+                        abort_unless($operator !== null && LtsTenantImpersonationService::mayImpersonate($operator), 403);
 
                         $target = $record->users()
                             ->where('is_active', true)
@@ -252,7 +251,7 @@ class TenantsTable
     {
         $operator = $resource::operator();
 
-        if (! $operator instanceof LtsUser || ! $operator->is_active || ! $operator->hasRole('superadmin')) {
+        if (! LtsTenantImpersonationService::mayImpersonate($operator)) {
             return false;
         }
 

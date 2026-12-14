@@ -3,7 +3,6 @@
 namespace App\Filament\Lts\Resources\Tenants\Pages;
 
 use App\Filament\Lts\Resources\Tenants\TenantResource;
-use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LtsTenantImpersonationService;
@@ -42,14 +41,12 @@ class EditTenant extends EditRecord
                 ->visible(function (): bool {
                     $operator = static::getResource()::operator();
 
-                    return $operator instanceof LtsUser
-                        && $operator->is_active
-                        && $operator->hasRole('superadmin');
+                    return LtsTenantImpersonationService::mayImpersonate($operator);
                 })
                 ->action(function (LtsTenantImpersonationService $impersonation): ?RedirectResponse {
                     $operator = static::getResource()::operator();
                     $tenant = $this->getRecord();
-                    abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
+                    abort_unless($operator !== null && LtsTenantImpersonationService::mayImpersonate($operator), 403);
                     abort_unless($tenant instanceof Tenant, 404);
 
                     $target = $tenant->users()

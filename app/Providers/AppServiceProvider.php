@@ -14,6 +14,7 @@ use App\Services\BtnHmacInboundPaymentAuthenticator;
 use App\Services\LtsTenantActionAuditor;
 use App\Services\UnavailableBtnInboundInquiryAuthenticator;
 use App\Services\WilayahAdministrativeRegionProvider;
+use App\Support\QueryMemo;
 use App\Support\SubscriptionNavigationManager;
 use App\Support\WindowsSafeBladeFilesystem;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
@@ -22,6 +23,9 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -40,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->scoped(QueryMemo::class);
         $this->app->scoped(NavigationManager::class, fn (): SubscriptionNavigationManager => new SubscriptionNavigationManager);
 
         $this->app->extend('files', static function (Filesystem $filesystem): Filesystem {
@@ -57,6 +62,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Notification::observe(NotificationObserver::class);
+        Event::listen(QueryExecuted::class, fn (QueryExecuted $query) => app(QueryMemo::class)->forgetWrittenBy($query->sql));
+        Event::listen([TransactionBeginning::class, TransactionRolledBack::class], fn () => app(QueryMemo::class)->flush());
         Event::listen('eloquent.*', function (string $eventName, array $payload): void {
             if (preg_match('/^eloquent\.(created|updated|deleted|forceDeleted|restored): /', $eventName, $matches) !== 1) {
                 return;

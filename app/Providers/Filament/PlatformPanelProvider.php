@@ -11,6 +11,7 @@ use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
 use App\Filament\Platform\Pages\PaymentFeeConfiguration;
 use App\Filament\Platform\Pages\WalletReconciliation;
+use App\Services\LtsTenantImpersonationService;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
@@ -32,6 +33,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class PlatformPanelProvider extends PanelProvider
@@ -57,6 +59,16 @@ class PlatformPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn (): string => view('filament.ssb.page-toolbar')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_START,
+                fn (): string => LtsTenantImpersonationService::mayImpersonate(auth('platform')->user())
+                    ? view('filament.platform.sidebar-tenant-switcher')->render()
+                    : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => Vite::withEntryPoints(['resources/js/lts-tenant-switcher.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
