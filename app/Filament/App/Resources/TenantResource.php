@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources;
 
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DocumentStorage;
@@ -39,6 +40,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  */
 abstract class TenantResource extends Resource
 {
+    use RequiresSubscriptionFeature;
+
     protected static string $viewPermission = 'dashboard.view';
 
     protected static ?string $createPermission = null;
@@ -278,6 +281,7 @@ abstract class TenantResource extends Resource
         return $user instanceof User
             && $user->is_active
             && $user->tenant_id !== null
+            && static::includedInPlan()
             && ($user->hasRole('admin') || $user->hasPermission($permission));
     }
 

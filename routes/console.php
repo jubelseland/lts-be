@@ -19,6 +19,7 @@ foreach (['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'] as $timezone) {
 }
 Schedule::job(new AutoCompleteOpenedTrainingSessions)->everyMinute()->withoutOverlapping();
 Schedule::command('finance:bills:generate-recurring')->dailyAt('00:10')->withoutOverlapping();
+Schedule::command('subscriptions:process')->dailyAt('00:20')->withoutOverlapping();
 Schedule::command('application-logs:prune')->dailyAt('03:30')->withoutOverlapping();
 Schedule::call(static fn () => NewsArticleView::query()->where('viewed_at', '<', now()->subDays(30))->delete())
     ->dailyAt('03:45')

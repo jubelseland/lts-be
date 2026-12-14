@@ -40,7 +40,10 @@ class TenantApplication extends Model
         'status',
         'review_note',
         'reviewed_by',
+        'reviewed_by_platform_user_id',
         'reviewed_at',
+        'subscription_plan_id',
+        'month_count',
     ];
 
     protected function casts(): array
@@ -48,6 +51,7 @@ class TenantApplication extends Model
         return [
             'privacy_consent_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'month_count' => 'integer',
         ];
     }
 
@@ -56,13 +60,32 @@ class TenantApplication extends Model
         $this->attributes['email'] = EmailNormalizer::normalize($value);
     }
 
+    /** @return BelongsTo<LtsUser, $this> */
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(LtsUser::class, 'reviewed_by');
     }
 
+    /** @return BelongsTo<PlatformUser, $this> */
+    public function platformReviewer(): BelongsTo
+    {
+        return $this->belongsTo(PlatformUser::class, 'reviewed_by_platform_user_id');
+    }
+
+    /** An application is reviewed either from the LTS panel or from the platform panel. */
+    public function reviewerName(): ?string
+    {
+        return $this->reviewer->name ?? $this->platformReviewer?->name;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<SubscriptionPlan, $this> */
+    public function subscriptionPlan(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlan::class);
     }
 }

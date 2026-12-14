@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources;
 
 use App\Models\LtsUser;
+use App\Models\PlatformUser;
 use Filament\Resources\Resource;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -14,6 +15,14 @@ abstract class LtsResource extends Resource
     protected static ?string $managePermission = null;
 
     protected static string | UnitEnum | null $navigationGroup = 'Pengguna & Akses';
+
+    /** The signed-in operator whose actions this module records. */
+    public static function operator(): LtsUser | PlatformUser | null
+    {
+        $user = auth('lts')->user();
+
+        return $user instanceof LtsUser ? $user : null;
+    }
 
     protected static function allows(string ...$permissions): bool
     {

@@ -3,6 +3,7 @@
 namespace App\Filament\Platform\Resources\CompetitionPayments\Pages;
 
 use App\Enums\CompetitionPaymentStatus;
+use App\Filament\Platform\Concerns\HasFiltersAboveSummary;
 use App\Filament\Platform\Resources\CompetitionPayments\CompetitionPaymentResource;
 use App\Filament\Platform\Resources\CompetitionPayments\Widgets\CompetitionPaymentSummaryStats;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
@@ -14,11 +15,12 @@ use Illuminate\Database\Eloquent\Builder;
 class ListCompetitionPayments extends ListRecords
 {
     use ExposesTableToWidgets;
+    use HasFiltersAboveSummary;
 
     protected static string $resource = CompetitionPaymentResource::class;
 
     /** @return array<class-string> */
-    protected function getHeaderWidgets(): array
+    protected function getSummaryWidgets(): array
     {
         return [CompetitionPaymentSummaryStats::class];
     }

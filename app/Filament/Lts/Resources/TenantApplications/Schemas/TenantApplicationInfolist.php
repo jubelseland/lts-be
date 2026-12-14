@@ -2,6 +2,7 @@
 
 namespace App\Filament\Lts\Resources\TenantApplications\Schemas;
 
+use App\Models\TenantApplication;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -37,6 +38,13 @@ class TenantApplicationInfolist
                     TextEntry::make('created_at')->label('Diajukan pada')->dateTime('d M Y, H:i'),
                 ])
                 ->columns(2),
+            Section::make('Paket langganan')
+                ->schema([
+                    TextEntry::make('subscriptionPlan.name')->label('Paket'),
+                    TextEntry::make('month_count')->label('Siklus')->suffix(' bulan'),
+                ])
+                ->columns(3)
+                ->visible(fn (TenantApplication $record): bool => $record->subscription_plan_id !== null),
             Section::make('Peninjauan')
                 ->schema([
                     TextEntry::make('status')->label('Keputusan')->badge()->formatStateUsing(fn (string $state): string => match ($state) {
@@ -44,7 +52,9 @@ class TenantApplicationInfolist
                         'rejected' => 'Ditolak',
                         default => 'Menunggu',
                     }),
-                    TextEntry::make('reviewer.name')->label('Ditinjau oleh')->placeholder('Belum ditinjau'),
+                    TextEntry::make('reviewer_name')->label('Ditinjau oleh')
+                        ->state(fn (TenantApplication $record): ?string => $record->reviewerName())
+                        ->placeholder('Belum ditinjau'),
                     TextEntry::make('reviewed_at')->label('Waktu peninjauan')->dateTime('d M Y, H:i')->placeholder('Belum ditinjau'),
                     TextEntry::make('review_note')->label('Alasan penolakan')->placeholder('Tidak ada catatan')->columnSpanFull(),
                 ])

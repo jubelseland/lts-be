@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\TenantApplication;
 use App\Rules\ValidTenantApplicationPhoneNumber;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use App\Support\EmailNormalizer;
 use Closure;
@@ -60,6 +61,7 @@ class StoreTenantApplicationRequest extends FormRequest
             'website' => ['nullable', 'url:http,https', 'max:255'],
             'message' => ['nullable', 'string', 'max:3000'],
             'privacy_consent' => ['accepted'],
+            ...$this->subscriptionRules(),
         ];
     }
 
@@ -78,6 +80,31 @@ class StoreTenantApplicationRequest extends FormRequest
         return [
             'phone.required' => 'Nomor WhatsApp wajib diisi.',
             'phone.max' => 'Nomor WhatsApp maksimal 20 karakter.',
+            'subscription_plan_id.required' => 'Pilih paket langganan.',
+            'subscription_plan_id.in' => 'Paket yang dipilih tidak tersedia.',
+            'month_count.required' => 'Pilih siklus pembayaran.',
+            'month_count.integer' => 'Siklus yang dipilih tidak tersedia.',
+            'month_count.in' => 'Siklus yang dipilih tidak tersedia.',
+        ];
+    }
+
+    /** @return array<string, list<mixed>> */
+    private function subscriptionRules(): array
+    {
+        $plans = app(SubscriptionService::class)->signupPlans();
+
+        if ($plans->isEmpty()) {
+            return [
+                'subscription_plan_id' => ['exclude'],
+                'month_count' => ['exclude'],
+            ];
+        }
+
+        $cycles = $plans->firstWhere('id', $this->input('subscription_plan_id'))?->cycleMonths() ?? [];
+
+        return [
+            'subscription_plan_id' => ['required', 'string', Rule::in($plans->modelKeys())],
+            'month_count' => ['required', 'integer', Rule::in($cycles)],
         ];
     }
 }

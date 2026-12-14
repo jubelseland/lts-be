@@ -9,6 +9,8 @@ use App\Filament\App\Resources\Students\StudentResource;
 use App\Filament\App\Resources\TrainingSessions\TrainingSessionResource;
 use App\Models\User;
 use App\Queries\TenantDashboardQuery;
+use App\Services\SubscriptionAccess;
+use App\Support\SubscriptionFeatureMap;
 use Filament\Widgets\Widget;
 
 class SsbOperationsSnapshot extends Widget
@@ -38,13 +40,20 @@ class SsbOperationsSnapshot extends Widget
             ? app(TenantDashboardQuery::class)->for($user, $this->range)
             : app(TenantDashboardQuery::class)->for(new User, $this->range);
 
-        $data['attentionUrls'] = [
-            'registrations' => StudentResource::getUrl('index'),
-            'student_leaves' => StudentLeaveResource::getUrl('index'),
-            'employee_leaves' => EmployeeLeaveResource::getUrl('index'),
-            'attendance' => TrainingSessionResource::getUrl('index'),
-            'bills' => FinanceBillResource::getUrl('index'),
+        $screens = [
+            'registrations' => StudentResource::class,
+            'student_leaves' => StudentLeaveResource::class,
+            'employee_leaves' => EmployeeLeaveResource::class,
+            'attendance' => TrainingSessionResource::class,
+            'bills' => FinanceBillResource::class,
         ];
+        $tenant = $user instanceof User ? $user->tenant : null;
+        $data['attention'] = array_values(array_filter(
+            $data['attention'],
+            fn (array $item): bool => $tenant === null
+                || app(SubscriptionAccess::class)->allows($tenant, SubscriptionFeatureMap::CLASSES[$screens[$item['type']]]),
+        ));
+        $data['attentionUrls'] = array_map(fn (string $screen): string => $screen::getUrl('index'), $screens);
         $data['rangeOptions'] = [
             '7d' => '7 hari',
             'month' => 'Bulan ini',

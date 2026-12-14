@@ -266,10 +266,10 @@ it('marks a withdrawal as transferred with proof and keeps the wallet debited', 
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 200_000);
     $platformUser = PlatformUser::factory()->create();
 
-    $paid = app(SsbWithdrawalService::class)->markPaid($platformUser, $withdrawal, wdTransferProof(), 'TRF-0001', now()->subMinutes(5));
+    $paid = app(SsbWithdrawalService::class)->markPaid($platformUser, $withdrawal, wdTransferProof(), '  Ditransfer via m-banking.  ');
 
     expect($paid->status)->toBe('paid')
-        ->and($paid->transfer_reference)->toBe('TRF-0001')
+        ->and($paid->notes)->toBe('Ditransfer via m-banking.')
         ->and($paid->reviewed_by_platform_user_id)->toBe($platformUser->id)
         ->and($paid->paid_at)->not->toBeNull()
         ->and($paid->transfer_proof_path)->toStartWith('ssb-withdrawal-proofs/' . $this->tenant->id . '/' . $withdrawal->id . '/')
@@ -279,7 +279,7 @@ it('marks a withdrawal as transferred with proof and keeps the wallet debited', 
     Storage::disk('s3')->assertExists($paid->transfer_proof_path);
 });
 
-it('validates the transfer proof and reference before marking a withdrawal paid', function (): void {
+it('validates the transfer proof and note before marking a withdrawal paid', function (): void {
     $admin = wdAdmin($this->tenant);
     wdFundWallet($this->tenant, 500_000);
     wdPayoutAccount($this->tenant);
@@ -287,9 +287,9 @@ it('validates the transfer proof and reference before marking a withdrawal paid'
     $platformUser = PlatformUser::factory()->create();
     $service = app(SsbWithdrawalService::class);
 
-    expect(fn () => $service->markPaid($platformUser, $withdrawal, wdTransferProof(), '  ', now()))->toThrow(ApiException::class, 'Referensi transfer')
-        ->and(fn () => $service->markPaid($platformUser, $withdrawal, UploadedFile::fake()->create('x.pdf', 10, 'application/pdf'), 'TRF', now()))->toThrow(ApiException::class, 'Bukti transfer')
-        ->and(fn () => $service->markPaid(PlatformUser::factory()->create(['is_active' => false]), $withdrawal, wdTransferProof(), 'TRF', now()))->toThrow(ApiException::class, 'tidak aktif');
+    expect(fn () => $service->markPaid($platformUser, $withdrawal, wdTransferProof(), str_repeat('a', 1001)))->toThrow(ApiException::class, 'Catatan maksimal')
+        ->and(fn () => $service->markPaid($platformUser, $withdrawal, UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')))->toThrow(ApiException::class, 'Bukti transfer')
+        ->and(fn () => $service->markPaid(PlatformUser::factory()->create(['is_active' => false]), $withdrawal, wdTransferProof()))->toThrow(ApiException::class, 'tidak aktif');
 
     expect($withdrawal->fresh()->status)->toBe('requested')
         ->and(Storage::disk('s3')->allFiles())->toBe([]);
@@ -320,10 +320,10 @@ it('processes a withdrawal only once whichever way it is decided', function (): 
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 200_000);
     $service = app(SsbWithdrawalService::class);
     $platformUser = PlatformUser::factory()->create();
-    $service->markPaid($platformUser, $withdrawal, wdTransferProof(), 'TRF-1', now());
+    $service->markPaid($platformUser, $withdrawal, wdTransferProof());
 
     expect(fn () => $service->reject($platformUser, $withdrawal->fresh(), 'Terlambat'))->toThrow(ApiException::class, 'sudah diproses')
-        ->and(fn () => $service->markPaid($platformUser, $withdrawal->fresh(), wdTransferProof(), 'TRF-2', now()))->toThrow(ApiException::class, 'sudah diproses')
+        ->and(fn () => $service->markPaid($platformUser, $withdrawal->fresh(), wdTransferProof()))->toThrow(ApiException::class, 'sudah diproses')
         ->and(fn () => $service->cancel($admin, $withdrawal->fresh()))->toThrow(ApiException::class, 'sudah diproses');
 
     expect(app(SsbWalletLedger::class)->balanceFor((string) $this->tenant->id))->toBe(300_000)
@@ -370,8 +370,21 @@ it('lets an SSB admin set the payout account, request and cancel a withdrawal fr
         ->assertHasActionErrors(['amount']);
 
     Livewire::test(ListSsbWalletEntries::class)
-        ->callAction('requestWithdrawal', ['amount' => 100_000, 'payout_account_id' => SsbPayoutAccount::query()->value('id')])
+        ->mountAction('requestWithdrawal')
+        ->set('mountedActions.0.data.amount', '9.000')
+        ->assertHasErrors(['mountedActions.0.data.amount' => 'min'])
+        ->tap(fn ($page) => expect($page->errors()->first('mountedActions.0.data.amount'))->toStartWith('Penarikan minimal Rp'))
+        ->set('mountedActions.0.data.amount', '900.000')
+        ->assertHasErrors(['mountedActions.0.data.amount' => 'max'])
+        ->tap(fn ($page) => expect($page->errors()->first('mountedActions.0.data.amount'))->toStartWith('Nominal melebihi saldo yang dapat ditarik'))
+        ->set('mountedActions.0.data.amount', '100.000')
+        ->assertHasNoErrors();
+
+    Livewire::test(ListSsbWalletEntries::class)
+        ->callAction('requestWithdrawal', ['amount' => '100.000', 'payout_account_id' => SsbPayoutAccount::query()->value('id')])
         ->assertNotified('Penarikan diajukan');
+
+    expect((int) SsbWithdrawal::query()->value('amount'))->toBe(100_000);
 
     $withdrawal = SsbWithdrawal::query()->firstOrFail();
     $entry = SsbWalletEntry::query()->where('source_type', SsbWalletEntry::SOURCE_WITHDRAWAL)->firstOrFail();
@@ -468,7 +481,7 @@ it('summarizes the Dompet Digital card from the wallet, withdrawals and this mon
     wdPayoutAccount($this->tenant);
     $service = app(SsbWithdrawalService::class);
     $paid = $service->request($admin, 60_000);
-    $service->markPaid(PlatformUser::factory()->create(), $paid, wdTransferProof(), 'TRX-1', now());
+    $service->markPaid(PlatformUser::factory()->create(), $paid, wdTransferProof());
     $service->request($admin, 70_000);
 
     $overview = app(SsbWalletOverviewService::class);
@@ -729,15 +742,13 @@ it('lets Platform mark a withdrawal transferred with a proof, and reject another
         ->assertCanSeeTableRecords([$toPay])
         ->assertActionHidden(TestAction::make('viewProof')->table($toPay))
         ->callAction(TestAction::make('markPaid')->table($toPay), [
-            'transfer_reference' => 'TRF-777',
-            'paid_at' => now()->subMinute()->toDateTimeString(),
             'proof' => wdTransferProof(),
         ])
         ->assertNotified('Penarikan ditandai sudah ditransfer')
         ->assertActionVisible(TestAction::make('viewProof')->table($toPay->refresh()))
         ->assertActionHidden(TestAction::make('markPaid')->table($toPay));
 
-    expect($toPay->refresh()->status)->toBe('paid')->and($toPay->transfer_reference)->toBe('TRF-777');
+    expect($toPay->refresh()->status)->toBe('paid')->and($toPay->notes)->toBeNull()->and($toPay->paid_at)->not->toBeNull();
 
     $second = app(SsbWithdrawalService::class)->request($admin, 150_000);
 
@@ -754,7 +765,7 @@ it('serves transfer proofs to the owning SSB and Platform only', function (): vo
     wdFundWallet($this->tenant, 500_000);
     wdPayoutAccount($this->tenant);
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 100_000);
-    app(SsbWithdrawalService::class)->markPaid(PlatformUser::factory()->create(), $withdrawal, wdTransferProof(), 'TRF', now());
+    app(SsbWithdrawalService::class)->markPaid(PlatformUser::factory()->create(), $withdrawal, wdTransferProof());
     $appUrl = route('app.ssb-withdrawal-proofs.download', ['withdrawal' => $withdrawal, 'inline' => 1]);
     $platformUrl = route('platform.ssb-withdrawal-proofs.download', ['withdrawal' => $withdrawal, 'inline' => 1]);
 
@@ -779,7 +790,7 @@ it('reconciles payments, fees, ledger, withdrawals and balances without findings
     wdPayoutAccount($this->tenant);
     $service = app(SsbWithdrawalService::class);
     $paid = $service->request($admin, 200_000);
-    $service->markPaid(PlatformUser::factory()->create(), $paid, wdTransferProof(), 'TRF-1', now());
+    $service->markPaid(PlatformUser::factory()->create(), $paid, wdTransferProof());
     $service->request($admin, 100_000);
 
     $report = app(WalletReconciliationService::class)->report();
@@ -902,7 +913,7 @@ it('rejects invalid export filters and keeps the export private', function (): v
         ->assertForbidden();
 });
 
-it('groups every wallet and payment screen under its own Platform sidebar group', function (): void {
+it('splits wallet transactions and payment settings into ordered Platform sidebar groups', function (): void {
     $this->actingAs(PlatformUser::factory()->create(), 'platform');
     Filament::setCurrentPanel(Filament::getPanel('platform'));
 
@@ -912,16 +923,20 @@ it('groups every wallet and payment screen under its own Platform sidebar group'
             $group->getLabel() => collect($group->getItems())->map(fn (NavigationItem $item): string => $item->getLabel())->all(),
         ]);
 
-    expect($groups['Dompet & Pembayaran'])->toBe([
-        'Konfigurasi Biaya Pembayaran dan Penarikan',
-        'QRIS Tagihan Siswa',
-        'Verifikasi Pembayaran Siswa',
-        'Dompet SSB',
-        'Penarikan Dana SSB',
-        'Pembayaran Kompetisi',
-        'Rekonsiliasi Dompet',
-    ])
-        ->and($groups['Operasional Platform'])->not->toContain('Dompet SSB', 'Rekonsiliasi Dompet', 'Konfigurasi Biaya Pembayaran dan Penarikan', 'QRIS Tagihan Siswa');
+    expect($groups->keys()->all())->toBe(['Dompet & Transaksi', 'Pengaturan Pembayaran', 'Operasional Platform'])
+        ->and($groups['Dompet & Transaksi'])->toBe([
+            'Rekonsiliasi Dompet',
+            'Tagihan Siswa',
+            'Dompet SSB',
+            'Penarikan Dana SSB',
+            'Pembayaran Kompetisi',
+        ])
+        ->and($groups['Pengaturan Pembayaran'])->toBe([
+            'Metode Pembayaran',
+            'QRIS Platform',
+            'Konfigurasi Biaya Pembayaran dan Penarikan',
+        ])
+        ->and($groups['Operasional Platform'])->not->toContain('Dompet SSB', 'Rekonsiliasi Dompet', 'Konfigurasi Biaya Pembayaran dan Penarikan', 'QRIS Platform');
 });
 
 function wdPlatformRecord(Tenant $tenant, string $status, int $amount, array $overrides = []): SsbWithdrawal
@@ -999,8 +1014,7 @@ it('renders the Platform withdrawal screen with summary cards, tabs and inline f
     $this->get('/platform/ssb-withdrawals')
         ->assertOk()
         ->assertSee('Menunggu transfer')
-        ->assertSee('Dibatalkan SSB')
-        ->assertSee('Periode diajukan')
+        ->assertSeeInOrder(['Atur ulang filter', 'Periode diajukan', 'Dibatalkan SSB'])
         ->assertDontSee('Terapkan filter');
 });
 
@@ -1049,14 +1063,20 @@ it('shows a clean banner, and a problem banner with only-issues and search filte
         ->assertSee($this->tenant->name)
         ->assertSee($clean->tenant->name)
         ->assertSee('2 dari 2 SSB ditampilkan')
-        ->set('onlyIssues', true)
+        ->filterTable('only_issues')
         ->assertSee('1 dari 2 SSB ditampilkan')
         ->assertSee('Rp999.999')
-        ->set('onlyIssues', false)
-        ->set('search', 'tidak-ada-ssb-ini')
+        ->assertCountTableRecords(1)
+        ->resetTableFilters()
+        ->searchTable('tidak-ada-ssb-ini')
         ->assertSee('Tidak ada SSB yang cocok')
-        ->set('search', mb_substr($clean->tenant->name, 0, 6))
-        ->assertSee($clean->tenant->name);
+        ->searchTable($clean->tenant->name)
+        ->assertCountTableRecords(1)
+        ->assertSee('1 dari 2 SSB ditampilkan')
+        ->assertSee('Total (1 SSB)')
+        ->searchTable('')
+        ->sortTable('balance', 'desc')
+        ->assertSeeInOrder([$this->tenant->name, $clean->tenant->name]);
 });
 
 it('links each reconciliation row to the SSB wallet', function (): void {
@@ -1067,4 +1087,31 @@ it('links each reconciliation row to the SSB wallet', function (): void {
     expect(app(WalletReconciliationService::class)->report()['rows'][0]['wallet_id'])->toBe($wallet->id);
 
     Livewire::test(WalletReconciliation::class)->assertSee('/platform/ssb-wallets/' . $wallet->id);
+});
+
+function wdPaidWithdrawal(Tenant $tenant, User $admin): SsbWithdrawal
+{
+    wdFundWallet($tenant, 500_000);
+    wdPayoutAccount($tenant);
+    $withdrawal = app(SsbWithdrawalService::class)->request($admin, 100_000);
+
+    return app(SsbWithdrawalService::class)->markPaid(PlatformUser::factory()->create(), $withdrawal, wdTransferProof());
+}
+
+it('records the type and size of the WebP transfer proof it stores, not of the upload', function (): void {
+    $paid = wdPaidWithdrawal($this->tenant, wdAdmin($this->tenant));
+
+    expect($paid->transfer_proof_mime_type)->toBe('image/webp')
+        ->and($paid->transfer_proof_file_size)->toBe(Storage::disk('s3')->size($paid->transfer_proof_path));
+});
+
+it('downloads an older transfer proof as the WebP it is, whatever type was recorded', function (): void {
+    $admin = wdAdmin($this->tenant);
+    $paid = wdPaidWithdrawal($this->tenant, $admin);
+    $paid->forceFill(['transfer_proof_mime_type' => 'image/png', 'transfer_proof_original_name' => 'transfer.png'])->saveQuietly();
+
+    $this->actingAs($admin, 'web')
+        ->get(route('app.ssb-withdrawal-proofs.download', ['withdrawal' => $paid]))
+        ->assertDownload('transfer.webp')
+        ->assertHeader('Content-Type', 'image/webp');
 });

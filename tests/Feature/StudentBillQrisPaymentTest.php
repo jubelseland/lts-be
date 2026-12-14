@@ -2,6 +2,7 @@
 
 use App\Actions\Finance\SettleFinancePayment;
 use App\Enums\PaymentFeePurpose;
+use App\Enums\PlatformQrisUsage;
 use App\Exceptions\ApiException;
 use App\Filament\App\Resources\FinancePaymentAttempts\Pages\ManageFinancePaymentAttempts;
 use App\Filament\App\Resources\SsbWalletEntries\Pages\ListSsbWalletEntries;
@@ -467,15 +468,13 @@ it('shows only platform QRIS proofs on the Platform verification screen', functi
         ->assertCanNotSeeTableRecords([$legacy]);
 });
 
-it('allows a single platform QRIS and shows it to Platform only', function (): void {
+it('allows several platform QRIS and shows them to Platform only', function (): void {
     $this->actingAs(PlatformUser::factory()->create(), 'platform');
     Filament::setCurrentPanel(Filament::getPanel('platform'));
 
-    expect(PlatformQrisResource::canCreate())->toBeTrue();
-
     PlatformQris::factory()->create();
 
-    expect(PlatformQrisResource::canCreate())->toBeFalse();
+    expect(PlatformQrisResource::canCreate())->toBeTrue();
     $this->get('/platform/platform-qris')->assertOk();
 });
 
@@ -484,7 +483,7 @@ it('keeps only the newest platform QRIS active', function (): void {
     $second = PlatformQris::factory()->create();
 
     expect($first->refresh()->is_active)->toBeFalse()
-        ->and(PlatformQris::active()?->getKey())->toBe($second->getKey());
+        ->and(PlatformQris::activeFor(PlatformQrisUsage::StudentBill)?->getKey())->toBe($second->getKey());
 });
 
 it('lets the SSB see the proof and the fee breakdown but never approve on its own screen', function (): void {
@@ -614,7 +613,9 @@ it('summarizes verification proofs in cards that follow the table filters', func
         ->assertSeeText('Ditolak')
         ->assertSeeText('Masuk dompet SSB')
         ->assertSeeText(RupiahFormatter::format($approved->netReceivedAmount()))
-        ->assertSeeText('Total dibayar siswa ' . RupiahFormatter::format($approved->grossAmount()));
+        ->assertSeeText('Total dibayar siswa ' . RupiahFormatter::format($approved->grossAmount()))
+        ->assertSeeInOrder(['MDR QRIS', RupiahFormatter::format($approved->mdr_amount), 'Keuntungan bersih platform', RupiahFormatter::format($approved->platform_fee_amount), 'Dari biaya layanan per transaksi'])
+        ->assertDontSeeText('MDR + fee platform');
 
     $filtered = Livewire::test(StudentPaymentSummaryStats::class, ['tableFilters' => ['tenant_id' => ['value' => $otherTenant->getKey()]]]);
     $filtered->assertDontSeeText('Total dibayar siswa ' . RupiahFormatter::format($approved->grossAmount()))
@@ -630,7 +631,7 @@ it('renders the verification screen with summary cards, status tabs and inline f
         ->assertSee('Perlu diverifikasi')
         ->assertSee('Masuk dompet SSB')
         ->assertSee('Disetujui')
-        ->assertSee('Periode diajukan')
+        ->assertSeeInOrder(['Atur ulang filter', 'Periode diajukan', 'Keuntungan bersih platform'])
         ->assertDontSee('Terapkan filter');
 });
 
@@ -654,6 +655,9 @@ it('filters SSB wallets by SSB and balance state immediately', function (): void
         ->assertCanNotSeeTableRecords([$funded]);
 
     expect($component->instance()->getTable()->hasDeferredFilters())->toBeFalse();
+
+    $component->callAction(TestAction::make('resetFilters')->schemaComponent('table-filters', schema: 'content'))
+        ->assertCanSeeTableRecords([$funded, $empty]);
 });
 
 it('summarizes SSB wallets in cards that follow the SSB filter', function (): void {
@@ -670,8 +674,7 @@ it('summarizes SSB wallets in cards that follow the SSB filter', function (): vo
         ->assertSeeText('Total saldo dompet')
         ->assertSeeText(RupiahFormatter::format(500_000))
         ->assertSeeText('2 dompet SSB')
-        ->assertSeeText('SSB punya saldo')
-        ->assertSeeText('dari 2 dompet SSB')
+        ->assertDontSeeText('SSB punya saldo')
         ->assertSeeText(RupiahFormatter::format(170_000))
         ->assertSeeText(RupiahFormatter::format(50_000));
 
@@ -687,8 +690,8 @@ it('renders the SSB wallet screen with summary cards and inline filters', functi
 
     $this->get('/platform/ssb-wallets')
         ->assertOk()
-        ->assertSee('Total saldo dompet')
-        ->assertSee('Kondisi saldo')
+        ->assertSeeInOrder(['Atur ulang filter', 'Kondisi saldo', 'Total saldo dompet'])
+        ->assertDontSee('SSB punya saldo')
         ->assertDontSee('Terapkan filter');
 });
 
@@ -717,4 +720,21 @@ it('does not quote a bill the student can no longer pay, so no money is sent for
 
     $bill->update(['status' => 'paid']);
     $this->getJson($url)->assertStatus(409)->assertJsonPath('error_code', 'BILL_ALREADY_PAID');
+});
+
+it('records the type and size of the WebP proof it stores, not of the upload', function (): void {
+    [, , $attempt] = qrisPendingAttempt($this, $this->tenant);
+
+    expect($attempt->proof_mime_type)->toBe('image/webp')
+        ->and($attempt->proof_file_size)->toBe(Storage::disk('s3')->size($attempt->proof_path));
+});
+
+it('downloads an older proof as the WebP it is, whatever type was recorded', function (): void {
+    [, , $attempt] = qrisPendingAttempt($this, $this->tenant);
+    $attempt->forceFill(['proof_mime_type' => 'image/png', 'proof_original_name' => 'bukti.png'])->saveQuietly();
+
+    $this->actingAs(qrisAdmin($this->tenant), 'web')
+        ->get(route('app.finance-payment-proofs.download', ['attempt' => $attempt]))
+        ->assertDownload('bukti.webp')
+        ->assertHeader('Content-Type', 'image/webp');
 });

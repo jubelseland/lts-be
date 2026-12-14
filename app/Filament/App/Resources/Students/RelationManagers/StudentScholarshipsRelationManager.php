@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Students\RelationManagers;
 
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\Scholarship;
 use App\Models\Student;
 use App\Models\StudentScholarship;
@@ -28,6 +29,8 @@ use Illuminate\Validation\Rules\Exists;
 
 class StudentScholarshipsRelationManager extends RelationManager
 {
+    use RequiresSubscriptionFeature;
+
     protected static string $relationship = 'scholarships';
 
     protected static ?string $title = 'Beasiswa';
@@ -40,7 +43,8 @@ class StudentScholarshipsRelationManager extends RelationManager
     {
         $user = auth()->user();
 
-        return $ownerRecord instanceof Student
+        return static::includedInPlan()
+            && $ownerRecord instanceof Student
             && $user instanceof User
             && (string) $ownerRecord->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission('scholarship.view'));

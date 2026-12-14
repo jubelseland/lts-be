@@ -3,6 +3,7 @@
 namespace App\Actions\TenantApplications;
 
 use App\Models\LtsUser;
+use App\Models\PlatformUser;
 use App\Models\TenantApplication;
 use App\Notifications\TenantApplicationApprovedNotification;
 use App\Services\TenantSubdomainRegistry;
@@ -20,7 +21,7 @@ class ReviewTenantApplication
     /** @param array{subdomain?: ?string, admin_name?: ?string, admin_email?: ?string} $provisionData */
     public function review(
         TenantApplication $application,
-        LtsUser $reviewer,
+        LtsUser | PlatformUser $reviewer,
         string $status,
         ?string $note = null,
         array $provisionData = [],
@@ -64,7 +65,8 @@ class ReviewTenantApplication
                 'status' => $status,
                 'subdomain' => $subdomain,
                 'review_note' => $status === TenantApplication::STATUS_REJECTED ? trim((string) $note) : null,
-                'reviewed_by' => $reviewer->getKey(),
+                'reviewed_by' => $reviewer instanceof LtsUser ? $reviewer->getKey() : null,
+                'reviewed_by_platform_user_id' => $reviewer instanceof PlatformUser ? $reviewer->getKey() : null,
                 'reviewed_at' => now(),
             ])->save();
 

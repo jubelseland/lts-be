@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Exceptions\ApiException;
 use App\Filament\App\Resources\Schedules\ScheduleResource;
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\Squad;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
@@ -29,6 +30,8 @@ use UnitEnum;
 
 class BulkSchedules extends Page
 {
+    use RequiresSubscriptionFeature;
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
     protected static string | UnitEnum | null $navigationGroup = 'Latihan';
@@ -78,7 +81,7 @@ class BulkSchedules extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && ScheduleResource::canCreate();
+        return static::includedInPlan() && $user instanceof User && ScheduleResource::canCreate();
     }
 
     /** @return Collection<int, Squad> */

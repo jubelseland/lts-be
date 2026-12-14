@@ -6,6 +6,7 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionRosterStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
+use App\Models\Concerns\ManagesRichEditorAttachments;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -31,6 +32,7 @@ class Competition extends Model
     use HasFactory;
 
     use HasUuids;
+    use ManagesRichEditorAttachments;
 
     protected bool $lifecycleTransitionAuthorized = false;
 
@@ -214,6 +216,12 @@ class Competition extends Model
     public function entries(): HasManyThrough
     {
         return $this->hasManyThrough(CompetitionEntry::class, CompetitionCategory::class);
+    }
+
+    /** @return list<string> */
+    protected static function richEditorAttachmentAttributes(): array
+    {
+        return ['description'];
     }
 
     public function hasDescriptionContent(): bool

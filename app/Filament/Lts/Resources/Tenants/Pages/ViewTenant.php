@@ -16,7 +16,7 @@ class ViewTenant extends ViewRecord
         return [
             EditAction::make()
                 ->label('Kelola SSB')
-                ->visible(fn (): bool => TenantResource::canEdit($this->getRecord())),
+                ->visible(fn (): bool => static::getResource()::canEdit($this->getRecord())),
         ];
     }
 }

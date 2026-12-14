@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DTOs\CompetitionPaymentQuote;
 use App\Enums\PaymentFeePurpose;
+use App\Enums\PlatformQrisUsage;
 use App\Exceptions\ApiException;
 use App\Models\FinanceBill;
 use App\Models\FinancePaymentAttempt;
@@ -81,12 +82,11 @@ final class StudentBillQrisPaymentService
 
                 $this->assertPayable($lockedBill);
 
-                if (PlatformQris::active() === null) {
+                if (PlatformQris::activeFor(PlatformQrisUsage::StudentBill) === null) {
                     throw new ApiException('QRIS_NOT_AVAILABLE', 'QRIS pembayaran belum tersedia. Silakan hubungi admin SSB.', 503);
                 }
 
                 $quote = $this->quote($lockedBill, $amount);
-                $mimeType = $file->getMimeType() ?: 'application/octet-stream';
                 $storedPath = ImageStorage::storeWithVisibility(
                     $file,
                     'finance-payment-proofs/' . $lockedBill->tenant_id . '/' . $lockedBill->getKey(),
@@ -109,8 +109,8 @@ final class StudentBillQrisPaymentService
                     'status' => 'pending',
                     'proof_path' => $storedPath,
                     'proof_original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'proof_mime_type' => $mimeType,
-                    'proof_file_size' => (int) $file->getSize(),
+                    'proof_mime_type' => 'image/webp',
+                    'proof_file_size' => $disk->size($storedPath),
                     'paid_at' => CarbonImmutable::parse($paidAt)->setTimezone(config('app.timezone')),
                     'reference' => $reference,
                     'notes' => $notes,

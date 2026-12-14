@@ -71,6 +71,7 @@ class NotificationDestinationResolver
             str_starts_with($notification->type, 'finance_') => 'filament.ssb.resources.finance-payment-attempts.index',
             str_starts_with($notification->type, 'marketplace_order_') => 'filament.ssb.resources.marketplace-orders.index',
             $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
+            str_starts_with($notification->type, 'subscription_') => 'filament.ssb.pages.paket',
             default => null,
         };
 

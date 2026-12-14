@@ -5,6 +5,7 @@ namespace App\Filament\Lts\Resources\Clubs\Schemas;
 use App\Filament\Lts\Forms\AdministrativeAddressFields;
 use App\Models\LtsZone;
 use App\Services\LtsZoneResolver;
+use App\Support\CmsImageUpload;
 use App\Support\CmsMediaPolicy;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
@@ -26,8 +27,9 @@ class ClubForm
                     TextInput::make('short_name')->label('Nama singkat')->maxLength(80),
                     TextInput::make('contact_email')->label('Email kontak')->email()->maxLength(255),
                     TextInput::make('contact_phone')->label('Telepon kontak')->tel()->maxLength(40),
-                    SpatieMediaLibraryFileUpload::make('logo')->label('Logo klub')->collection('logo')->image()
-                        ->acceptedFileTypes(CmsMediaPolicy::MIME_TYPES)->maxSize(CmsMediaPolicy::MAX_SIZE_KB)->disk(CmsMediaPolicy::STORAGE_DISK),
+                    CmsImageUpload::saveAsWebp(SpatieMediaLibraryFileUpload::make('logo')->label('Logo klub')->collection('logo')->image()
+                        ->acceptedFileTypes(CmsMediaPolicy::MIME_TYPES)->maxSize(CmsMediaPolicy::MAX_SIZE_KB)->disk(CmsMediaPolicy::STORAGE_DISK)
+                        ->helperText('Format JPG, PNG, atau WebP; maksimal 5 MB. Gambar dikompres ke WebP.')),
                     Toggle::make('is_active')->label('Klub aktif')->default(true),
                 ])->columns(2),
                 Section::make('Alamat')->description('Alamat administrasi mengikuti data wilayah resmi. Alamat jalan dan gedung tetap berupa teks bebas.')

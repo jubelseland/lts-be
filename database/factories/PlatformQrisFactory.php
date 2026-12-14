@@ -20,6 +20,7 @@ class PlatformQrisFactory extends Factory
             'photo_qris' => 'platform/qris/' . fake()->uuid() . '.png',
             'instructions' => null,
             'is_active' => true,
+            'usages' => ['student_bill'],
         ];
     }
 }

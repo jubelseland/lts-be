@@ -2,15 +2,19 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\SubscriptionState;
 use App\Filament\App\Pages\ScholarshipStudents;
+use App\Filament\App\Pages\Subscription;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\EnsureLtsTenantImpersonation;
+use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\RecordLtsTenantActions;
 use App\Http\Middleware\SetSingleTenant;
 use App\Livewire\SsbDatabaseNotifications;
 use App\Services\LtsTenantImpersonationService;
+use App\Services\SubscriptionAccess;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use App\Support\SsbAvatarProvider;
@@ -87,6 +91,10 @@ class AppPanelProvider extends PanelProvider
                     'impersonation' => session(LtsTenantImpersonationService::SESSION_KEY),
                     'operator' => auth('lts')->user(),
                 ])->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn (array $scopes): string => $this->subscriptionBannerView(in_array(Subscription::class, $scopes, true)),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
@@ -172,9 +180,11 @@ class AppPanelProvider extends PanelProvider
             ->persistentMiddleware([
                 EnsureLtsTenantImpersonation::class,
                 SetSingleTenant::class,
+                EnsureSubscriptionActive::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
+                EnsureSubscriptionActive::class,
             ])
             ->spa()
             ->colors([
@@ -192,6 +202,31 @@ class AppPanelProvider extends PanelProvider
                     950 => '#000510',
                 ],
             ]);
+    }
+
+    /** The admin's own plan page already says all of this, so only other staff see the banner there. */
+    private function subscriptionBannerView(bool $onPlanPage): string
+    {
+        $user = auth('web')->user();
+
+        if ($user?->tenant === null || ($onPlanPage && $user->hasRole('admin'))) {
+            return '';
+        }
+
+        $access = app(SubscriptionAccess::class);
+        $state = $access->state($user->tenant);
+
+        if (! in_array($state, [SubscriptionState::Expiring, SubscriptionState::Grace, SubscriptionState::Locked], true)) {
+            return '';
+        }
+
+        return view('filament.ssb.subscription-banner', [
+            'state' => $state,
+            'daysLeft' => $access->daysLeft($user->tenant),
+            'activeUntil' => $user->tenant->subscription?->active_until,
+            'isTrial' => $user->tenant->subscription?->trial_ends_on !== null,
+            'isAdmin' => $user->hasRole('admin'),
+        ])->render();
     }
 
     private function sidebarAccountFooterView(): string

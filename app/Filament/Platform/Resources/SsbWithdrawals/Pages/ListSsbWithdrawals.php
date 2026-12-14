@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\SsbWithdrawals\Pages;
 
+use App\Filament\Platform\Concerns\HasFiltersAboveSummary;
 use App\Filament\Platform\Resources\SsbWithdrawals\SsbWithdrawalResource;
 use App\Filament\Platform\Resources\SsbWithdrawals\Widgets\SsbWithdrawalSummaryStats;
 use App\Models\SsbWithdrawal;
@@ -14,11 +15,12 @@ use Illuminate\Database\Eloquent\Builder;
 class ListSsbWithdrawals extends ListRecords
 {
     use ExposesTableToWidgets;
+    use HasFiltersAboveSummary;
 
     protected static string $resource = SsbWithdrawalResource::class;
 
     /** @return array<class-string> */
-    protected function getHeaderWidgets(): array
+    protected function getSummaryWidgets(): array
     {
         return [SsbWithdrawalSummaryStats::class];
     }

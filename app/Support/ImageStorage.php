@@ -67,6 +67,27 @@ final class ImageStorage
         return $path;
     }
 
+    /**
+     * Compresses to WebP onto a disk other than the default S3 one. The calling form validates type and size,
+     * because these uploads allow larger files than `MAX_SIZE_KB`.
+     */
+    public static function storeWebpOnDisk(UploadedFile $file, string $directory, string $disk): string
+    {
+        $realPath = $file->getRealPath();
+
+        if ($realPath === false || ! self::isImage($file)) {
+            throw new ApiException('UPLOAD_IMAGE_INVALID', 'Format gambar tidak valid', 422);
+        }
+
+        $path = trim($directory, '/') . '/' . (string) Str::uuid() . '.webp';
+
+        if (! Storage::disk($disk)->put($path, ImageOptimizer::optimizeToWebp($realPath), ['visibility' => 'private'])) {
+            throw new RuntimeException('Gambar gagal disimpan.');
+        }
+
+        return $path;
+    }
+
     public static function temporaryUrl(?string $path): ?string
     {
         if (blank($path)) {

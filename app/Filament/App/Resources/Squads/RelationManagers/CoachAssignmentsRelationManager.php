@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Squads\RelationManagers;
 
 use App\Exceptions\ApiException;
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\CoachProfile;
 use App\Models\CoachSquadAssignment;
 use App\Models\Squad;
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CoachAssignmentsRelationManager extends RelationManager
 {
+    use RequiresSubscriptionFeature;
+
     protected static string $relationship = 'coachAssignments';
 
     protected static ?string $title = 'Pelatih Aktif';
@@ -34,7 +37,8 @@ class CoachAssignmentsRelationManager extends RelationManager
     {
         $user = auth()->user();
 
-        return $ownerRecord instanceof Squad
+        return static::includedInPlan()
+            && $ownerRecord instanceof Squad
             && $user instanceof User
             && (string) $ownerRecord->tenant_id === (string) $user->tenant_id
             && ($user->hasRole('admin') || $user->hasPermission('squad.view'));

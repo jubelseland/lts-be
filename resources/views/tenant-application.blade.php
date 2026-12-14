@@ -8,6 +8,9 @@
     <x-marketing.header />
 
     <main id="main-content" class="tenant-application-page min-h-screen bg-[#F3F4F6] text-[#172033]">
+        @if ($plans->isNotEmpty() && $selectedPlan === null)
+            <x-marketing.plan-picker :plans="$plans" :months="$selectedMonths" />
+        @else
         <section class="relative isolate overflow-hidden bg-[#111d38] pb-12 pt-28 text-white sm:pb-16 sm:pt-32" style="background: linear-gradient(112deg, #111d38 0%, #1E2A68 56%, #293B91 100%);">
             <div class="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle_at_top_right,_rgba(41,59,145,0.2),_transparent_55%)]"></div>
             <div class="relative z-10 mx-auto max-w-[1320px] px-4 sm:px-7 lg:px-12">
@@ -52,6 +55,39 @@
 
                     <form method="POST" action="{{ route('tenant-applications.store') }}" class="space-y-6" x-data="tenantApplicationAddressForm()" @submit="submitting = true">
                         @csrf
+
+                        @if ($selectedPlan !== null)
+                            <section class="overflow-hidden rounded-3xl bg-white shadow-sm ring-2 ring-[#293B91]" aria-labelledby="subscription-plan-heading">
+                                <input type="hidden" name="subscription_plan_id" value="{{ $selectedPlan->id }}">
+                                <div class="flex flex-wrap items-center justify-between gap-4 bg-[#E8EEFF] px-5 py-5 sm:px-8">
+                                    <div>
+                                        <h2 id="subscription-plan-heading" class="text-lg font-extrabold text-[#1E2A68] sm:text-xl">{{ $selectedPlan->name }}</h2>
+                                        @if ($selectedPlan->trial_days > 0)
+                                            <p class="mt-1 text-sm font-bold text-emerald-800">Trial {{ $selectedPlan->trial_days }} hari sebelum tagihan pertama</p>
+                                        @endif
+                                    </div>
+                                    <a href="{{ route('tenant-applications.create') }}" class="inline-flex min-h-11 items-center rounded-xl border border-[#293B91]/30 bg-white px-4 text-sm font-bold text-[#293B91] transition hover:bg-[#F5F7FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91]">Ganti paket</a>
+                                </div>
+                                <fieldset class="p-5 sm:p-8">
+                                    <legend class="float-left mb-3 w-full text-sm font-bold text-slate-800">Siklus pembayaran <span class="text-red-600">*</span></legend>
+                                    <div class="clear-left grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+                                        @foreach ($selectedPlan->cycleMonths() as $months)
+                                            <label class="flex cursor-pointer flex-col rounded-2xl border border-slate-300 p-4 transition has-checked:border-[#293B91] has-checked:bg-[#E8EEFF] has-checked:ring-1 has-checked:ring-[#293B91] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#293B91]">
+                                                <input type="radio" name="month_count" value="{{ $months }}" @checked($selectedMonths === $months) required class="sr-only">
+                                                <span class="text-sm font-bold text-[#1E2A68]">{{ $months }} bulan</span>
+                                                <span class="mt-1 text-xl font-extrabold text-[#172033] tabular-nums">{{ \App\Support\RupiahFormatter::format($selectedPlan->price($months)) }}</span>
+                                                @if (($note = app(\App\Services\SubscriptionInvoiceService::class)->feeNote($selectedPlan->price($months))) !== null)
+                                                    <span class="text-xs leading-5 text-slate-600">{{ $note }}</span>
+                                                @endif
+                                                <span @class(['mt-1 text-xs leading-5', 'font-bold text-emerald-700' => $selectedPlan->cycleSaving($months) > 0, 'text-slate-600' => $selectedPlan->cycleSaving($months) === 0])>{{ $selectedPlan->cycleNote($months) }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                    @error('month_count') <p class="mt-2 text-sm text-red-700">{{ $message }}</p> @enderror
+                                    @error('subscription_plan_id') <p class="mt-2 text-sm text-red-700">{{ $message }}</p> @enderror
+                                </fieldset>
+                            </section>
+                        @endif
 
                         <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="academy-profile-heading">
                             <div class="border-b border-slate-100 px-5 py-5 sm:px-8">
@@ -205,14 +241,16 @@
                                     @error('address') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
                                     <p class="mt-1.5 text-xs leading-5 text-slate-500">Kode pos diambil otomatis jika desa atau kelurahan dipilih.</p>
                                 </div>
-
-                                <label for="privacy_consent" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2 @error('privacy_consent') !border-red-400 @enderror">
-                                    <input id="privacy_consent" name="privacy_consent" type="checkbox" value="1" @checked(old('privacy_consent')) required class="mt-1 size-4 shrink-0 rounded border-slate-300 text-[#293B91] focus:ring-[#293B91]">
-                                    <span class="text-sm leading-6 text-slate-700">Saya menyetujui LigaTopSkor menghubungi saya dan menggunakan informasi ini untuk meninjau pengajuan SSB. <span class="text-red-600">*</span></span>
-                                </label>
-                                @error('privacy_consent') <p class="-mt-3 text-sm text-red-700 sm:col-span-2">{{ $message }}</p> @enderror
                             </div>
                         </section>
+
+                        <div class="space-y-2">
+                            <label for="privacy_consent" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm @error('privacy_consent') !border-red-400 @enderror">
+                                <input id="privacy_consent" name="privacy_consent" type="checkbox" value="1" @checked(old('privacy_consent')) required class="mt-1 size-4 shrink-0 rounded border-slate-300 text-[#293B91] focus:ring-[#293B91]">
+                                <span class="text-sm leading-6 text-slate-700">Saya menyetujui LigaTopSkor menghubungi saya dan menggunakan informasi ini untuk meninjau pengajuan SSB. <span class="text-red-600">*</span></span>
+                            </label>
+                            @error('privacy_consent') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+                        </div>
 
                         <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <a href="{{ route('home') }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Kembali ke beranda</a>
@@ -252,6 +290,7 @@
                 </aside>
             </div>
         </section>
+        @endif
     </main>
 
     <x-marketing.footer />

@@ -5,6 +5,7 @@ namespace App\Filament\App\Pages;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionType;
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionInvoice;
@@ -46,6 +47,7 @@ use UnitEnum;
 class AvailableCompetitions extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequiresSubscriptionFeature;
 
     protected static ?string $slug = 'kompetisi-tersedia';
 
@@ -65,7 +67,8 @@ class AvailableCompetitions extends Page implements HasTable
     {
         $user = Filament::auth()->user();
 
-        return $user instanceof User
+        return static::includedInPlan()
+            && $user instanceof User
             && $user->is_active
             && $user->tenant_id !== null
             && ($user->hasRole('admin') || $user->hasPermission('tournament.view'));

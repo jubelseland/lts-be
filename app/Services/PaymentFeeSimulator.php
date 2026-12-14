@@ -44,6 +44,7 @@ class PaymentFeeSimulator
             'error' => $error,
             'payerLabel' => $purpose->payerLabel(),
             'receiverLabel' => $purpose->receiverLabel(),
+            'showPlatformFee' => $purpose !== PaymentFeePurpose::Subscription,
         ]);
 
         return new HtmlString($view instanceof View ? $view->render() : '');
