@@ -10,7 +10,7 @@ class PlatformSetting extends Model
 {
     protected $table = 'platform_settings';
 
-    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled', 'min_withdrawal_amount', 'reserve_amount'];
+    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled', 'min_withdrawal_amount', 'reserve_amount', 'subscription_reminder_days', 'subscription_grace_days'];
 
     protected function casts(): array
     {
@@ -20,6 +20,8 @@ class PlatformSetting extends Model
             'btn_provider_enabled' => 'boolean',
             'min_withdrawal_amount' => 'integer',
             'reserve_amount' => 'integer',
+            'subscription_reminder_days' => 'integer',
+            'subscription_grace_days' => 'integer',
         ];
     }
 

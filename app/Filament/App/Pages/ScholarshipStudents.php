@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Filament\App\Resources\Scholarships\ScholarshipResource;
 use App\Filament\App\Widgets\ScholarshipStudentSummaryStats;
+use App\Filament\Concerns\RequiresSubscriptionFeature;
 use App\Models\AgeClass;
 use App\Models\Scholarship;
 use App\Models\Squad;
@@ -37,6 +38,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 {
     use ExposesTableToWidgets;
     use InteractsWithTable;
+    use RequiresSubscriptionFeature;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedAcademicCap;
 
@@ -56,7 +58,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
 
     public static function canAccess(): bool
     {
-        return ScholarshipResource::canViewAny();
+        return static::includedInPlan() && ScholarshipResource::canViewAny();
     }
 
     /** @return array<class-string> */

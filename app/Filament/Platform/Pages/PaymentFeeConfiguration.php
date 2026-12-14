@@ -7,6 +7,7 @@ use App\Enums\PlatformFeeMode;
 use App\Models\PaymentFeePolicy;
 use App\Models\PlatformUser;
 use App\Models\Tenant;
+use App\Services\DeploymentModePolicy;
 use App\Services\PaymentFeeCalculator;
 use App\Services\PaymentFeePolicyResolver;
 use App\Services\PaymentFeePolicyService;
@@ -58,7 +59,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Pembayaran';
 
     protected static ?string $navigationLabel = 'Konfigurasi Biaya Pembayaran dan Penarikan';
 
@@ -66,7 +67,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
 
     protected static ?string $slug = 'payment-fee-policies';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     public const int MAX_WITHDRAWAL_AMOUNT = 1_000_000_000;
 
@@ -120,6 +121,13 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                 ->schema([
                                     Group::make(static::flowFields(PaymentFeePurpose::Competition))->statePath('competition'),
                                 ]),
+                            Section::make('Langganan SSB (SSB → Platform)')
+                                ->description('Pembayaran QRIS invoice langganan. Hanya MDR yang berlaku, tanpa biaya platform tambahan. Tagihan yang belum dibayar ikut dihitung ulang saat disimpan.')
+                                ->icon(Heroicon::OutlinedCube)
+                                ->visible(fn (): bool => static::managesSubscriptionFees())
+                                ->schema([
+                                    Group::make(static::flowFields(PaymentFeePurpose::Subscription))->statePath('subscription'),
+                                ]),
                             Section::make('Penarikan dana SSB')
                                 ->description('Berlaku untuk penarikan saldo dompet SSB ke rekening pencairan.')
                                 ->icon(Heroicon::OutlinedBanknotes)
@@ -139,6 +147,13 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                     Html::make(fn (Get $get): HtmlString => app(PaymentFeeSimulator::class)
                                         ->simulate(PaymentFeePurpose::Competition, $get('competition'), $get('sim_competition'))),
                                 ]),
+                                Tab::make('Simulasi langganan')
+                                    ->visible(fn (): bool => static::managesSubscriptionFees())
+                                    ->schema([
+                                        ...static::simulationInputs('sim_subscription', 'Contoh harga langganan'),
+                                        Html::make(fn (Get $get): HtmlString => app(PaymentFeeSimulator::class)
+                                            ->simulate(PaymentFeePurpose::Subscription, $get('subscription'), $get('sim_subscription'))),
+                                    ]),
                             ]),
                         ])->columnSpan(['xl' => 1]),
                     ]),
@@ -319,6 +334,10 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 $service->updateGlobal(PaymentFeePurpose::StudentBill, PaymentFeeFormState::toPolicyData($state['student_bill'] ?? []), $actor);
                 $service->updateGlobal(PaymentFeePurpose::Competition, PaymentFeeFormState::toPolicyData($state['competition'] ?? []), $actor);
 
+                if (static::managesSubscriptionFees()) {
+                    $service->updateGlobal(PaymentFeePurpose::Subscription, PaymentFeeFormState::toPolicyData($state['subscription'] ?? []), $actor);
+                }
+
                 app(SsbWithdrawalService::class)->updateGlobalRules(
                     (int) ($state['withdrawal']['min_withdrawal_amount'] ?? SsbWithdrawalService::DEFAULT_MINIMUM_AMOUNT),
                     (int) ($state['withdrawal']['reserve_amount'] ?? SsbWithdrawalService::DEFAULT_RESERVE_AMOUNT),
@@ -338,6 +357,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
     {
         return [
             Fieldset::make('Biaya platform')
+                ->visible($purpose !== PaymentFeePurpose::Subscription)
                 ->columns(2)
                 ->schema([
                     Select::make('platform_fee_mode')
@@ -384,7 +404,9 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                 $set('payer_percent', $percent);
                             }
                         })
-                        ->helperText('Biaya yang dibagi adalah MDR QRIS ditambah biaya platform.')
+                        ->helperText($purpose === PaymentFeePurpose::Subscription
+                            ? 'Biaya yang dibagi adalah MDR QRIS.'
+                            : 'Biaya yang dibagi adalah MDR QRIS ditambah biaya platform.')
                         ->columnSpanFull(),
                     static::percentInput('payer_percent', 'Porsi biaya ditanggung ' . $purpose->payerLabel(), 100, 100)
                         ->visible(fn (Get $get): bool => $get('payer_mode') === PaymentFeeFormState::PAYER_CUSTOM),
@@ -419,6 +441,11 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 ->minValue(0)
                 ->maxValue(self::MAX_WITHDRAWAL_AMOUNT),
         ];
+    }
+
+    protected static function managesSubscriptionFees(): bool
+    {
+        return app(DeploymentModePolicy::class)->subscriptionBillingEnabled();
     }
 
     protected static function hasCustomSettings(Tenant $tenant): bool
@@ -504,12 +531,14 @@ class PaymentFeeConfiguration extends Page implements HasTable
         return [
             'student_bill' => PaymentFeeFormState::fromPolicy($resolver->resolve(PaymentFeePurpose::StudentBill)),
             'competition' => PaymentFeeFormState::fromPolicy($resolver->resolve(PaymentFeePurpose::Competition)),
+            'subscription' => PaymentFeeFormState::fromPolicy($resolver->resolve(PaymentFeePurpose::Subscription)),
             'withdrawal' => [
                 'min_withdrawal_amount' => app(SsbWithdrawalService::class)->globalMinimumAmount(),
                 'reserve_amount' => app(SsbWithdrawalService::class)->globalReserveAmount(),
             ],
             'sim_student_bill' => PaymentFeePurpose::StudentBill->sampleAmount(),
             'sim_competition' => PaymentFeePurpose::Competition->sampleAmount(),
+            'sim_subscription' => PaymentFeePurpose::Subscription->sampleAmount(),
         ];
     }
 

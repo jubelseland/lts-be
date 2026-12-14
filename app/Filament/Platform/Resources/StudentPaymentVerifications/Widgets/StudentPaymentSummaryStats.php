@@ -40,13 +40,8 @@ class StudentPaymentSummaryStats extends ModuleSummaryStats
             $this->stat('Disetujui', $this->countValue($this->count($approved)), 'Total dibayar siswa ' . RupiahFormatter::format($this->gross($approved)), Heroicon::OutlinedCheckCircle, 'success'),
             $this->stat('Ditolak', $this->countValue($this->count($rejected)), 'Siswa perlu mengunggah bukti baru', Heroicon::OutlinedXCircle, 'danger'),
             $this->stat('Masuk dompet SSB', RupiahFormatter::format($this->sum($approved, 'net')), 'Dari pembayaran yang disetujui', Heroicon::OutlinedWallet, 'info'),
-            $this->stat(
-                'MDR + fee platform',
-                RupiahFormatter::format($this->sum($approved, 'mdr') + $this->sum($approved, 'platform_fee')),
-                'MDR ' . RupiahFormatter::format($this->sum($approved, 'mdr')) . ' · Fee platform ' . RupiahFormatter::format($this->sum($approved, 'platform_fee')),
-                Heroicon::OutlinedReceiptPercent,
-                'primary',
-            ),
+            $this->stat('MDR QRIS', RupiahFormatter::format($this->sum($approved, 'mdr')), 'Potongan QRIS dari pembayaran yang disetujui', Heroicon::OutlinedReceiptPercent, 'gray'),
+            $this->stat('Keuntungan bersih platform', RupiahFormatter::format($this->sum($approved, 'platform_fee')), 'Dari biaya layanan per transaksi', Heroicon::OutlinedArrowTrendingUp, 'primary'),
         ];
     }
 

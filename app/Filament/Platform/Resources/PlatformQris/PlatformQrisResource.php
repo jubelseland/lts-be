@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\PlatformQris;
 
+use App\Enums\PlatformQrisUsage;
 use App\Filament\Platform\Resources\PlatformQris\Pages\ManagePlatformQris;
 use App\Filament\Platform\Resources\PlatformResource;
 use App\Models\PlatformQris;
@@ -9,6 +10,7 @@ use App\Support\ImageStorage;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -31,9 +33,9 @@ class PlatformQrisResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedQrCode;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Pengaturan Pembayaran';
 
-    protected static ?string $navigationLabel = 'QRIS Tagihan Siswa';
+    protected static ?string $navigationLabel = 'QRIS Platform';
 
     protected static ?string $modelLabel = 'QRIS platform';
 
@@ -41,19 +43,21 @@ class PlatformQrisResource extends PlatformResource
 
     protected static ?int $navigationSort = 2;
 
-    public static function canCreate(): bool
-    {
-        return ! static::getEloquentQuery()->exists();
-    }
-
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('QRIS Pembayaran Tagihan Siswa')
-                ->description('Satu gambar QRIS aktif milik platform. Siswa membayar tagihan SSB ke QRIS ini lalu mengunggah bukti pembayaran, dan dana dicatat ke dompet SSB setelah bukti diverifikasi.')
+            Section::make('QRIS Platform')
+                ->description('QRIS milik platform. Siswa membayar tagihan SSB, dan SSB membayar langganan, ke QRIS yang dipilih untuk kegunaan itu lalu mengunggah bukti pembayaran.')
                 ->schema([
                     TextInput::make('name')->label('Nama QRIS')->default('QRIS Pembayaran Tagihan')->required()->maxLength(120),
                     TextInput::make('merchant_name')->label('Nama merchant')->maxLength(180),
+                    CheckboxList::make('usages')
+                        ->label('Dipakai untuk')
+                        ->options(PlatformQrisUsage::class)
+                        ->default([PlatformQrisUsage::StudentBill->value])
+                        ->helperText('Satu QRIS aktif per kegunaan. Kegunaan yang dipilih di sini dilepas dari QRIS lain.')
+                        ->columns(2)
+                        ->columnSpanFull(),
                     FileUpload::make('photo_qris')
                         ->label('Gambar QRIS')
                         ->image()
@@ -86,6 +90,11 @@ class PlatformQrisResource extends PlatformResource
                 ImageColumn::make('photo_qris')->label('Gambar QRIS')->disk('s3')->visibility('public')->square()->imageSize(80),
                 TextColumn::make('name')->label('Nama QRIS')->searchable(),
                 TextColumn::make('merchant_name')->label('Merchant')->placeholder('—'),
+                TextColumn::make('usages')
+                    ->label('Dipakai untuk')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => PlatformQrisUsage::from($state)->getLabel())
+                    ->placeholder('Tidak dipakai'),
                 TextColumn::make('updated_at')->label('Diperbarui')->dateTime('d M Y H:i')->sortable(),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderByDesc('updated_at')->orderByDesc('id'))
@@ -94,7 +103,7 @@ class PlatformQrisResource extends PlatformResource
                 DeleteAction::make(),
             ])
             ->emptyStateHeading('Belum ada QRIS platform')
-            ->emptyStateDescription('Tambahkan gambar QRIS agar siswa dapat membayar tagihan SSB dengan unggah bukti pembayaran.');
+            ->emptyStateDescription('Tambahkan gambar QRIS agar tagihan siswa dan langganan SSB dapat dibayar dengan unggah bukti pembayaran.');
     }
 
     public static function getPages(): array

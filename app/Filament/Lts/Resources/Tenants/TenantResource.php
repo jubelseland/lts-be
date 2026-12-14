@@ -48,7 +48,7 @@ class TenantResource extends LtsResource
 
     public static function table(Table $table): Table
     {
-        return TenantsTable::configure($table);
+        return TenantsTable::configure($table, static::class);
     }
 
     public static function getRelations(): array

@@ -39,15 +39,15 @@ class StudentPaymentVerificationResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCheckBadge;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Transaksi';
 
-    protected static ?string $navigationLabel = 'Verifikasi Pembayaran Siswa';
+    protected static ?string $navigationLabel = 'Tagihan Siswa';
 
     protected static ?string $modelLabel = 'pembayaran siswa';
 
     protected static ?string $pluralModelLabel = 'pembayaran siswa';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 1;
 
     public static function form(Schema $schema): Schema
     {
@@ -92,7 +92,7 @@ class StudentPaymentVerificationResource extends PlatformResource
                 TextColumn::make('rejection_reason')->label('Alasan penolakan')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->deferFilters(false)
-            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersLayout(FiltersLayout::Hidden)
             ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
             ->filters([
                 SelectFilter::make('tenant_id')->label('SSB')

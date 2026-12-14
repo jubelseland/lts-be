@@ -141,6 +141,12 @@ class Tenant extends Model
         return $this->hasMany(StudentGuardian::class);
     }
 
+    /** @return HasOne<TenantSubscription, $this> */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(TenantSubscription::class);
+    }
+
     /** @return HasOne<PaymentFeePolicy, $this> */
     public function studentBillFeePolicy(): HasOne
     {

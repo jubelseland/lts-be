@@ -21,7 +21,6 @@ use App\Support\MatchResultFormSupport;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -413,9 +412,7 @@ class CompetitionBracket extends Page
                 MatchResultFormSupport::liveEventsPreview($match),
                 Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 ...$this->penaltyFields($match),
-                FileUpload::make('evidence_path')->label('Foto bukti skor')->image()->disk('lts-private')
-                    ->directory('competition-match-evidence')->visibility('private')
-                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240),
+                MatchResultFormSupport::evidenceUpload(),
             ];
         }
 
@@ -425,9 +422,7 @@ class CompetitionBracket extends Page
                 MatchResultFormSupport::goalsRepeater($match),
                 Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 ...$this->penaltyFields($match),
-                FileUpload::make('evidence_path')->label('Foto bukti skor')->image()->disk('lts-private')
-                    ->directory('competition-match-evidence')->visibility('private')
-                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(10240),
+                MatchResultFormSupport::evidenceUpload(),
                 Textarea::make('notes')->label('Catatan hasil')->rows(2)->maxLength(5000),
             ];
         }

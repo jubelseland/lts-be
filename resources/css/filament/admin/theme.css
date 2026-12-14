@@ -2,3 +2,412 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+
+/* Six cards sit better as two rows of three than as four and two. */
+@media (min-width: 1101px) {
+    .fi-panel-platform .fi-resource-tenant-subscriptions .ssb-student-summary__grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Platform dashboard. One navy panel carries the money; everything else stays quiet. */
+@layer components {
+    /* These widgets draw their own cards, so the shared widget card around them is dropped. */
+    .fi-panel-platform .fi-wi-widget:has(.pf-hero, .pf-queue, .pf-lists) {
+        overflow: visible;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    /* A fixed plot height keeps the charts readable on a phone, where legend and labels take room. */
+    .fi-panel-platform .fi-wi-chart .fi-wi-chart-canvas-ctn {
+        position: relative;
+        height: 18.75rem;
+    }
+
+    .fi-panel-platform .pf-hero {
+        display: grid;
+        gap: 2rem;
+        padding: 1.75rem;
+        border-radius: 1.25rem;
+        color: #fff;
+        background:
+            radial-gradient(circle at 100% 0%, rgb(232 176 30 / 0.22), transparent 42%),
+            #002454;
+        font-variant-numeric: tabular-nums;
+    }
+
+    @media (min-width: 80rem) {
+        .fi-panel-platform .pf-hero {
+            grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+            align-items: center;
+            padding: 2.25rem;
+        }
+    }
+
+    .fi-panel-platform .pf-hero h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #c9d6ea;
+    }
+
+    .fi-panel-platform .pf-hero__value {
+        margin-top: 0.5rem;
+        font-size: clamp(2.25rem, 5vw, 3.5rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+    }
+
+    .fi-panel-platform .pf-hero__period {
+        margin-top: 0.25rem;
+        color: #c9d6ea;
+    }
+
+    .fi-panel-platform .pf-hero__change {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-top: 1.25rem;
+        padding: 0.4rem 0.8rem;
+        border-radius: 999px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        background: rgb(255 255 255 / 0.1);
+    }
+
+    .fi-panel-platform .pf-hero__change svg {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    .fi-panel-platform .pf-hero__change--up {
+        color: #8ff0cb;
+    }
+
+    .fi-panel-platform .pf-hero__change--down {
+        color: #ffc2ca;
+    }
+
+    .fi-panel-platform .pf-hero__sources {
+        padding: 1.25rem;
+        border-radius: 1rem;
+        color: #0f172a;
+        background: #fff;
+    }
+
+    .fi-panel-platform .pf-hero__bar {
+        display: flex;
+        gap: 2px;
+        height: 0.625rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #eef2f7;
+    }
+
+    .fi-panel-platform .pf-hero__source {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-block: 0.8rem;
+        border-bottom: 1px solid #eef2f7;
+    }
+
+    .fi-panel-platform .pf-hero__source:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+    }
+
+    .fi-panel-platform .pf-hero__source dt {
+        font-weight: 600;
+    }
+
+    .fi-panel-platform .pf-hero__source dd {
+        font-weight: 700;
+        text-align: right;
+    }
+
+    .fi-panel-platform .pf-hero__source small {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 400;
+        color: #64748b;
+    }
+
+    .fi-panel-platform .pf-hero__note {
+        margin-top: 0.9rem;
+        font-size: 0.75rem;
+        color: #8a5a00;
+    }
+
+    .fi-panel-platform .pf-dot {
+        display: inline-block;
+        width: 0.625rem;
+        height: 0.625rem;
+        margin-right: 0.4rem;
+        border-radius: 999px;
+    }
+
+    .fi-panel-platform .pf-queue,
+    .fi-panel-platform .pf-panel {
+        min-width: 0;
+        padding: 1.25rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 1rem;
+        background: #fff;
+    }
+
+    .fi-panel-platform .pf-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .fi-panel-platform .pf-section-head h2 {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .fi-panel-platform .pf-section-head p,
+    .fi-panel-platform .pf-section-head a {
+        font-size: 0.8125rem;
+        color: #64748b;
+    }
+
+    .fi-panel-platform .pf-section-head a {
+        font-weight: 600;
+        color: #1f5fbf;
+    }
+
+    .fi-panel-platform .pf-queue__grid {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    }
+
+    .fi-panel-platform .pf-queue__item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        height: 100%;
+        padding: 0.9rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.875rem;
+        transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .fi-panel-platform .pf-queue__item:hover {
+        border-color: #94a3b8;
+    }
+
+    .fi-panel-platform .pf-queue__item:focus-visible {
+        outline: 2px solid #002454;
+        outline-offset: 2px;
+    }
+
+    .fi-panel-platform .pf-queue__icon {
+        display: grid;
+        flex-shrink: 0;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 0.75rem;
+        color: #475569;
+        background: #f1f5f9;
+    }
+
+    .fi-panel-platform .pf-queue__icon svg {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    .fi-panel-platform .pf-queue__text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .fi-panel-platform .pf-queue__text strong {
+        display: block;
+        font-size: 0.875rem;
+        color: #0f172a;
+    }
+
+    .fi-panel-platform .pf-queue__text small {
+        font-size: 0.75rem;
+        color: #64748b;
+    }
+
+    .fi-panel-platform .pf-queue__count {
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .fi-panel-platform .pf-queue__item--waiting {
+        border-color: #f1d08a;
+        background: #fffaf0;
+    }
+
+    .fi-panel-platform .pf-queue__item--waiting .pf-queue__icon {
+        color: #9a5f00;
+        background: #ffefcc;
+    }
+
+    .fi-panel-platform .pf-queue__item--waiting .pf-queue__count {
+        color: #9a5f00;
+    }
+
+    .fi-panel-platform .pf-queue__item--alert {
+        border-color: #f2b8c0;
+        background: #fff5f6;
+    }
+
+    .fi-panel-platform .pf-queue__item--alert .pf-queue__icon {
+        color: #a52e40;
+        background: #ffe1e5;
+    }
+
+    .fi-panel-platform .pf-queue__item--alert .pf-queue__count {
+        color: #a52e40;
+    }
+
+    .fi-panel-platform .pf-lists {
+        display: grid;
+        gap: 1.5rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    @media (min-width: 80rem) {
+        .fi-panel-platform .pf-lists {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .fi-panel-platform .pf-panel--wide {
+            grid-column: 1 / -1;
+        }
+    }
+
+    .fi-panel-platform .pf-rank + .pf-rank {
+        margin-top: 0.9rem;
+    }
+
+    .fi-panel-platform .pf-rank p,
+    .fi-panel-platform .pf-row,
+    .fi-panel-platform .pf-plans li {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .fi-panel-platform .pf-rank p {
+        font-size: 0.875rem;
+    }
+
+    .fi-panel-platform .pf-rank__track {
+        height: 0.375rem;
+        margin-block: 0.35rem;
+        border-radius: 999px;
+        background: #eef2f7;
+    }
+
+    .fi-panel-platform .pf-rank__track span {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: #002454;
+    }
+
+    .fi-panel-platform .pf-rank small,
+    .fi-panel-platform .pf-row small {
+        display: block;
+        font-size: 0.75rem;
+        color: #64748b;
+    }
+
+    .fi-panel-platform .pf-row {
+        padding-block: 0.65rem;
+        border-bottom: 1px solid #eef2f7;
+        font-size: 0.875rem;
+    }
+
+    .fi-panel-platform .pf-row__end {
+        text-align: right;
+    }
+
+    .fi-panel-platform .pf-badge {
+        display: inline-block;
+        padding: 0.1rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #475569;
+        background: #f1f5f9;
+    }
+
+    .fi-panel-platform .pf-badge--urgent {
+        color: #9a5f00;
+        background: #ffefcc;
+    }
+
+    .fi-panel-platform .pf-panel h3 {
+        margin-top: 1.25rem;
+        margin-bottom: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 700;
+    }
+
+    .fi-panel-platform .pf-plans li {
+        padding-block: 0.3rem;
+        font-size: 0.875rem;
+    }
+
+    .fi-panel-platform .pf-empty {
+        padding-block: 1.5rem;
+        text-align: center;
+        font-size: 0.875rem;
+        color: #64748b;
+    }
+
+    .fi-panel-platform .pf-table-scroll {
+        overflow-x: auto;
+    }
+
+    .fi-panel-platform .pf-table {
+        width: 100%;
+        min-width: 40rem;
+        font-size: 0.875rem;
+        text-align: left;
+    }
+
+    .fi-panel-platform .pf-table th {
+        padding: 0.5rem 0.75rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .fi-panel-platform .pf-table td {
+        padding: 0.65rem 0.75rem;
+        border-bottom: 1px solid #eef2f7;
+        white-space: nowrap;
+    }
+
+    .fi-panel-platform .pf-table th:nth-child(n + 4),
+    .fi-panel-platform .pf-table td:nth-child(n + 4) {
+        text-align: right;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .fi-panel-platform .pf-queue__item {
+            transition: none;
+        }
+    }
+}

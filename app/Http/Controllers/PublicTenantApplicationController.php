@@ -7,6 +7,7 @@ use App\Http\Requests\StoreTenantApplicationRequest;
 use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -15,10 +16,19 @@ use Illuminate\View\View;
 
 class PublicTenantApplicationController extends Controller
 {
-    public function create(AdministrativeRegionProvider $regions): View
+    /** While plans are on offer one is chosen first; the form follows on the same address. */
+    public function create(Request $request, AdministrativeRegionProvider $regions, SubscriptionService $subscriptions): View
     {
+        $plans = $subscriptions->signupPlans();
+        $selectedPlan = $plans->firstWhere('id', $request->old('subscription_plan_id', $request->query('paket')));
+        $requested = $request->old('month_count', $request->query('siklus'));
+        $offered = $selectedPlan?->cycleMonths() ?? $plans->flatMap->cycleMonths()->unique()->sort()->values()->all();
+
         return view('tenant-application', [
             'provinces' => $regions->provinces(),
+            'plans' => $plans,
+            'selectedPlan' => $selectedPlan,
+            'selectedMonths' => is_numeric($requested) && in_array((int) $requested, $offered, true) ? (int) $requested : ($offered[0] ?? 1),
         ]);
     }
 
@@ -102,9 +112,11 @@ class PublicTenantApplicationController extends Controller
             'message' => filled($validated['message'] ?? null) ? trim($validated['message']) : null,
             'privacy_consent_at' => now(),
             'status' => TenantApplication::STATUS_PENDING,
+            'subscription_plan_id' => $validated['subscription_plan_id'] ?? null,
+            'month_count' => $validated['month_count'] ?? null,
         ]);
 
-        return to_route('tenant-applications.submitted');
+        return to_route('tenant-applications.submitted')->with('submitted_email', $validated['email']);
     }
 
     public function submitted(): View

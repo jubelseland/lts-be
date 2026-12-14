@@ -36,7 +36,9 @@ use App\Services\MatchLiveSnapshotService;
 use App\Support\MatchResultFormSupport;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -220,6 +222,27 @@ test('result form confirms a decisive cup score from existing goals without addi
 
     expect($confirmed->home_score)->toBe(1)
         ->and($confirmed->away_score)->toBe(0);
+});
+
+test('result form compresses the score photo to WebP', function (): void {
+    Storage::fake('lts-private');
+    [$actor, $match] = cupMatchAwaitingResult();
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('saveResultDraft', [
+            'actual_started_at' => $match->actual_started_at->format('Y-m-d H:i:s'),
+            'actual_ended_at' => $match->actual_ended_at->format('Y-m-d H:i:s'),
+            'evidence_path' => UploadedFile::fake()->image('skor.jpg', 2000, 1000),
+        ])
+        ->assertHasNoActionErrors();
+
+    $path = MatchResult::query()->where('competition_match_id', $match->getKey())->value('evidence_path');
+
+    expect($path)->toStartWith('competition-match-evidence/')->toEndWith('.webp')
+        ->and(Storage::disk('lts-private')->mimeType($path))->toBe('image/webp');
 });
 
 test('score preview shows both teams and counts goals added in the form', function (): void {

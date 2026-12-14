@@ -14,8 +14,10 @@ use App\Services\BtnHmacInboundPaymentAuthenticator;
 use App\Services\LtsTenantActionAuditor;
 use App\Services\UnavailableBtnInboundInquiryAuthenticator;
 use App\Services\WilayahAdministrativeRegionProvider;
+use App\Support\SubscriptionNavigationManager;
 use App\Support\WindowsSafeBladeFilesystem;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
+use Filament\Navigation\NavigationManager;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -38,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->scoped(NavigationManager::class, fn (): SubscriptionNavigationManager => new SubscriptionNavigationManager);
+
         $this->app->extend('files', static function (Filesystem $filesystem): Filesystem {
             return PHP_OS_FAMILY === 'Windows'
                 ? new WindowsSafeBladeFilesystem

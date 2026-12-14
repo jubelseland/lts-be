@@ -5,7 +5,6 @@ namespace App\Filament\Lts\Resources\TenantApplications\Tables;
 use App\Actions\TenantApplications\ProvisionTenantAccount;
 use App\Actions\TenantApplications\ReviewTenantApplication;
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
-use App\Models\LtsUser;
 use App\Models\TenantApplication;
 use App\Models\User;
 use App\Services\LocalTenantDomainRegistrar;
@@ -29,7 +28,8 @@ use Illuminate\Validation\Rule;
 
 class TenantApplicationsTable
 {
-    public static function configure(Table $table): Table
+    /** @param class-string<TenantApplicationResource> $resource */
+    public static function configure(Table $table, string $resource): Table
     {
         return $table
             ->columns([
@@ -116,8 +116,8 @@ class TenantApplicationsTable
                     ->modalHeading('Buat akun admin SSB')
                     ->modalDescription('Tenant SSB dan akun admin akan dibuat. Tautan untuk mengatur kata sandi dikirim melalui email.')
                     ->modalSubmitActionLabel('Buat akun dan kirim tautan')
-                    ->action(function (array $data, TenantApplication $record): void {
-                        abort_unless(TenantApplicationResource::canEdit($record), 403);
+                    ->action(function (array $data, TenantApplication $record) use ($resource): void {
+                        abort_unless($resource::canEdit($record), 403);
 
                         app(ProvisionTenantAccount::class)($record, [
                             'name' => (string) ($data['name'] ?? ''),
@@ -132,7 +132,7 @@ class TenantApplicationsTable
                     })
                     ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_APPROVED
                         && $record->tenant_id === null
-                        && TenantApplicationResource::canEdit($record)),
+                        && $resource::canEdit($record)),
                 Action::make('approve')
                     ->label('Setujui')
                     ->icon('heroicon-o-check')
@@ -174,9 +174,9 @@ class TenantApplicationsTable
                     ->modalHeading('Setujui & Aktifkan SSB')
                     ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, menyiapkan portal publik, dan mendaftarkan subdomain.')
                     ->modalSubmitActionLabel('Setujui & Aktifkan Portal')
-                    ->action(function (array $data, TenantApplication $record): void {
-                        $reviewer = auth('lts')->user();
-                        abort_unless($reviewer instanceof LtsUser, 403);
+                    ->action(function (array $data, TenantApplication $record) use ($resource): void {
+                        $reviewer = $resource::operator();
+                        abort_unless($reviewer !== null && $resource::canEdit($record), 403);
 
                         $updated = app(ReviewTenantApplication::class)->review(
                             $record,
@@ -201,7 +201,7 @@ class TenantApplicationsTable
                             ->send();
                     })
                     ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_PENDING
-                        && TenantApplicationResource::canEdit($record)),
+                        && $resource::canEdit($record)),
                 Action::make('reject')
                     ->label('Tolak')
                     ->icon('heroicon-o-x-mark')
@@ -215,9 +215,9 @@ class TenantApplicationsTable
                     ])
                     ->modalHeading('Tolak pengajuan SSB')
                     ->modalSubmitActionLabel('Tolak pengajuan')
-                    ->action(function (array $data, TenantApplication $record): void {
-                        $reviewer = auth('lts')->user();
-                        abort_unless($reviewer instanceof LtsUser, 403);
+                    ->action(function (array $data, TenantApplication $record) use ($resource): void {
+                        $reviewer = $resource::operator();
+                        abort_unless($reviewer !== null && $resource::canEdit($record), 403);
 
                         app(ReviewTenantApplication::class)->review(
                             $record,
@@ -229,7 +229,7 @@ class TenantApplicationsTable
                         Notification::make()->title('Pengajuan SSB ditolak')->success()->send();
                     })
                     ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_PENDING
-                        && TenantApplicationResource::canEdit($record)),
+                        && $resource::canEdit($record)),
             ])
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading('Belum ada pendaftaran SSB')

@@ -17,6 +17,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
+use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -41,7 +42,19 @@ class TenantAdminUsersRelationManager extends RelationManager
 
     public function isReadOnly(): bool
     {
-        return ! TenantResource::canEdit($this->getOwnerRecord());
+        return ! $this->resource()::canEdit($this->getOwnerRecord());
+    }
+
+    /** @return class-string<TenantResource> */
+    private function resource(): string
+    {
+        $pageClass = $this->getPageClass();
+        abort_unless(is_subclass_of($pageClass, ResourcePage::class), 404);
+
+        $resource = $pageClass::getResource();
+        abort_unless(is_a($resource, TenantResource::class, true), 404);
+
+        return $resource;
     }
 
     public function form(Schema $schema): Schema
@@ -85,6 +98,7 @@ class TenantAdminUsersRelationManager extends RelationManager
     {
         $tenant = $this->getOwnerRecord();
         abort_unless($tenant instanceof Tenant, 404);
+        $resource = $this->resource();
 
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
@@ -123,10 +137,10 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->icon(Heroicon::OutlinedUserPlus)
                     ->modalHeading('Tambah Akun Super Admin SSB')
                     ->modalSubmitActionLabel('Buat Akun')
-                    ->visible(fn (): bool => TenantResource::canEdit($tenant))
-                    ->using(function (array $data) use ($tenant): User {
-                        $actor = auth('lts')->user();
-                        abort_unless($actor instanceof LtsUser, 403);
+                    ->visible(fn (): bool => $resource::canEdit($tenant))
+                    ->using(function (array $data) use ($tenant, $resource): User {
+                        $actor = $resource::operator();
+                        abort_unless($actor !== null, 403);
 
                         try {
                             return app(LtsTenantAdminAccountService::class)->createSuperAdmin($tenant, $data, $actor);
@@ -147,15 +161,15 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->label('Ubah')
                     ->iconButton()
                     ->tooltip('Ubah nama, email, kata sandi, atau status akun')
-                    ->visible(fn (User $record): bool => TenantResource::canEdit($tenant))
+                    ->visible(fn (User $record): bool => $resource::canEdit($tenant))
                     ->mutateRecordDataUsing(function (array $data, User $record): array {
                         $data['name'] = ($record->employee instanceof Employee ? $record->employee->full_name : null) ?: 'Administrator SSB';
 
                         return $data;
                     })
-                    ->using(function (User $record, array $data) use ($tenant): User {
-                        $actor = auth('lts')->user();
-                        abort_unless($actor instanceof LtsUser, 403);
+                    ->using(function (User $record, array $data) use ($tenant, $resource): User {
+                        $actor = $resource::operator();
+                        abort_unless($actor !== null, 403);
 
                         try {
                             return app(LtsTenantAdminAccountService::class)->updateSuperAdmin($tenant, $record, $data, $actor);
@@ -181,10 +195,10 @@ class TenantAdminUsersRelationManager extends RelationManager
                         : 'Aktifkan kembali akun Super Admin ini')
                     ->color(fn (User $record): string => $record->is_active ? 'warning' : 'success')
                     ->requiresConfirmation()
-                    ->visible(fn (User $record): bool => TenantResource::canEdit($tenant))
-                    ->action(function (User $record) use ($tenant): void {
-                        $actor = auth('lts')->user();
-                        abort_unless($actor instanceof LtsUser, 403);
+                    ->visible(fn (User $record): bool => $resource::canEdit($tenant))
+                    ->action(function (User $record) use ($tenant, $resource): void {
+                        $actor = $resource::operator();
+                        abort_unless($actor !== null, 403);
 
                         $nextActive = ! $record->is_active;
 
@@ -208,10 +222,10 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->modalHeading('Kirim tautan reset kata sandi?')
                     ->modalDescription(fn (User $record): string => "Tautan untuk mengatur kata sandi baru akan dikirim ke {$record->email}.")
-                    ->visible(fn (User $record): bool => TenantResource::canEdit($tenant) && filled($record->email))
-                    ->action(function (User $record) use ($tenant): void {
-                        $actor = auth('lts')->user();
-                        abort_unless($actor instanceof LtsUser, 403);
+                    ->visible(fn (User $record): bool => $resource::canEdit($tenant) && filled($record->email))
+                    ->action(function (User $record) use ($tenant, $resource): void {
+                        $actor = $resource::operator();
+                        abort_unless($actor !== null, 403);
 
                         app(LtsTenantAdminAccountService::class)->sendPasswordResetLink($tenant, $record, $actor);
 
@@ -227,16 +241,16 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->iconButton()
                     ->tooltip('Masuk ke Dashboard SSB menggunakan akun Super Admin ini')
                     ->color('primary')
-                    ->visible(function (User $record): bool {
-                        $operator = auth('lts')->user();
+                    ->visible(function (User $record) use ($resource): bool {
+                        $operator = $resource::operator();
 
                         return $operator instanceof LtsUser
                             && $operator->is_active
                             && $operator->hasRole('superadmin')
                             && $record->is_active;
                     })
-                    ->action(function (User $record, LtsTenantImpersonationService $impersonation) use ($tenant): RedirectResponse {
-                        $operator = auth('lts')->user();
+                    ->action(function (User $record, LtsTenantImpersonationService $impersonation) use ($tenant, $resource): RedirectResponse {
+                        $operator = $resource::operator();
                         abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
 
                         return $impersonation->start(request(), $operator, $tenant, $record);
@@ -245,10 +259,10 @@ class TenantAdminUsersRelationManager extends RelationManager
                     ->label('Hapus')
                     ->iconButton()
                     ->tooltip('Hapus akun Super Admin ini')
-                    ->visible(fn (User $record): bool => TenantResource::canEdit($tenant) && $record->canBeDeletedBy())
-                    ->using(function (User $record) use ($tenant): void {
-                        $actor = auth('lts')->user();
-                        abort_unless($actor instanceof LtsUser, 403);
+                    ->visible(fn (User $record): bool => $resource::canEdit($tenant) && $record->canBeDeletedBy())
+                    ->using(function (User $record) use ($tenant, $resource): void {
+                        $actor = $resource::operator();
+                        abort_unless($actor !== null, 403);
 
                         try {
                             app(LtsTenantAdminAccountService::class)->deleteSuperAdmin($tenant, $record, $actor);

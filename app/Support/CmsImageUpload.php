@@ -33,7 +33,23 @@ final class CmsImageUpload
                 $aspectRatio === null
                     ? 'Gunakan editor untuk melihat dan menyesuaikan foto sebelum disimpan.'
                     : 'Editor akan meminta penyesuaian rasio sebelum gambar disimpan.',
-            ]))))
+            ]))));
+
+        self::saveAsWebp($upload);
+
+        if ($aspectRatio !== null) {
+            $upload
+                ->imageAspectRatio($aspectRatio)
+                ->automaticallyOpenImageEditorForAspectRatio();
+        }
+
+        return $upload;
+    }
+
+    /** Compresses to WebP before the file is attached to the media collection. */
+    public static function saveAsWebp(SpatieMediaLibraryFileUpload $upload): SpatieMediaLibraryFileUpload
+    {
+        return $upload
             ->saveUploadedFileUsing(static function (
                 SpatieMediaLibraryFileUpload $component,
                 TemporaryUploadedFile $file,
@@ -84,14 +100,6 @@ final class CmsImageUpload
                 $component->rawState($uploadedMedia);
                 $component->deleteAbandonedFiles();
             });
-
-        if ($aspectRatio !== null) {
-            $upload
-                ->imageAspectRatio($aspectRatio)
-                ->automaticallyOpenImageEditorForAspectRatio();
-        }
-
-        return $upload;
     }
 
     private static function containsOnlyTemporaryUploads(mixed $state): bool

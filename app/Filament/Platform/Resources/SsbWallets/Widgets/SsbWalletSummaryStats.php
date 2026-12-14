@@ -26,7 +26,7 @@ class SsbWalletSummaryStats extends ModuleSummaryStats
         $walletIds = (clone $walletQuery)->select('ssb_wallets.id');
 
         $wallets = (clone $walletQuery)
-            ->selectRaw('count(*) as total, sum(balance_amount) as balance, sum(case when balance_amount > 0 then 1 else 0 end) as funded')
+            ->selectRaw('count(*) as total, sum(balance_amount) as balance')
             ->first();
 
         $received = (int) SsbWalletEntry::query()
@@ -42,7 +42,6 @@ class SsbWalletSummaryStats extends ModuleSummaryStats
 
         return [
             $this->stat('Total saldo dompet', RupiahFormatter::format((int) ($wallets->balance ?? 0)), $this->countValue($total) . ' dompet SSB', Heroicon::OutlinedWallet, 'primary'),
-            $this->stat('SSB punya saldo', $this->countValue((int) ($wallets->funded ?? 0)), 'dari ' . $this->countValue($total) . ' dompet SSB', Heroicon::OutlinedBuildingLibrary, 'info'),
             $this->stat('Masuk dari siswa', RupiahFormatter::format($received), 'Pembayaran tagihan yang disetujui', Heroicon::OutlinedArrowDownTray, 'success'),
             $this->stat('Penarikan menunggu', RupiahFormatter::format($pendingWithdrawals['amount']), $this->countValue($pendingWithdrawals['count']) . ' permintaan perlu diproses', Heroicon::OutlinedClock, 'warning'),
             $this->stat('Sudah ditarik', RupiahFormatter::format($paidWithdrawals['amount']), $this->countValue($paidWithdrawals['count']) . ' penarikan selesai', Heroicon::OutlinedBanknotes, 'gray'),

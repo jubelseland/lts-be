@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Exceptions\ApiException;
 use App\Models\User;
 use App\Services\ActorContextResolver;
+use App\Services\SubscriptionAccess;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -59,6 +60,7 @@ class AuthSessionResource extends JsonResource
                     ? null
                     : (new CoachProfileResource($this->coachProfile))->resolve(),
             ],
+            'subscription' => $this->tenant === null ? null : app(SubscriptionAccess::class)->summary($this->tenant),
         ];
 
         if ($this->token !== null) {

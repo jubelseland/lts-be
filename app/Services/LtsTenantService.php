@@ -8,6 +8,7 @@ use App\Models\LtsUser;
 use App\Models\PaymentMethod;
 use App\Models\Permission;
 use App\Models\PhoneRegistry;
+use App\Models\PlatformUser;
 use App\Models\Tenant;
 use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
@@ -31,7 +32,7 @@ class LtsTenantService
     ) {}
 
     /** @param array<string, mixed> $data */
-    public function create(array $data, LtsUser $actor): Tenant
+    public function create(array $data, LtsUser | PlatformUser $actor): Tenant
     {
         $name = trim((string) ($data['name'] ?? ''));
         $subdomain = Str::lower(trim((string) ($data['subdomain'] ?? '')));
@@ -122,8 +123,9 @@ class LtsTenantService
 
         $this->localDomainRegistrar->register((string) $tenant->subdomain);
 
-        Log::notice('LTS created SSB tenant.', [
+        Log::notice('Operator created SSB tenant.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
             'subdomain' => $tenant->subdomain,
         ]);
@@ -134,7 +136,7 @@ class LtsTenantService
     /**
      * Delete a tenant when it has no operational data; returns an error message when blocked.
      */
-    public function delete(Tenant $tenant, LtsUser $actor): ?string
+    public function delete(Tenant $tenant, LtsUser | PlatformUser $actor): ?string
     {
         if ($this->hasOperationalData($tenant)) {
             return 'SSB tidak dapat dihapus karena sudah memiliki data siswa, tim, kompetisi, atau transaksi. Gunakan status Nonaktif atau Ditangguhkan.';
@@ -184,8 +186,9 @@ class LtsTenantService
             return 'SSB tidak dapat dihapus karena masih terhubung dengan data lain di sistem. Gunakan status Nonaktif atau Ditangguhkan.';
         }
 
-        Log::notice('LTS deleted SSB tenant.', [
+        Log::notice('Operator deleted SSB tenant.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
         ]);
 

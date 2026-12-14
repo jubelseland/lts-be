@@ -33,7 +33,7 @@ class CompetitionPaymentResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCreditCard;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Transaksi';
 
     protected static ?string $navigationLabel = 'Pembayaran Kompetisi';
 
@@ -41,7 +41,7 @@ class CompetitionPaymentResource extends PlatformResource
 
     protected static ?string $pluralModelLabel = 'pembayaran kompetisi';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 4;
 
     public static function form(Schema $schema): Schema
     {
@@ -72,7 +72,7 @@ class CompetitionPaymentResource extends PlatformResource
                     ->state(fn (CompetitionPayment $record): string => RupiahFormatter::format($record->netReceivedAmount())),
             ])
             ->deferFilters(false)
-            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersLayout(FiltersLayout::Hidden)
             ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
             ->filters([
                 SelectFilter::make('tenant')

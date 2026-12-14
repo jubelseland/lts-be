@@ -441,6 +441,6 @@ it('renders the Platform competition payments screen with cards, tabs and inline
         ->get('/platform/competition-payments')
         ->assertOk()
         ->assertSee('Fee platform terutang')
-        ->assertSee('Periode bayar')
+        ->assertSeeInOrder(['Atur ulang filter', 'Periode bayar', 'Bukti ditolak petugas LTS'])
         ->assertDontSee('Terapkan filter');
 });

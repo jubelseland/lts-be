@@ -32,7 +32,7 @@ class SsbWalletResource extends PlatformResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedWallet;
 
-    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Pembayaran';
+    protected static string | UnitEnum | null $navigationGroup = 'Dompet & Transaksi';
 
     protected static ?string $navigationLabel = 'Dompet SSB';
 
@@ -40,7 +40,7 @@ class SsbWalletResource extends PlatformResource
 
     protected static ?string $pluralModelLabel = 'dompet SSB';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 2;
 
     public static function form(Schema $schema): Schema
     {
@@ -68,7 +68,7 @@ class SsbWalletResource extends PlatformResource
                 TextColumn::make('updated_at')->label('Mutasi terakhir')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
             ])
             ->deferFilters(false)
-            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersLayout(FiltersLayout::Hidden)
             ->filtersFormColumns(['default' => 1, 'md' => 2])
             ->filters([
                 SelectFilter::make('tenant_id')

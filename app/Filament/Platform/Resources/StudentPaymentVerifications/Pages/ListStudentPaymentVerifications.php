@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\StudentPaymentVerifications\Pages;
 
+use App\Filament\Platform\Concerns\HasFiltersAboveSummary;
 use App\Filament\Platform\Resources\StudentPaymentVerifications\StudentPaymentVerificationResource;
 use App\Filament\Platform\Resources\StudentPaymentVerifications\Widgets\StudentPaymentSummaryStats;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
@@ -13,11 +14,12 @@ use Illuminate\Database\Eloquent\Builder;
 class ListStudentPaymentVerifications extends ListRecords
 {
     use ExposesTableToWidgets;
+    use HasFiltersAboveSummary;
 
     protected static string $resource = StudentPaymentVerificationResource::class;
 
     /** @return array<class-string> */
-    protected function getHeaderWidgets(): array
+    protected function getSummaryWidgets(): array
     {
         return [StudentPaymentSummaryStats::class];
     }

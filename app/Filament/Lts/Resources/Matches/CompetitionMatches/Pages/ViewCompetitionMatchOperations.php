@@ -239,14 +239,8 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     'min' => 'Skor penalti tandang minimal 0.',
                     'different' => 'Skor penalti tandang tidak boleh sama dengan skor penalti kandang.',
                 ]),
-            FileUpload::make('evidence_path')
+            MatchResultFormSupport::evidenceUpload()
                 ->label('Bukti foto skor')
-                ->image()
-                ->disk('lts-private')
-                ->directory('competition-match-evidence')
-                ->visibility('private')
-                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                ->maxSize(10240)
                 ->helperText('Opsional. Format JPG, PNG, atau WebP maksimal 10 MB.')
                 ->columnSpanFull(),
             Textarea::make('notes')->label('Catatan hasil')->rows(2),

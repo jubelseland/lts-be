@@ -24,7 +24,8 @@ use Livewire\Component as LivewireComponent;
 
 class TenantsTable
 {
-    public static function configure(Table $table): Table
+    /** @param class-string<TenantResource> $resource */
+    public static function configure(Table $table, string $resource): Table
     {
         return $table
             ->columns([
@@ -145,13 +146,13 @@ class TenantsTable
                     ->label('Lihat')
                     ->iconButton()
                     ->tooltip('Lihat detail SSB & daftar Super Admin')
-                    ->visible(fn (Tenant $record): bool => TenantResource::canView($record) && ! TenantResource::canEdit($record)),
+                    ->visible(fn (Tenant $record): bool => $resource::canView($record) && ! $resource::canEdit($record)),
                 EditAction::make()
                     ->label('Kelola SSB')
                     ->icon(Heroicon::OutlinedCog6Tooth)
                     ->iconButton()
                     ->tooltip('Kelola profil SSB & akun Super Admin SSB')
-                    ->visible(fn (Tenant $record): bool => TenantResource::canEdit($record)),
+                    ->visible(fn (Tenant $record): bool => $resource::canEdit($record)),
                 Action::make('toggleStatus')
                     ->label(fn (Tenant $record): string => $record->status === 'active' ? 'Tangguhkan SSB' : 'Aktifkan SSB')
                     ->icon(fn (Tenant $record): Heroicon => $record->status === 'active'
@@ -164,9 +165,9 @@ class TenantsTable
                     ->color(fn (Tenant $record): string => $record->status === 'active' ? 'warning' : 'success')
                     ->requiresConfirmation()
                     ->modalHeading(fn (Tenant $record): string => ($record->status === 'active' ? 'Tangguhkan' : 'Aktifkan') . " {$record->name}?")
-                    ->visible(fn (Tenant $record): bool => TenantResource::canEdit($record))
-                    ->action(function (Tenant $record, LivewireComponent $livewire): void {
-                        abort_unless(TenantResource::canEdit($record), 403);
+                    ->visible(fn (Tenant $record): bool => $resource::canEdit($record))
+                    ->action(function (Tenant $record, LivewireComponent $livewire) use ($resource): void {
+                        abort_unless($resource::canEdit($record), 403);
 
                         $nextStatus = $record->status === 'active' ? 'suspended' : 'active';
                         $record->forceFill(['status' => $nextStatus])->save();
@@ -184,9 +185,9 @@ class TenantsTable
                     ->iconButton()
                     ->tooltip('Masuk ke Dashboard SSB ini sebagai Super Admin LTS')
                     ->color('primary')
-                    ->visible(fn (Tenant $record): bool => self::canImpersonateTenant($record))
-                    ->action(function (Tenant $record, LtsTenantImpersonationService $impersonation): ?RedirectResponse {
-                        $operator = auth('lts')->user();
+                    ->visible(fn (Tenant $record): bool => self::canImpersonateTenant($record, $resource))
+                    ->action(function (Tenant $record, LtsTenantImpersonationService $impersonation) use ($resource): ?RedirectResponse {
+                        $operator = $resource::operator();
                         abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
 
                         $target = $record->users()
@@ -216,10 +217,10 @@ class TenantsTable
                     ->tooltip('Hapus SSB (hanya jika belum ada data operasional)')
                     ->modalHeading(fn (Tenant $record): string => "Hapus {$record->name}?")
                     ->modalDescription('SSB hanya dapat dihapus jika belum memiliki data siswa, tim, kompetisi, atau transaksi.')
-                    ->visible(fn (Tenant $record): bool => TenantResource::canDelete($record))
-                    ->action(function (Tenant $record, LtsTenantService $tenantService, LivewireComponent $livewire): void {
-                        $operator = auth('lts')->user();
-                        abort_unless($operator instanceof LtsUser && TenantResource::canDelete($record), 403);
+                    ->visible(fn (Tenant $record): bool => $resource::canDelete($record))
+                    ->action(function (Tenant $record, LtsTenantService $tenantService, LivewireComponent $livewire) use ($resource): void {
+                        $operator = $resource::operator();
+                        abort_unless($operator !== null && $resource::canDelete($record), 403);
 
                         $error = $tenantService->delete($record, $operator);
 
@@ -246,9 +247,10 @@ class TenantsTable
             ->emptyStateDescription('SSB yang disetujui dari Pendaftaran SSB atau dibuat melalui sistem akan tampil di sini.');
     }
 
-    private static function canImpersonateTenant(Tenant $tenant): bool
+    /** @param class-string<TenantResource> $resource */
+    private static function canImpersonateTenant(Tenant $tenant, string $resource): bool
     {
-        $operator = auth('lts')->user();
+        $operator = $resource::operator();
 
         if (! $operator instanceof LtsUser || ! $operator->is_active || ! $operator->hasRole('superadmin')) {
             return false;

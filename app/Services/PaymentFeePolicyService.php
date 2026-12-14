@@ -105,7 +105,16 @@ class PaymentFeePolicyService
             $policy->save();
         }
 
-        return $this->update($policy, $data, $actor);
+        return DB::transaction(function () use ($policy, $data, $actor, $purpose): PaymentFeePolicy {
+            $policy = $this->update($policy, $data, $actor);
+
+            // Also on an unchanged save, so a bill left behind by an earlier change catches up.
+            if ($purpose === PaymentFeePurpose::Subscription) {
+                app(SubscriptionInvoiceService::class)->repriceOpen();
+            }
+
+            return $policy;
+        });
     }
 
     /**

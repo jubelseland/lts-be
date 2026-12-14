@@ -9,6 +9,7 @@ use App\Models\LtsUser;
 use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use BackedEnum;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -18,6 +19,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class MatchResultFormSupport
 {
@@ -50,6 +52,20 @@ class MatchResultFormSupport
         'result' => 'penalties_played',
         'decision_method' => 'penalties_played',
     ];
+
+    /** Private score photo, compressed to WebP before it is stored. */
+    public static function evidenceUpload(): FileUpload
+    {
+        return FileUpload::make('evidence_path')
+            ->label('Foto bukti skor')
+            ->image()
+            ->disk('lts-private')
+            ->directory('competition-match-evidence')
+            ->visibility('private')
+            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+            ->maxSize(10240)
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => ImageStorage::storeWebpOnDisk($file, 'competition-match-evidence', 'lts-private'));
+    }
 
     /**
      * Menampilkan pesan error service pada field modal yang tepat, lalu juga lewat notifikasi

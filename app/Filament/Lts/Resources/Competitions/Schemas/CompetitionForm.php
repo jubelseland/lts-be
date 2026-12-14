@@ -5,6 +5,7 @@ namespace App\Filament\Lts\Resources\Competitions\Schemas;
 use App\Enums\CompetitionType;
 use App\Models\Competition;
 use App\Models\LtsZone;
+use App\Support\RichEditorStorage;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -39,7 +40,10 @@ class CompetitionForm
                             ->helperText('Hanya satu kompetisi yang bisa unggulan. Jika diaktifkan, kompetisi unggulan sebelumnya otomatis dinonaktifkan dan kompetisi ini tampil sebagai kartu utama di halaman publik Kompetisi.')
                             ->default(false)
                             ->columnSpanFull(),
-                        RichEditor::make('description')->label('Deskripsi')->columnSpanFull(),
+                        RichEditorStorage::configure(
+                            RichEditor::make('description')->label('Deskripsi')->columnSpanFull(),
+                            'rich-editor/competitions',
+                        ),
                     ])
                     ->columns(['default' => 1, 'lg' => 2]),
                 Section::make('Cakupan kompetisi')
