@@ -116,7 +116,7 @@ class PublicTenantApplicationController extends Controller
             'month_count' => $validated['month_count'] ?? null,
         ]);
 
-        return to_route('tenant-applications.submitted');
+        return to_route('tenant-applications.submitted')->with('submitted_email', $validated['email']);
     }
 
     public function submitted(): View

@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * The one subscription of an SSB. Dates are calendar dates in Asia/Jakarta and `active_until` is the
  * last day that is still active.
  *
+ * `plan_id` and `month_count` are what runs today. A different plan or cycle that is already paid for waits
+ * in `paid_changes`, oldest first, until its period begins.
+ *
  * @property string $id
  * @property string $tenant_id
  * @property string $plan_id
@@ -24,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $trial_ends_on
  * @property string|null $next_plan_id
  * @property int|null $next_month_count
+ * @property list<array{starts_on: string, plan_id: string, month_count: int}>|null $paid_changes
  */
 class TenantSubscription extends Model
 {
@@ -42,6 +46,7 @@ class TenantSubscription extends Model
         'trial_ends_on',
         'next_plan_id',
         'next_month_count',
+        'paid_changes',
     ];
 
     /** @return array<string, string> */
@@ -54,7 +59,29 @@ class TenantSubscription extends Model
             'period_value' => 'integer',
             'trial_ends_on' => 'immutable_date',
             'next_month_count' => 'integer',
+            'paid_changes' => 'array',
         ];
+    }
+
+    /** @return array{starts_on: string, plan_id: string, month_count: int}|null The last change paid ahead. */
+    public function lastPaidChange(): ?array
+    {
+        $changes = $this->paid_changes ?? [];
+
+        return $changes === [] ? null : $changes[array_key_last($changes)];
+    }
+
+    /** Plan of the last period paid for, which the next bill continues unless a change is scheduled. */
+    public function paidPlan(): SubscriptionPlan
+    {
+        $id = $this->lastPaidChange()['plan_id'] ?? $this->plan_id;
+
+        return $id === $this->plan_id ? $this->plan : SubscriptionPlan::query()->findOrFail($id);
+    }
+
+    public function paidMonthCount(): int
+    {
+        return $this->lastPaidChange()['month_count'] ?? $this->month_count;
     }
 
     /** @return BelongsTo<Tenant, $this> */

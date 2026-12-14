@@ -44,7 +44,7 @@ class TenantApplicationResource extends LtsResource
 
     public static function table(Table $table): Table
     {
-        return TenantApplicationsTable::configure($table);
+        return TenantApplicationsTable::configure($table, static::class);
     }
 
     public static function infolist(Schema $schema): Schema
@@ -85,6 +85,6 @@ class TenantApplicationResource extends LtsResource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('reviewer');
+        return parent::getEloquentQuery()->with(['reviewer', 'platformReviewer']);
     }
 }

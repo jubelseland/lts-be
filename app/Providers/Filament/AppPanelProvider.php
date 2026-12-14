@@ -223,6 +223,8 @@ class AppPanelProvider extends PanelProvider
         return view('filament.ssb.subscription-banner', [
             'state' => $state,
             'daysLeft' => $access->daysLeft($user->tenant),
+            'activeUntil' => $user->tenant->subscription?->active_until,
+            'isTrial' => $user->tenant->subscription?->trial_ends_on !== null,
             'isAdmin' => $user->hasRole('admin'),
         ])->render();
     }

@@ -11,6 +11,7 @@ use App\Services\DeploymentModePolicy;
 use App\Services\NotificationService;
 use App\Services\SubscriptionAccess;
 use App\Services\SubscriptionInvoiceService;
+use App\Services\SubscriptionService;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -24,6 +25,7 @@ final class ProcessSubscriptions extends Command
 
     public function handle(
         DeploymentModePolicy $modes,
+        SubscriptionService $plans,
         SubscriptionInvoiceService $invoices,
         SubscriptionAccess $access,
         NotificationService $notifications,
@@ -34,8 +36,9 @@ final class ProcessSubscriptions extends Command
 
         TenantSubscription::query()
             ->with(['plan', 'nextPlan', 'tenant'])
-            ->chunkById(100, function (Collection $subscriptions) use ($invoices, $access, $notifications): void {
+            ->chunkById(100, function (Collection $subscriptions) use ($plans, $invoices, $access, $notifications): void {
                 foreach ($subscriptions as $subscription) {
+                    $plans->applyDueChanges($subscription);
                     $invoice = $invoices->issueRenewalIfDue($subscription);
                     $subscription->tenant->setRelation('subscription', $subscription);
 

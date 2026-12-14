@@ -145,6 +145,19 @@ it('warns inside the panel when the subscription is about to end', function (str
     'admin, plenty of time' => ['admin', '2027-01-30', null],
 ]);
 
+it('names the trial in a banner that can be closed', function (): void {
+    enableSubscriptionBilling();
+    CarbonImmutable::setTestNow('2026-12-11 03:00:00');
+    $subscription = subscriptionEndingOn('2026-12-14');
+    $subscription->update(['trial_ends_on' => '2026-12-14']);
+
+    $this->actingAs(subscriptionAdmin($subscription->tenant_id))
+        ->get(route('filament.ssb.pages.dashboard'))
+        ->assertOk()
+        ->assertSee('Masa trial berakhir dalam 3 hari')
+        ->assertSee('Tutup pemberitahuan');
+});
+
 it('leaves the banner off the admin own plan page', function (): void {
     enableSubscriptionBilling();
     CarbonImmutable::setTestNow('2026-12-11 03:00:00');

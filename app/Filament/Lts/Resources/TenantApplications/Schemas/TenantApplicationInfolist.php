@@ -52,7 +52,9 @@ class TenantApplicationInfolist
                         'rejected' => 'Ditolak',
                         default => 'Menunggu',
                     }),
-                    TextEntry::make('reviewer.name')->label('Ditinjau oleh')->placeholder('Belum ditinjau'),
+                    TextEntry::make('reviewer_name')->label('Ditinjau oleh')
+                        ->state(fn (TenantApplication $record): ?string => $record->reviewerName())
+                        ->placeholder('Belum ditinjau'),
                     TextEntry::make('reviewed_at')->label('Waktu peninjauan')->dateTime('d M Y, H:i')->placeholder('Belum ditinjau'),
                     TextEntry::make('review_note')->label('Alasan penolakan')->placeholder('Tidak ada catatan')->columnSpanFull(),
                 ])

@@ -30,6 +30,15 @@ test('submitted SSB application page explains the review and email follow-up', f
         ->assertSee('Jika disetujui, kami akan mengirimkan kabar ke email yang Anda daftarkan.');
 });
 
+test('the success page repeats the email the applicant gave', function (): void {
+    seedTenantApplicationRegionData();
+
+    $this->followingRedirects()
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload())
+        ->assertSee('kami akan mengirimkan kabar ke email ini:')
+        ->assertSee('budi@garudamuda.example');
+});
+
 test('public SSB application can be submitted and is stored as pending review', function (): void {
     seedTenantApplicationRegionData();
 

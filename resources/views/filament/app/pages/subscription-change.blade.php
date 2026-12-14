@@ -5,7 +5,7 @@
 <div class="space-y-4 text-left">
     <div class="grid items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr]">
         <div class="rounded-xl p-4 ring-1 ring-gray-200">
-            <p class="text-xs font-bold uppercase tracking-wider text-gray-500">Sekarang</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-gray-500">{{ $from['label'] }}</p>
             <p class="mt-1 text-base font-extrabold text-gray-900">{{ $from['name'] }}</p>
             <p class="text-sm text-gray-600">Siklus {{ $from['months'] }} bulan</p>
             @if ($from['price'] > 0)
@@ -56,7 +56,9 @@
                     </li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-xs leading-5 text-amber-800">Terkunci setelah pembayaran tagihan berikutnya disetujui. Datanya tidak dihapus.</p>
+            <p class="mt-2 text-xs leading-5 text-amber-800">
+                {{ $startsOn === null ? 'Terkunci setelah pembayaran tagihan berikutnya disetujui.' : 'Masih bisa dipakai sampai paket baru mulai.' }} Datanya tidak dihapus.
+            </p>
         </div>
     @endif
 </div>

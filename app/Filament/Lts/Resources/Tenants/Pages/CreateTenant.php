@@ -3,7 +3,6 @@
 namespace App\Filament\Lts\Resources\Tenants\Pages;
 
 use App\Filament\Lts\Resources\Tenants\TenantResource;
-use App\Models\LtsUser;
 use App\Services\LtsTenantService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -19,8 +18,8 @@ class CreateTenant extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
-        $actor = auth('lts')->user();
-        abort_unless($actor instanceof LtsUser, 403);
+        $actor = static::getResource()::operator();
+        abort_unless($actor !== null, 403);
 
         return app(LtsTenantService::class)->create($data, $actor);
     }

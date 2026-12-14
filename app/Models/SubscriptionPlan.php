@@ -160,7 +160,10 @@ class SubscriptionPlan extends Model
     public function monthsInUse(): array
     {
         return TenantSubscription::query()->where('next_plan_id', $this->getKey())->pluck('next_month_count')
-            ->merge(TenantSubscription::query()->where('plan_id', $this->getKey())->whereNull('next_plan_id')->pluck('month_count'))
+            ->merge(TenantSubscription::query()->where('plan_id', $this->getKey())->whereNull('next_plan_id')->whereNull('paid_changes')->pluck('month_count'))
+            ->merge(TenantSubscription::query()->whereNull('next_plan_id')->whereNotNull('paid_changes')->get()
+                ->filter(fn (TenantSubscription $subscription): bool => $subscription->lastPaidChange()['plan_id'] === $this->getKey())
+                ->map(fn (TenantSubscription $subscription): int => $subscription->paidMonthCount()))
             ->merge(TenantApplication::query()->where('subscription_plan_id', $this->getKey())->where('status', TenantApplication::STATUS_PENDING)->pluck('month_count'))
             ->filter()
             ->map(fn (mixed $months): int => (int) $months)

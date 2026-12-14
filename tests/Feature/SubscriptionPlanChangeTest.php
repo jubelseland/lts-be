@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Filament\App\Pages\Subscription;
@@ -11,6 +12,7 @@ use App\Models\SubscriptionPaymentProof;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
+use App\Services\SubscriptionAccess;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
 use App\Services\SubscriptionService;
@@ -138,8 +140,15 @@ it('schedules a downgrade for the next invoice and reprices the open one', funct
 
     approveInvoice($open);
 
-    expect($subscription->refresh()->plan_id)->toBe($this->basic->id)
+    expect($subscription->refresh()->plan_id)->toBe($this->full->id)
+        ->and($subscription->paidPlan()->id)->toBe($this->basic->id)
         ->and($subscription->next_plan_id)->toBeNull();
+
+    CarbonImmutable::setTestNow('2026-12-21 03:00:00');
+    $this->artisan('subscriptions:process')->assertSuccessful();
+
+    expect($subscription->refresh()->plan_id)->toBe($this->basic->id)
+        ->and($subscription->paid_changes)->toBeNull();
 });
 
 it('keeps a downgrade scheduled after the payment already under verification is approved', function (): void {
@@ -269,6 +278,37 @@ it('shows what a downgrade costs next and which features it takes away', functio
         ->assertMountedActionModalSee('Dibayar sekarang')
         ->assertMountedActionModalSee('1 fitur tidak ada di paket')
         ->assertMountedActionModalSee('Toko merchandise');
+});
+
+it('keeps the old plan until its time is up when the next one is paid early', function (): void {
+    $subscription = paidSubscription($this->full);
+    $this->basic->update(['features' => ['students']]);
+    $this->full->update(['features' => ['students', 'marketplace']]);
+    $endsOn = $subscription->active_until;
+    changeTo($subscription, $this->basic);
+    approveInvoice(app(SubscriptionInvoiceService::class)->issueRenewal($subscription->refresh()));
+    $access = app(SubscriptionAccess::class);
+
+    expect($subscription->refresh()->plan_id)->toBe($this->full->id)
+        ->and($subscription->next_plan_id)->toBeNull()
+        ->and($subscription->paidPlan()->id)->toBe($this->basic->id)
+        ->and($subscription->active_until->gt($endsOn))->toBeTrue()
+        ->and($access->allows($subscription->tenant, SubscriptionFeature::Marketplace))->toBeTrue();
+
+    CarbonImmutable::setTestNow($endsOn->addDay()->setTime(3, 0));
+    request()->attributes->remove('subscription_features:' . $subscription->tenant_id);
+
+    expect($access->allows($subscription->tenant->fresh(), SubscriptionFeature::Marketplace))->toBeFalse()
+        ->and($subscription->refresh()->plan_id)->toBe($this->basic->id)
+        ->and($subscription->paid_changes)->toBeNull();
+});
+
+it('bills the period after an early payment on the plan that was paid for', function (): void {
+    $subscription = paidSubscription($this->full);
+    changeTo($subscription, $this->basic);
+    approveInvoice(app(SubscriptionInvoiceService::class)->issueRenewal($subscription->refresh()));
+
+    expect(app(SubscriptionInvoiceService::class)->issueRenewal($subscription->refresh())->plan_id)->toBe($this->basic->id);
 });
 
 it('lets Platform change the plan of an SSB', function (): void {

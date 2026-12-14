@@ -266,8 +266,8 @@ final class SubscriptionInvoiceService
      */
     private function nextPeriod(TenantSubscription $subscription): array
     {
-        $plan = $subscription->nextPlan ?? $subscription->plan;
-        $months = $subscription->next_month_count ?? $subscription->month_count;
+        $plan = $subscription->nextPlan ?? $subscription->paidPlan();
+        $months = $subscription->next_month_count ?? $subscription->paidMonthCount();
 
         return [$plan, $months, $plan->price($months)];
     }

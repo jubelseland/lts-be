@@ -182,7 +182,7 @@ class Subscription extends Page implements HasTable
 
                 abort_unless($subscription !== null, 403);
 
-                $this->applyPlanChange($subscription->plan, $subscription->month_count, 'Perubahan paket dibatalkan');
+                $this->applyPlanChange($subscription->paidPlan(), $subscription->paidMonthCount(), 'Perubahan paket dibatalkan');
             });
     }
 
@@ -203,7 +203,7 @@ class Subscription extends Page implements HasTable
             : 'untuk masa aktif mulai ' . $startsOn->locale('id')->translatedFormat('j F Y');
 
         return "Dijadwalkan: paket {$subscription->nextPlan->name}, siklus {$months} bulan ({$price}), berlaku {$when}. "
-            . "Jika dibatalkan, tetap paket {$subscription->plan->name}, siklus {$subscription->month_count} bulan.";
+            . "Jika dibatalkan, tetap paket {$subscription->paidPlan()->name}, siklus {$subscription->paidMonthCount()} bulan.";
     }
 
     /** First day of the period that will use a change to this plan and cycle, null when it depends on the payment date. */
@@ -436,11 +436,16 @@ class Subscription extends Page implements HasTable
             return null;
         }
 
-        $current = $subscription->plan;
+        $current = $subscription->paidPlan();
         $quote = app(SubscriptionInvoiceService::class)->quote($price);
 
         return view('filament.app.pages.subscription-change', [
-            'from' => ['name' => $current->name, 'months' => $subscription->month_count, 'price' => $current->price($subscription->month_count) ?? 0],
+            'from' => [
+                'label' => $subscription->paid_changes === null ? 'Sekarang' : 'Sudah dibayar',
+                'name' => $current->name,
+                'months' => $subscription->paidMonthCount(),
+                'price' => $current->price($subscription->paidMonthCount()),
+            ],
             'to' => ['name' => $plan->name, 'months' => $months, 'price' => $price],
             'fee' => $quote->payerFeeAmount,
             'total' => $quote->grossAmount,
@@ -497,19 +502,30 @@ class Subscription extends Page implements HasTable
     {
         return SubscriptionPlan::query()
             ->where(fn (Builder $query): Builder => $query->where('is_active', true)->where('is_public', true))
-            ->when($subscription !== null, fn (Builder $query): Builder => $query->orWhereIn('id', array_filter([$subscription->plan_id, $subscription->next_plan_id])))
+            ->when($subscription !== null, fn (Builder $query): Builder => $query->orWhereIn('id', $this->heldPlanIds($subscription)))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
             ->filter(fn (SubscriptionPlan $plan): bool => $plan->cycles !== []
-                || $plan->id === $subscription?->plan_id
-                || $plan->id === $subscription?->next_plan_id)
+                || ($subscription !== null && in_array($plan->id, $this->heldPlanIds($subscription), true)))
             ->values();
+    }
+
+    /** @return list<string> Plans the SSB is on, has paid for, or has scheduled. */
+    private function heldPlanIds(TenantSubscription $subscription): array
+    {
+        return array_values(array_filter([
+            $subscription->plan_id,
+            $subscription->next_plan_id,
+            $subscription->lastPaidChange()['plan_id'] ?? null,
+        ]));
     }
 
     private function currentSubscription(): ?TenantSubscription
     {
-        return TenantSubscription::query()->with(['plan', 'nextPlan'])->where('tenant_id', static::tenantId())->first();
+        $subscription = TenantSubscription::query()->with(['plan', 'nextPlan'])->where('tenant_id', static::tenantId())->first();
+
+        return $subscription === null ? null : app(SubscriptionService::class)->applyDueChanges($subscription);
     }
 
     /** @return array<string, mixed> */

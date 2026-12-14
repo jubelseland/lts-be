@@ -111,7 +111,7 @@
             <div class="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h2 id="plan-list-heading" class="text-xl font-extrabold text-gray-900">Pilihan paket</h2>
-                    <p class="mt-1 text-sm text-gray-600">Upgrade aktif setelah dibayar. Turun paket dan ganti siklus berlaku mulai tagihan berikutnya.</p>
+                    <p class="mt-1 text-sm text-gray-600">Upgrade aktif setelah dibayar. Turun paket dan ganti siklus berlaku setelah masa aktif sekarang habis.</p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3">
@@ -141,7 +141,9 @@
                         $isCurrent = $plan->id === $subscription?->plan_id;
                         $isScheduled = $plan->id === $subscription?->next_plan_id;
                         $isUpgrading = $plan->id === $upgradeInvoice?->plan_id;
-                        $isMarked = ! $isCurrent && ($isScheduled || $isUpgrading);
+                        $paidChange = $subscription?->lastPaidChange();
+                        $isPaidAhead = $plan->id === ($paidChange['plan_id'] ?? null);
+                        $isMarked = ! $isCurrent && ($isScheduled || $isUpgrading || $isPaidAhead);
                         $isFeatured = ! $isCurrent && ! $isMarked && $plan->is_featured;
                         $months = $plan->offers($shownMonths) ? $shownMonths : ($plan->cycleMonths()[0] ?? null);
                         $isRunning = $isCurrent && $daysLeft !== null && $daysLeft >= 0;
@@ -171,7 +173,7 @@
                                         default => 'Paket Anda, sudah berakhir',
                                     } }}</span>
                                 @elseif ($isMarked)
-                                    <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">{{ $isScheduled ? 'Dijadwalkan' : 'Menunggu pembayaran' }}</span>
+                                    <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">{{ $isPaidAhead ? 'Berikutnya, sudah dibayar' : ($isScheduled ? 'Dijadwalkan' : 'Menunggu pembayaran') }}</span>
                                 @elseif ($isFeatured)
                                     <span class="rounded-full bg-[#C91D2E] px-3 py-1 text-xs font-bold text-white">Rekomendasi</span>
                                 @endif
@@ -204,9 +206,17 @@
                                 <div class="mt-4">
                                     @if ($isCurrent && ($shownMonths === $subscription->month_count || ! $plan->offers($shownMonths)))
                                         <p class="flex min-h-10 items-center justify-center rounded-lg bg-[#E8EEFF] text-sm font-bold text-[#293B91]">Paket Anda sekarang</p>
-                                    @elseif (! $isScheduled || $months !== $subscription->next_month_count)
+                                    @elseif (! ($isScheduled && $months === $subscription->next_month_count)
+                                        && ! ($isPaidAhead && $subscription->next_plan_id === null && $months === $paidChange['month_count']))
                                         <div class="grid">{{ ($this->changePlanAction)(['plan' => $plan->id, 'month_count' => $months, 'total' => $totalOf($plan->price($months))]) }}</div>
                                     @endif
+                                </div>
+                            @endif
+
+                            @if ($isPaidAhead)
+                                <div class="mt-4 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-600/20">
+                                    <p class="text-sm font-bold text-emerald-900">Sudah dibayar: {{ $plan->name }}, siklus {{ $paidChange['month_count'] }} bulan.</p>
+                                    <p class="mt-1 text-xs leading-5 text-emerald-800">Aktif mulai {{ $formatDate(\Carbon\CarbonImmutable::parse($paidChange['starts_on'])) }}. Sampai itu, paket yang sekarang tetap berjalan.</p>
                                 </div>
                             @endif
 
@@ -214,7 +224,7 @@
                                 <div class="mt-4 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-600/20">
                                     <p class="text-sm font-bold text-amber-900">Mulai tagihan berikutnya: {{ $plan->name }}, siklus {{ $subscription->next_month_count }} bulan.</p>
                                     <p class="mt-1 text-xs leading-5 text-amber-800">
-                                        {{ $scheduledStartsOn === null ? 'Berlaku setelah pembayaran tagihan berikutnya disetujui.' : 'Untuk masa aktif mulai ' . $formatDate($scheduledStartsOn) . '.' }}
+                                        {{ $scheduledStartsOn === null ? 'Berlaku setelah pembayaran tagihan berikutnya disetujui.' : 'Berlaku mulai ' . $formatDate($scheduledStartsOn) . '. Sampai itu, paket yang sekarang tetap berjalan.' }}
                                     </p>
                                     <div class="mt-3 grid">{{ $this->cancelScheduledChangeAction }}</div>
                                 </div>

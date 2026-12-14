@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\LtsUser;
 use App\Models\Permission;
+use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -26,7 +27,7 @@ class LtsTenantAdminAccountService
     ) {}
 
     /** @param array<string, mixed> $data */
-    public function createSuperAdmin(Tenant $tenant, array $data, LtsUser $actor): User
+    public function createSuperAdmin(Tenant $tenant, array $data, LtsUser | PlatformUser $actor): User
     {
         $this->authorizeActor($actor);
         $name = trim((string) ($data['name'] ?? ''));
@@ -80,8 +81,9 @@ class LtsTenantAdminAccountService
             $this->dispatchPasswordSetupLink($user);
         }
 
-        Log::notice('LTS created SSB Super Admin account.', [
+        Log::notice('Operator created SSB Super Admin account.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
             'user_id' => (string) $user->getKey(),
         ]);
@@ -90,7 +92,7 @@ class LtsTenantAdminAccountService
     }
 
     /** @param array<string, mixed> $data */
-    public function updateSuperAdmin(Tenant $tenant, User $target, array $data, LtsUser $actor): User
+    public function updateSuperAdmin(Tenant $tenant, User $target, array $data, LtsUser | PlatformUser $actor): User
     {
         $this->authorizeActor($actor);
         $this->assertTargetBelongsToTenant($tenant, $target);
@@ -155,8 +157,9 @@ class LtsTenantAdminAccountService
             return $target->refresh()->load(['roles', 'employee']);
         });
 
-        Log::notice('LTS updated SSB Super Admin account.', [
+        Log::notice('Operator updated SSB Super Admin account.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
             'user_id' => (string) $updated->getKey(),
         ]);
@@ -164,7 +167,7 @@ class LtsTenantAdminAccountService
         return $updated;
     }
 
-    public function sendPasswordResetLink(Tenant $tenant, User $target, LtsUser $actor): void
+    public function sendPasswordResetLink(Tenant $tenant, User $target, LtsUser | PlatformUser $actor): void
     {
         $this->authorizeActor($actor);
         $this->assertTargetBelongsToTenant($tenant, $target);
@@ -175,14 +178,15 @@ class LtsTenantAdminAccountService
 
         $this->dispatchPasswordSetupLink($target);
 
-        Log::notice('LTS sent password reset link for SSB Super Admin account.', [
+        Log::notice('Operator sent password reset link for SSB Super Admin account.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
             'user_id' => (string) $target->getKey(),
         ]);
     }
 
-    public function deleteSuperAdmin(Tenant $tenant, User $target, LtsUser $actor): void
+    public function deleteSuperAdmin(Tenant $tenant, User $target, LtsUser | PlatformUser $actor): void
     {
         $this->authorizeActor($actor);
         $this->assertTargetBelongsToTenant($tenant, $target);
@@ -193,8 +197,9 @@ class LtsTenantAdminAccountService
 
         $target->delete();
 
-        Log::notice('LTS deleted SSB Super Admin account.', [
+        Log::notice('Operator deleted SSB Super Admin account.', [
             'operator_id' => (string) $actor->getKey(),
+            'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
             'user_id' => (string) $target->getKey(),
         ]);
@@ -238,9 +243,12 @@ class LtsTenantAdminAccountService
         Notification::sendNow($user, $notification);
     }
 
-    private function authorizeActor(LtsUser $actor): void
+    private function authorizeActor(LtsUser | PlatformUser $actor): void
     {
-        abort_unless($actor->is_active && $actor->hasPermission('tenant-applications.manage'), 403);
+        abort_unless(
+            $actor->is_active && ($actor instanceof PlatformUser || $actor->hasPermission('tenant-applications.manage')),
+            403,
+        );
     }
 
     private function assertTargetBelongsToTenant(Tenant $tenant, User $target): void

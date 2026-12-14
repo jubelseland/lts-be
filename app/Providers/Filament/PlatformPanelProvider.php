@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Platform\Pages\ApplicationLogs;
 use App\Filament\Platform\Pages\BtnMerchantConfirmations;
 use App\Filament\Platform\Pages\BtnProviderHistory;
+use App\Filament\Platform\Pages\Dashboard;
 use App\Filament\Platform\Pages\DeploymentModeHistory;
 use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
@@ -20,7 +21,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
@@ -82,7 +82,9 @@ class PlatformPanelProvider extends PanelProvider
                 WalletReconciliation::class,
             ])
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
+            ->discoverWidgets(in: app_path('Filament/Platform/Widgets'), for: 'App\\Filament\\Platform\\Widgets')
             ->navigationGroups([
+                NavigationGroup::make('Kelola SSB')->icon(Heroicon::OutlinedBuildingOffice2),
                 NavigationGroup::make('Langganan SaaS')->icon(Heroicon::OutlinedCube),
                 NavigationGroup::make('Dompet & Transaksi')->icon(Heroicon::OutlinedWallet),
                 NavigationGroup::make('Pengaturan Pembayaran')->icon(Heroicon::OutlinedAdjustmentsHorizontal),

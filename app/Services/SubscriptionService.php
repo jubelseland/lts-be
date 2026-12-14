@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 final class SubscriptionService
 {
-    private const array SNAPSHOT_FIELDS = ['plan_id', 'month_count', 'period_starts_on', 'active_until', 'trial_ends_on', 'next_plan_id', 'next_month_count'];
+    private const array SNAPSHOT_FIELDS = ['plan_id', 'month_count', 'period_starts_on', 'active_until', 'trial_ends_on', 'next_plan_id', 'next_month_count', 'paid_changes'];
 
     private const array NO_SCHEDULED_CHANGE = ['next_plan_id' => null, 'next_month_count' => null];
 
@@ -116,9 +116,42 @@ final class SubscriptionService
     }
 
     /**
+     * Move to a plan or cycle paid ahead once its period has begun. Does nothing, and queries nothing,
+     * while there is none due.
+     */
+    public function applyDueChanges(TenantSubscription $subscription): TenantSubscription
+    {
+        $today = $this->today()->toDateString();
+        $isDue = fn (array $change): bool => $change['starts_on'] <= $today;
+
+        if (collect($subscription->paid_changes)->contains($isDue) === false) {
+            return $subscription;
+        }
+
+        DB::transaction(function () use ($subscription, $isDue): void {
+            $locked = TenantSubscription::query()->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
+            [$due, $waiting] = collect($locked->paid_changes)->partition($isDue);
+
+            if ($due->isNotEmpty()) {
+                $before = $this->snapshot($locked);
+                $locked->fill([
+                    'plan_id' => $due->last()['plan_id'],
+                    'month_count' => $due->last()['month_count'],
+                    'paid_changes' => $waiting->isEmpty() ? null : $waiting->values()->all(),
+                ])->save();
+                $this->record($locked, 'change_applied', $before, null);
+            }
+
+            $subscription->setRawAttributes($locked->getAttributes(), true);
+        });
+
+        return $subscription->load(['plan', 'nextPlan']);
+    }
+
+    /**
      * Change the plan or cycle of a running subscription. A higher price per month is an upgrade: it is billed now,
-     * takes effect once paid, and its invoice is returned. Anything else waits for the next invoice, and
-     * choosing the running plan and cycle again drops a change that was waiting.
+     * takes effect once paid, and its invoice is returned. Anything else is billed on the next invoice and
+     * starts with that period, and choosing the plan and cycle already paid for drops a waiting change.
      */
     public function changePlan(
         TenantSubscription $subscription,
@@ -135,10 +168,13 @@ final class SubscriptionService
         return DB::transaction(function () use ($subscription, $plan, $months, $actor): ?SubscriptionInvoice {
             // Locks the invoice before the subscription, the same order a payment approval uses.
             SubscriptionInvoice::query()->unsettled()->where('tenant_id', $subscription->tenant_id)->lockForUpdate()->first();
-            $locked = TenantSubscription::query()->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
-            $keeps = $plan->is($locked->plan) && $months === $locked->month_count;
+            $locked = $this->applyDueChanges(
+                TenantSubscription::query()->whereKey($subscription->getKey())->lockForUpdate()->firstOrFail(),
+            );
+            $paid = $locked->paidPlan();
+            $keeps = $plan->is($paid) && $months === $locked->paidMonthCount();
 
-            if (! $plan->is($locked->plan) && (! $plan->is_active || ($actor instanceof User && ! $plan->is_public))) {
+            if (! $plan->is($locked->plan) && ! $plan->is($paid) && (! $plan->is_active || ($actor instanceof User && ! $plan->is_public))) {
                 throw ValidationException::withMessages(['plan_id' => 'Paket ini tidak sedang ditawarkan.']);
             }
 

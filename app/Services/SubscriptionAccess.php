@@ -176,7 +176,9 @@ final class SubscriptionAccess
 
     private function managed(Tenant $tenant): ?TenantSubscription
     {
-        return $this->modes->subscriptionBillingEnabled() ? $tenant->subscription : null;
+        $subscription = $this->modes->subscriptionBillingEnabled() ? $tenant->subscription : null;
+
+        return $subscription === null ? null : $this->subscriptions->applyDueChanges($subscription);
     }
 
     private function pendingProofSentAt(Tenant $tenant): ?CarbonInterface

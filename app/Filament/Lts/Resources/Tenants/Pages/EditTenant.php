@@ -40,14 +40,14 @@ class EditTenant extends EditRecord
                 ->icon(Heroicon::OutlinedArrowRightOnRectangle)
                 ->color('primary')
                 ->visible(function (): bool {
-                    $operator = auth('lts')->user();
+                    $operator = static::getResource()::operator();
 
                     return $operator instanceof LtsUser
                         && $operator->is_active
                         && $operator->hasRole('superadmin');
                 })
                 ->action(function (LtsTenantImpersonationService $impersonation): ?RedirectResponse {
-                    $operator = auth('lts')->user();
+                    $operator = static::getResource()::operator();
                     $tenant = $this->getRecord();
                     abort_unless($operator instanceof LtsUser && $operator->is_active && $operator->hasRole('superadmin'), 403);
                     abort_unless($tenant instanceof Tenant, 404);
@@ -77,11 +77,11 @@ class EditTenant extends EditRecord
                 ->label('Hapus SSB')
                 ->modalHeading(fn (): string => 'Hapus ' . $this->getRecord()->name . '?')
                 ->modalDescription('SSB hanya dapat dihapus jika belum memiliki data siswa, tim, kompetisi, atau transaksi.')
-                ->visible(fn (): bool => TenantResource::canDelete($this->getRecord()))
+                ->visible(fn (): bool => static::getResource()::canDelete($this->getRecord()))
                 ->action(function (LtsTenantService $tenantService): ?RedirectResponse {
-                    $operator = auth('lts')->user();
+                    $operator = static::getResource()::operator();
                     $tenant = $this->getRecord();
-                    abort_unless($operator instanceof LtsUser && TenantResource::canDelete($tenant), 403);
+                    abort_unless($operator !== null && static::getResource()::canDelete($tenant), 403);
                     abort_unless($tenant instanceof Tenant, 404);
 
                     $error = $tenantService->delete($tenant, $operator);
@@ -101,7 +101,7 @@ class EditTenant extends EditRecord
                         ->title('SSB berhasil dihapus')
                         ->send();
 
-                    return redirect()->to(TenantResource::getUrl('index'));
+                    return redirect()->to(static::getResource()::getUrl('index'));
                 }),
         ];
     }

@@ -117,7 +117,9 @@ final class SubscriptionPaymentService
     {
         DB::transaction(function () use ($proof, $actor): void {
             [$lockedProof, $invoice] = $this->lockPending($proof);
-            $subscription = TenantSubscription::query()->whereKey($invoice->subscription_id)->lockForUpdate()->firstOrFail();
+            $subscription = $this->subscriptions->applyDueChanges(
+                TenantSubscription::query()->whereKey($invoice->subscription_id)->lockForUpdate()->firstOrFail(),
+            );
 
             $today = $this->subscriptions->today();
             $activeUntil = $subscription->active_until;
@@ -145,9 +147,21 @@ final class SubscriptionPaymentService
 
             $before = $this->subscriptions->snapshot($subscription);
 
+            // A renewal paid early keeps the running plan until its own period begins. An upgrade starts now.
+            $waits = ! $isUpgrade
+                && $start->toDateString() > $today->toDateString()
+                && ($subscription->paid_changes !== null
+                    || $invoice->plan_id !== $subscription->plan_id
+                    || $invoice->month_count !== $subscription->month_count);
+
             $subscription->fill([
-                'plan_id' => $invoice->plan_id,
-                'month_count' => $invoice->month_count,
+                ...($waits
+                    ? ['paid_changes' => [...($subscription->paid_changes ?? []), [
+                        'starts_on' => $start->toDateString(),
+                        'plan_id' => $invoice->plan_id,
+                        'month_count' => $invoice->month_count,
+                    ]]]
+                    : ['plan_id' => $invoice->plan_id, 'month_count' => $invoice->month_count, 'paid_changes' => null]),
                 'period_starts_on' => $periodStart,
                 'active_until' => $end,
                 'period_value' => $invoice->price_amount + $carried,
