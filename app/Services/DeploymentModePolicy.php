@@ -10,7 +10,7 @@ final class DeploymentModePolicy
 {
     public function currentMode(): ?DeploymentMode
     {
-        return PlatformSetting::query()->find(1)?->mode();
+        return PlatformSetting::current()?->mode();
     }
 
     public function subscriptionBillingEnabled(): bool

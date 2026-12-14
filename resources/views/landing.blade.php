@@ -629,6 +629,8 @@
         {{-- FITUR EKOSISTEM UNGGULAN (10 FITUR LENGKAP) --}}
         <x-marketing.features-ecosystem />
 
+        <x-marketing.app-download-section />
+
         {{-- SECTION NEWS & BERITA ARTIKEL TERBARU --}}
         <x-marketing.news-section :articles="$newsArticles" />
 

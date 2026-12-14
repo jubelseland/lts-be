@@ -70,6 +70,16 @@
     }"
     {{ $attributes->merge(['class' => 'pointer-events-none fixed inset-x-0 top-0 z-50 p-4 md:py-5 md:px-8']) }}
 >
+    {{-- Keeps the logo readable once the page scrolls under the header. --}}
+    <div
+        x-data="{ scrolled: false }"
+        x-init="scrolled = window.scrollY > 8"
+        @scroll.window.passive="scrolled = window.scrollY > 8"
+        :class="scrolled ? 'opacity-100' : 'opacity-0'"
+        class="absolute inset-0 -z-10 border-b border-slate-200/70 bg-white/90 opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-300"
+        aria-hidden="true"
+    ></div>
+
     <div class="mx-auto flex max-w-7xl items-center justify-between gap-4">
         {{-- Logo Brand --}}
         <div class="pointer-events-auto flex items-center">

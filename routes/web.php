@@ -158,7 +158,7 @@ Route::get('/platform/wallet-reconciliation/export', WalletReconciliationExportC
     ->name('platform.wallet-reconciliation.export');
 
 Route::post('/app/impersonation/exit', LtsTenantImpersonationExitController::class)
-    ->middleware(['auth:lts', 'auth:web'])
+    ->middleware(['auth:lts,platform', 'auth:web'])
     ->name('lts.impersonation.exit');
 
 Route::post('/lts/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
@@ -170,6 +170,19 @@ Route::get('/lts/tenant-switch/csrf', [LtsTenantImpersonationStartController::cl
 Route::get('/lts/tenant-switch/search', [LtsTenantImpersonationStartController::class, 'searchTenants'])
     ->middleware('auth:lts')
     ->name('lts.tenant.switch-search');
+
+Route::post('/platform/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch');
+Route::get('/platform/tenant-switch/csrf', [LtsTenantImpersonationStartController::class, 'csrfToken'])
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch-token');
+Route::get('/platform/tenant-switch/search', [LtsTenantImpersonationStartController::class, 'searchTenants'])
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch-search');
 
 Route::middleware('auth')
     ->get('app/students/import-template', StudentImportTemplateController::class)

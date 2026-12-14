@@ -104,7 +104,7 @@ final class SsbWithdrawalService
     {
         return match (true) {
             $tenantId !== null && Tenant::query()->whereKey($tenantId)->value($column) !== null => 'tenant',
-            PlatformSetting::query()->whereKey(1)->value($column) !== null => 'platform',
+            PlatformSetting::current()?->getAttribute($column) !== null => 'platform',
             default => 'default',
         };
     }
@@ -121,7 +121,7 @@ final class SsbWithdrawalService
     {
         $tenantValue = $tenantId === null ? null : Tenant::query()->whereKey($tenantId)->value($column);
 
-        return (int) ($tenantValue ?? PlatformSetting::query()->whereKey(1)->value($column) ?? $default);
+        return (int) ($tenantValue ?? PlatformSetting::current()?->getAttribute($column) ?? $default);
     }
 
     public function hasOpenRequest(string $tenantId): bool

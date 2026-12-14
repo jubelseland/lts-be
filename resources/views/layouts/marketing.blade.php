@@ -33,8 +33,8 @@
 
         @unless (View::hasSection('minimal_marketing_assets'))
             <link rel="prefetch" href="{{ url('/app/login') }}" as="document">
-            <link rel="preload" href="{{ asset('images/lts/bg.jpg') }}" as="image">
-            <link rel="preload" href="{{ asset('images/lts/lts-player.png') }}" as="image">
+            <link rel="preload" href="{{ asset('images/lts/bg.webp') }}" as="image">
+            <link rel="preload" href="{{ asset('images/lts/lts-player.webp') }}" as="image">
             <link rel="prefetch" href="{{ asset('images/lts/lapangan-1.jpeg') }}" as="image">
         @endunless
 

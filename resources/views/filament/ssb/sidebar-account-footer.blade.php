@@ -41,12 +41,12 @@
             <form method="post" action="{{ route('lts.impersonation.exit') }}" class="ssb-sidebar-logout-form">
                 @csrf
 
-                <button type="submit" class="ssb-sidebar-logout" aria-label="Kembali ke LTS">
+                <button type="submit" class="ssb-sidebar-logout" aria-label="{{ $exitLabel ?? 'Kembali ke LTS' }}">
                     <x-filament::icon
                         :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowUturnLeft"
                         class="h-5 w-5"
                     />
-                    <span>Kembali ke LTS</span>
+                    <span>{{ $exitLabel ?? 'Kembali ke LTS' }}</span>
                 </button>
             </form>
         @else

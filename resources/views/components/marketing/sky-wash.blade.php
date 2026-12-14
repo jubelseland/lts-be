@@ -1,20 +1,20 @@
 <div {{ $attributes->merge(['class' => 'pointer-events-none absolute inset-0 isolate overflow-hidden']) }} data-sky-wash aria-hidden="true">
     <div class="absolute inset-0 bg-[#d7ebf8]"></div>
     <img
-        src="{{ asset('images/landing/sky-hero.jpg') }}"
+        src="{{ asset('images/landing/sky-hero.webp') }}"
         alt=""
         class="absolute inset-0 size-full object-cover object-center"
     >
     <div class="absolute inset-0 mix-blend-screen">
         <div
             class="landing-cloud-strip"
-            style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+            style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
         ></div>
     </div>
     <div class="absolute inset-0 mix-blend-screen">
         <div
             class="landing-cloud-strip landing-cloud-strip-slow"
-            style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+            style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
         ></div>
     </div>
     <div

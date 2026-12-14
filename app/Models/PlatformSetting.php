@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DeploymentMode;
+use App\Support\QueryMemo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -23,6 +24,14 @@ class PlatformSetting extends Model
             'subscription_reminder_days' => 'integer',
             'subscription_grace_days' => 'integer',
         ];
+    }
+
+    /** The single settings row, read once per request. Lock and update it through a fresh query instead. */
+    public static function current(): ?self
+    {
+        $settings = app(QueryMemo::class)->remember('platform_settings', 'current', fn (): ?self => self::query()->find(1));
+
+        return $settings === null ? null : clone $settings;
     }
 
     public function mode(): ?DeploymentMode

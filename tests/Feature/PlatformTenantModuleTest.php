@@ -103,7 +103,7 @@ test('platform user can create an SSB, manage its status and Super Admins, and d
 
     Livewire::test(ListTenants::class)
         ->assertCanSeeTableRecords([$tenant])
-        ->assertTableActionHidden('enterDashboard', $tenant)
+        ->assertTableActionVisible('enterDashboard', $tenant)
         ->callTableAction('toggleStatus', $tenant)
         ->assertHasNoTableActionErrors();
 
@@ -112,7 +112,7 @@ test('platform user can create an SSB, manage its status and Super Admins, and d
     Livewire::test(TenantAdminUsersRelationManager::class, ['ownerRecord' => $tenant, 'pageClass' => EditTenant::class])
         ->callTableAction('create', data: ['name' => 'Admin Kedua', 'email' => 'admin2@rajawali.test', 'password' => '', 'is_active' => true])
         ->assertHasNoTableActionErrors()
-        ->assertTableActionHidden('impersonateAdmin', User::query()->where('email', 'admin@rajawali.test')->firstOrFail());
+        ->assertTableActionVisible('impersonateAdmin', User::query()->where('email', 'admin@rajawali.test')->firstOrFail());
 
     expect(User::query()->where('email', 'admin2@rajawali.test')->value('tenant_id'))->toBe($tenant->getKey());
 

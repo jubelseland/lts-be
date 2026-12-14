@@ -336,7 +336,9 @@
             {{-- Background Photo with Bright, Non-Dark Treatment --}}
             <div class="absolute inset-0 z-0">
                 <img
-                    src="{{ asset('images/champion.png') }}"
+                    loading="lazy"
+                    decoding="async"
+                    src="{{ asset('images/lts/champion.webp') }}"
                     alt="Juara Garuda International Cup"
                     class="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     style="object-position: center 52%;"
