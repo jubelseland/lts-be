@@ -247,6 +247,14 @@ it('renders the whole dashboard for an active platform user', function (): void 
     Livewire::test(PlatformSsbGrowthChart::class, ['pageFilters' => ['period' => '12']])->assertOk();
 });
 
+it('links to the public home page right below the dashboard menu', function (): void {
+    $this->actingAs(PlatformUser::factory()->create(), 'platform');
+
+    $this->get('/platform')
+        ->assertOk()
+        ->assertSeeInOrder(['Dasbor', 'href="' . route('home') . '"', 'Halaman Beranda', 'Kelola SSB'], false);
+});
+
 it('leaves subscriptions off the dashboard of a dedicated installation', function (): void {
     PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => null]);
     dashboardInvoice(Tenant::factory()->create());
