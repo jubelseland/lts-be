@@ -22,6 +22,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
@@ -81,6 +82,12 @@ class PlatformPanelProvider extends PanelProvider
             ->plugins([
                 GlobalSearchModalPlugin::make()
                     ->searchUsing(fn (string $query, GlobalSearchResults $results): GlobalSearchResults => app(PanelNavigationSearch::class)->search($query, $results)),
+            ])
+            ->navigationItems([
+                NavigationItem::make('Halaman Beranda')
+                    ->icon(Heroicon::OutlinedGlobeAlt)
+                    ->url(fn (): string => route('home'))
+                    ->sort(-1),
             ])
             ->pages([
                 Dashboard::class,
