@@ -34,7 +34,7 @@
     </div>
 
     <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-300">
-        <span>{{ $snapshot['kickoff_at'] ? \Illuminate\Support\Carbon::parse($snapshot['kickoff_at'])->locale('id')->translatedFormat('d M Y, H:i') : 'Jadwal belum ditentukan' }}</span>
+        <span>{{ $snapshot['kickoff_at'] ? \App\Support\TenantTimezone::local(\Illuminate\Support\Carbon::parse($snapshot['kickoff_at']))->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : 'Jadwal belum ditentukan' }}</span>
         @if ($snapshot['venue']) <span>{{ $snapshot['venue'] }}</span> @endif
     </div>
 </article>

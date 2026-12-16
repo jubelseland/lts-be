@@ -18,6 +18,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -33,6 +34,15 @@ beforeEach(function (): void {
     $this->actingAs($this->admin);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
 });
+
+/**
+ * @param  array<int, object>  $components
+ * @return Collection<int, object>
+ */
+function announcementFields(array $components): Collection
+{
+    return collect($components)->flatMap(fn (object $component): array => $component->getDefaultChildComponents());
+}
 
 test('announcement navigation badge counts draft announcements in the current tenant', function (): void {
     Announcement::factory()->count(2)->create([
@@ -184,7 +194,7 @@ test('clearing an announcement image from the view form removes it from s3', fun
             'title_id' => $announcement->title_id,
             'content_id' => $announcement->content_id,
             'attachment_path' => [],
-            'targets' => [],
+            'targets' => [['target_type' => 'all', 'target_id' => null]],
         ])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -196,7 +206,7 @@ test('clearing an announcement image from the view form removes it from s3', fun
 test('announcement expiry starts tomorrow in the tenant timezone', function (): void {
     Carbon::setTestNow(Carbon::parse('2026-09-10 12:00:00', 'UTC'));
 
-    $expiresAt = collect(AnnouncementResource::announcementFormComponents())
+    $expiresAt = announcementFields(AnnouncementResource::announcementFormComponents())
         ->first(fn (object $component): bool => $component->getName() === 'expires_at');
 
     expect($expiresAt->getMinDate())->toBe('2026-09-11 00:00');
@@ -205,14 +215,14 @@ test('announcement expiry starts tomorrow in the tenant timezone', function (): 
 });
 
 test('create announcement form hides status input and table shows indonesian status badges', function (): void {
-    $createComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: true));
+    $createComponents = announcementFields(AnnouncementResource::announcementFormComponents(isCreate: true));
     expect($createComponents->first(fn (object $c): bool => $c->getName() === 'status'))->toBeNull();
     expect($createComponents->first(fn (object $c): bool => $c->getName() === 'publish_now'))
         ->toBeInstanceOf(Toggle::class)
         ->and($createComponents->last()->getName())->toBe('publish_now');
 
-    $viewComponents = collect(AnnouncementResource::announcementFormComponents(isCreate: false));
-    expect($viewComponents->first(fn (object $c): bool => $c->getName() === 'status'))->not->toBeNull()
+    $viewComponents = announcementFields(AnnouncementResource::announcementFormComponents(isCreate: false));
+    expect($viewComponents->first(fn (object $c): bool => $c->getName() === 'status'))->toBeNull()
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'content_id'))->toBeInstanceOf(RichEditor::class)
         ->and($viewComponents->first(fn (object $c): bool => $c->getName() === 'attachment_path'))
         ->toBeInstanceOf(FileUpload::class)

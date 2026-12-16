@@ -55,6 +55,7 @@ test('news article create saves hero and author images to S3 as WebP', function 
                 'body' => ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Isi berita']]]]],
             ]],
             'hero' => UploadedFile::fake()->image('hero.jpg', 1600, 900),
+            'hero_alt_text' => 'Pemain merayakan gol',
             'author_avatar' => UploadedFile::fake()->image('author.png', 400, 400),
         ])
         ->call('create')

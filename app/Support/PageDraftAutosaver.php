@@ -77,7 +77,7 @@ class PageDraftAutosaver
         if (array_key_exists('published_at', $state) && (is_string($state['published_at']) || $state['published_at'] === null)) {
             try {
                 $attributes['published_at'] = filled($state['published_at'])
-                    ? CarbonImmutable::parse($state['published_at'])
+                    ? CarbonImmutable::parse($state['published_at'], TenantTimezone::DEFAULT)->utc()
                     : null;
             } catch (Throwable) {
                 // Keep the last valid date while the user is editing the field.

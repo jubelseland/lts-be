@@ -11,6 +11,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Kreait\Firebase\Exception\Messaging\InvalidArgument;
+use Kreait\Firebase\Exception\Messaging\InvalidMessage;
 use Kreait\Firebase\Exception\Messaging\NotFound;
 use Kreait\Firebase\Exception\Messaging\SenderIdMismatch;
 use Throwable;
@@ -51,17 +52,28 @@ final class SendNotificationPush implements ShouldQueue
                 ->where('user_id', $registration->user_id))
             ->first();
 
-        if (! $registration instanceof UserPushToken || ! $notification instanceof Notification) {
+        if (! $registration instanceof UserPushToken
+            || ! $notification instanceof Notification
+            || ! $notification->isDeliverableByPush()) {
             return;
         }
 
         try {
             $messaging->send($notification, $registration);
         } catch (NotFound | SenderIdMismatch | InvalidArgument $exception) {
-            $registration->update([
-                'is_active' => false,
-                'last_error_code' => class_basename($exception),
-            ]);
+            $this->deactivate($registration, $exception);
+
+            return;
+        } catch (InvalidMessage $exception) {
+            if (FirebaseMessagingService::rejectsRegistration($exception->errors())) {
+                $this->deactivate($registration, $exception);
+
+                return;
+            }
+
+            $registration->update(['last_error_code' => class_basename($exception)]);
+            report($exception);
+            $this->fail($exception);
 
             return;
         } catch (Throwable $exception) {
@@ -91,5 +103,13 @@ final class SendNotificationPush implements ShouldQueue
         UserPushToken::query()
             ->whereKey($this->registrationId)
             ->update(['last_error_code' => class_basename($exception)]);
+    }
+
+    private function deactivate(UserPushToken $registration, Throwable $exception): void
+    {
+        $registration->update([
+            'is_active' => false,
+            'last_error_code' => class_basename($exception),
+        ]);
     }
 }

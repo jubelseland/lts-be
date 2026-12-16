@@ -87,7 +87,8 @@ Alpine.data('matchLiveSnapshot', (url, initialSnapshot) => ({
         return new Intl.DateTimeFormat('id-ID', {
             dateStyle: 'medium',
             timeStyle: 'short',
-        }).format(new Date(value))
+            timeZone: 'Asia/Jakarta',
+        }).format(new Date(value)) + ' WIB'
     },
     destroy() {
         window.clearTimeout(this.timer)

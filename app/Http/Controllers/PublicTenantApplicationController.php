@@ -6,6 +6,7 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Http\Requests\StoreTenantApplicationRequest;
 use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
+use App\Services\LtsWorkflowNotificationService;
 use App\Services\PhoneNumberNormalizer;
 use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
@@ -92,7 +93,7 @@ class PublicTenantApplicationController extends Controller
             ? $regions->findVillage($validated['village_code'])
             : null;
 
-        TenantApplication::query()->create([
+        $application = TenantApplication::query()->create([
             'academy_name' => trim($validated['academy_name']),
             'subdomain' => $validated['subdomain'],
             'contact_name' => trim($validated['contact_name']),
@@ -115,6 +116,8 @@ class PublicTenantApplicationController extends Controller
             'subscription_plan_id' => $validated['subscription_plan_id'] ?? null,
             'month_count' => $validated['month_count'] ?? null,
         ]);
+
+        app(LtsWorkflowNotificationService::class)->tenantApplicationSubmitted((string) $application->getKey());
 
         return to_route('tenant-applications.submitted')->with('submitted_email', $validated['email']);
     }

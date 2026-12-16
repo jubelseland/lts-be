@@ -14,7 +14,7 @@ use App\Models\CompetitionRound;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
-use App\Models\Player;
+use App\Models\Student;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\PlayerStatisticsService;
 use Filament\Facades\Filament;
@@ -33,7 +33,7 @@ function ltsPlayerStatisticsRoster(CompetitionCategory $category, string $label)
 
     return CompetitionRoster::factory()->create([
         'competition_entry_id' => $entry->getKey(),
-        'player_id' => Player::factory()->create(['name' => $label])->getKey(),
+        'student_id' => Student::factory()->create(['name' => $label])->getKey(),
     ]);
 }
 

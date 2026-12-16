@@ -9,10 +9,10 @@ use App\Filament\Lts\Pages\CompetitionStatistics;
 use App\Filament\Lts\Pages\FriendlyMatches;
 use App\Filament\Lts\Pages\Overview;
 use App\Filament\Lts\Resources\Cms\Banners\BannerResource;
+use App\Filament\Lts\Resources\Cms\EcosystemPartners\EcosystemPartnerResource;
 use App\Filament\Lts\Resources\Cms\NewsArticles\NewsArticleResource;
 use App\Filament\Lts\Resources\Cms\NewsCategories\NewsCategoryResource;
 use App\Filament\Lts\Resources\Cms\Pages\PageResource;
-use App\Filament\Lts\Resources\Cms\Sponsors\SponsorResource;
 use App\Filament\Lts\Resources\CompetitionAgeGroups\CompetitionAgeGroupResource;
 use App\Filament\Lts\Resources\Competitions\CompetitionResource;
 use App\Filament\Lts\Resources\Competitions\Groups\CompetitionGroupResource;
@@ -32,6 +32,7 @@ use App\Filament\Lts\Resources\Tenants\TenantResource;
 use App\Filament\Lts\Resources\Users\LtsUserResource;
 use App\Filament\Lts\Resources\Venues\VenueResource;
 use App\Filament\Lts\Resources\Zones\LtsZoneResource;
+use App\Livewire\LtsDatabaseNotifications;
 use App\Models\LtsUser;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
@@ -101,7 +102,11 @@ class LtsPanelProvider extends PanelProvider
             ->sidebarWidth('18rem')
             ->collapsedSidebarWidth('4rem')
             ->globalSearch(position: GlobalSearchPosition::Sidebar)
-            ->databaseNotifications(position: DatabaseNotificationsPosition::Topbar)
+            ->databaseNotifications(
+                livewireComponent: LtsDatabaseNotifications::class,
+                isLazy: false,
+                position: DatabaseNotificationsPosition::Topbar,
+            )
             ->databaseNotificationsPolling('30s')
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
@@ -169,7 +174,7 @@ class LtsPanelProvider extends PanelProvider
                 NewsArticleResource::class,
                 BannerResource::class,
                 PageResource::class,
-                SponsorResource::class,
+                EcosystemPartnerResource::class,
                 TenantResource::class,
                 TenantApplicationResource::class,
             ])

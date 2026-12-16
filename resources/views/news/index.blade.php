@@ -53,7 +53,7 @@
                                 <span class="font-bold text-[#C91D2E]">{{ $leadStory->category->name }}</span>
                                 <span aria-hidden="true">•</span>
                             @endif
-                            <time datetime="{{ $leadStory->published_at?->toIso8601String() }}">{{ $leadStory->published_at?->locale('id')->translatedFormat('d F Y') }}</time>
+                            <time datetime="{{ $leadStory->published_at?->toIso8601String() }}">{{ $leadStory->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d F Y') }}</time>
                         </div>
                         <h2 id="lead-story-heading" class="mt-2 font-serif text-3xl font-bold leading-tight tracking-tight text-[#20252D] sm:text-4xl lg:text-[2.7rem]">
                             <a href="{{ route('news.detail', ['slug' => $leadStory->slug]) }}" class="transition-colors hover:text-[#C91D2E]">{{ $leadStory->title }}</a>
@@ -86,7 +86,7 @@
                                 </a>
                                 <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
                                     @if ($article->category)<span class="font-bold text-[#C91D2E]">{{ $article->category->name }}</span><span aria-hidden="true">•</span>@endif
-                                    <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->locale('id')->translatedFormat('d M Y') }}</time>
+                                    <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d M Y') }}</time>
                                 </div>
                                 <h3 class="mt-1.5 line-clamp-3 font-serif text-lg font-bold leading-snug text-[#20252D] transition-colors group-hover:text-[#C91D2E]">
                                     <a href="{{ route('news.detail', ['slug' => $article->slug]) }}">{{ $article->title }}</a>
@@ -143,7 +143,7 @@
                                 </a>
                                 <div class="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
                                     @if ($article->category)<span class="font-bold text-[#C91D2E]">{{ $article->category->name }}</span><span aria-hidden="true">•</span>@endif
-                                    <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->locale('id')->translatedFormat('d M Y') }}</time>
+                                    <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d M Y') }}</time>
                                 </div>
                                 <h3 class="mt-1 line-clamp-3 font-serif text-base font-bold leading-snug text-[#20252D] transition-colors group-hover:text-[#C91D2E] sm:text-lg">
                                     <a href="{{ route('news.detail', ['slug' => $article->slug]) }}">{{ $article->title }}</a>
@@ -181,7 +181,7 @@
                                                 <h3 class="line-clamp-3 font-serif text-base font-bold leading-snug text-[#20252D] transition-colors group-hover:text-[#C91D2E] sm:text-lg">
                                                     <a href="{{ route('news.detail', ['slug' => $article->slug]) }}">{{ $article->title }}</a>
                                                 </h3>
-                                                <time class="mt-1.5 block text-xs text-slate-500" datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->locale('id')->translatedFormat('d M Y') }}</time>
+                                                <time class="mt-1.5 block text-xs text-slate-500" datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d M Y') }}</time>
                                                 @if ($categoryArticles->count() === 1 && $article->excerpt)
                                                     <p class="mt-2 line-clamp-2 max-w-2xl text-sm leading-relaxed text-slate-600">{{ $article->excerpt }}</p>
                                                 @endif

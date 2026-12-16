@@ -146,7 +146,7 @@
     </div>
 
     <div class="flex flex-wrap justify-between gap-x-4 gap-y-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:px-6">
-        <time x-show="snapshot.kickoff_at" @style(['display: none' => ! $snapshot['kickoff_at']]) :datetime="snapshot.kickoff_at" x-text="formatKickoff(snapshot.kickoff_at)">{{ $snapshot['kickoff_at'] ? \Illuminate\Support\Carbon::parse($snapshot['kickoff_at'])->locale('id')->translatedFormat('d M Y, H:i') : '' }}</time>
+        <time x-show="snapshot.kickoff_at" @style(['display: none' => ! $snapshot['kickoff_at']]) :datetime="snapshot.kickoff_at" x-text="formatKickoff(snapshot.kickoff_at)">{{ $snapshot['kickoff_at'] ? \App\Support\TenantTimezone::local(\Illuminate\Support\Carbon::parse($snapshot['kickoff_at']))->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : '' }}</time>
         <span x-show="!snapshot.kickoff_at" @style(['display: none' => (bool) $snapshot['kickoff_at']])>Jadwal belum ditentukan</span>
         <span x-show="snapshot.venue" @style(['display: none' => ! $snapshot['venue']]) x-text="snapshot.venue">{{ $snapshot['venue'] }}</span>
         <span x-show="snapshot.polling_required" @style(['display: none' => ! $snapshot['polling_required']]) class="inline-flex items-center gap-2 text-xs font-medium text-slate-500">

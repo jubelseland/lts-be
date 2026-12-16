@@ -16,6 +16,7 @@ use App\Models\CompetitionPayment;
 use App\Models\Player;
 use App\Models\Tenant;
 use App\Models\TenantApplication;
+use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -307,10 +308,10 @@ class LtsDashboardAnalyticsQuery
                 ]);
 
             return $matches->map(function (object $match): array {
-                $kickoff = CarbonImmutable::parse($match->kickoff_at)->locale('id');
+                $kickoff = TenantTimezone::local(CarbonImmutable::parse($match->kickoff_at))->locale('id');
 
                 return [
-                    'kickoff' => $kickoff->translatedFormat('D, d M Y • H:i'),
+                    'kickoff' => $kickoff->translatedFormat('D, d M Y • H:i') . ' WIB',
                     'competition' => $match->competition_name,
                     'category' => $match->category_name,
                     'home' => $this->participantName($match->home_team_name, $match->home_display_name, $match->home_tenant_name),

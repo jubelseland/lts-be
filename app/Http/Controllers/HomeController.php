@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Contracts\AdministrativeRegionProvider;
 use App\Enums\CmsPublicationStatus;
 use App\Models\Banner;
+use App\Models\EcosystemPartner;
 use App\Models\NewsArticle;
-use App\Models\Sponsor;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TenantCmsProfile;
@@ -184,7 +184,7 @@ class HomeController extends Controller
             $tenants = Tenant::query()
                 ->where('status', 'active')
                 ->with('location')
-                ->with('cmsProfile')
+                ->with(['cmsProfile', 'settings'])
                 ->withAvg('reviews', 'rating')
                 ->withCount('reviews')
                 ->withCount(['students as active_students_count' => fn (Builder $query): Builder => $query
@@ -202,10 +202,7 @@ class HomeController extends Controller
                     $location = $tenant->location;
                     $profile = $tenant->cmsProfile;
                     $registrationUrl = $profile?->status === CmsPublicationStatus::Published
-                        && $profile->registration_open
-                        && ($profile->registration_deadline === null
-                            || $profile->registration_deadline->isToday()
-                            || $profile->registration_deadline->isFuture())
+                        && $profile->isRegistrationWindowOpen($tenant)
                         && ($profile->registration_quota === null
                             || $tenant->public_registration_applicants_count < $profile->registration_quota)
                         ? route('tenant-portal.registration.create', ['subdomain' => $tenant->subdomain])
@@ -280,26 +277,15 @@ class HomeController extends Controller
             ->limit(3)
             ->get();
 
-        $sponsors = Sponsor::query()
+        $ecosystemPartners = EcosystemPartner::query()
             ->visible()
-            ->where('show_in_sponsors_section', true)
-            ->whereHas('media', fn (Builder $query): Builder => $query->where('collection_name', 'logo'))
-            ->with('media')
-            ->orderBy('sort_order')
-            ->orderBy('created_at')
-            ->limit(8)
-            ->get();
-
-        $ecosystemSponsors = Sponsor::query()
-            ->visible()
-            ->where('show_in_ecosystem_strip', true)
             ->whereHas('media', fn (Builder $query): Builder => $query->where('collection_name', 'logo'))
             ->with('media')
             ->orderBy('sort_order')
             ->orderBy('created_at')
             ->get();
 
-        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities', 'banners', 'newsArticles', 'sponsors', 'ecosystemSponsors'));
+        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities', 'banners', 'newsArticles', 'ecosystemPartners'));
     }
 
     /**

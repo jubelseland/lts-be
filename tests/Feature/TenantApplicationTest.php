@@ -10,6 +10,7 @@ use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
 use App\Notifications\TenantApplicationApprovedNotification;
+use App\Services\LtsAuthorizationSynchronizer;
 use Database\Seeders\PermissionSeeder;
 use Filament\Auth\Notifications\ResetPassword;
 use Filament\Facades\Filament;
@@ -389,4 +390,23 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
 
     $this->artisan('tenancy:sync-local-domains', ['--dry-run' => true])
         ->assertSuccessful();
+});
+
+test('a new SSB application notifies the LTS staff who review applications', function (): void {
+    seedTenantApplicationRegionData();
+    app(LtsAuthorizationSynchronizer::class)->sync();
+    $reviewer = LtsUser::factory()->create(['is_active' => true]);
+    $reviewer->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    $outsider = LtsUser::factory()->create(['is_active' => true]);
+
+    $this->post(route('tenant-applications.store'), validTenantApplicationPayload())
+        ->assertRedirect(route('tenant-applications.submitted'));
+
+    $data = $reviewer->notifications()->sole()->data;
+
+    expect($data['title'])->toBe('Pendaftaran SSB baru menunggu peninjauan')
+        ->and($data['body'])->toContain('SSB Garuda Muda')
+        ->and($data['viewData']['category'])->toBe('application')
+        ->and($data['actions'][0]['url'])->toContain('/lts/tenant-applications')
+        ->and($outsider->notifications()->count())->toBe(0);
 });

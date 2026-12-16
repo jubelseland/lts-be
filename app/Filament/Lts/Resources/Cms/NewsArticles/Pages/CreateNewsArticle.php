@@ -14,6 +14,28 @@ class CreateNewsArticle extends CreateRecord
 {
     protected static string $resource = NewsArticleResource::class;
 
+    protected static bool $canCreateAnother = false;
+
+    public function getTitle(): string
+    {
+        return 'Tulis berita';
+    }
+
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()->label('Simpan sebagai draf');
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return 'Berita disimpan sebagai draf. Tekan Terbitkan jika sudah siap tampil.';
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return static::getResource()::getUrl('edit', ['record' => $this->getRecord()]);
+    }
+
     public function updated(string $propertyName, mixed $value): void
     {
         if (! str_starts_with($propertyName, 'data.')) {
@@ -49,7 +71,7 @@ class CreateNewsArticle extends CreateRecord
         $author = auth('lts')->user();
         abort_unless($author instanceof LtsUser, 403);
 
-        $data['author_id'] = $author->getKey();
+        $data['author_id'] ??= $author->getKey();
 
         return $data;
     }
