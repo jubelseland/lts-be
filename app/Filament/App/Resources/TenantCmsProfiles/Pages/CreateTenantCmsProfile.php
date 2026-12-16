@@ -5,12 +5,25 @@ namespace App\Filament\App\Resources\TenantCmsProfiles\Pages;
 use App\Filament\App\Resources\TenantCmsProfiles\TenantCmsProfileResource;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Validation\ValidationException;
 
 class CreateTenantCmsProfile extends CreateRecord
 {
     protected static string $resource = TenantCmsProfileResource::class;
+
+    protected static bool $canCreateAnother = false;
+
+    public function getSubheading(): ?string
+    {
+        return 'Cukup isi yang sudah siap, sisanya bisa menyusul. Profil disimpan sebagai draf dan baru tampil setelah diterbitkan.';
+    }
+
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()->label('Simpan sebagai draf');
+    }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {

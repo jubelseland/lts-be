@@ -2,7 +2,6 @@
 
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -11,7 +10,7 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
-use App\Models\Player;
+use App\Models\Student;
 use App\Services\MatchLiveSnapshotService;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +36,7 @@ it('builds a provisional live snapshot with ordered public events and no private
         ->and(array_column($snapshot['events'], 'stoppage_minute'))->toBe([null, null, 2, 2, null])
         ->and($snapshot['events'][0]['type_label'])->toBe('Gol')
         ->and($snapshot['events'][4]['is_own_goal'])->toBeTrue()
-        ->and($snapshot['events'][4]['player_name'])->toBe($awayRoster->player->name)
+        ->and($snapshot['events'][4]['player_name'])->toBe($awayRoster->student->name)
         ->and($snapshot['events'][4]['team_name'])->toBe($home->display_name)
         ->and(json_encode($snapshot))->not->toContain('secret note')
         ->and(json_encode($snapshot))->not->toContain((string) $homeRoster->getKey())
@@ -182,18 +181,18 @@ function task18SnapshotFixture(
     $competition = Competition::factory()->create();
     DB::table('competitions')->where('id', $competition->getKey())->update(['status' => $competitionStatus->value]);
     $category = CompetitionCategory::factory()->for($competition)->create();
-    $home = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create(['display_name' => 'Home United']);
-    $away = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create(['display_name' => 'Away City']);
+    $home = CompetitionEntry::factory()->for($category, 'category')->create(['display_name' => 'Home United']);
+    $away = CompetitionEntry::factory()->for($category, 'category')->create(['display_name' => 'Away City']);
     DB::table('competition_entries')->whereIn('id', [$home->getKey(), $away->getKey()])->update(['status' => 'approved']);
     $match = CompetitionMatch::factory()->forCategory($category)->withDirectEntries($home, $away)->create();
     DB::table('matches')->where('id', $match->getKey())->update([
         'status' => $status->value,
         'kickoff_at' => now()->addHour(),
     ]);
-    $homePlayer = Player::factory()->create(['name' => 'Home Player']);
-    $awayPlayer = Player::factory()->create(['name' => 'Away Player']);
-    $homeRoster = CompetitionRoster::factory()->create(['competition_entry_id' => $home->getKey(), 'player_id' => $homePlayer->getKey()]);
-    $awayRoster = CompetitionRoster::factory()->create(['competition_entry_id' => $away->getKey(), 'player_id' => $awayPlayer->getKey()]);
+    $homePlayer = Student::factory()->create(['tenant_id' => $home->tenant_id, 'name' => 'Home Player']);
+    $awayPlayer = Student::factory()->create(['tenant_id' => $away->tenant_id, 'name' => 'Away Player']);
+    $homeRoster = CompetitionRoster::factory()->create(['competition_entry_id' => $home->getKey(), 'student_id' => $homePlayer->getKey()]);
+    $awayRoster = CompetitionRoster::factory()->create(['competition_entry_id' => $away->getKey(), 'student_id' => $awayPlayer->getKey()]);
 
     return [$match->refresh(), $home->refresh(), $away->refresh(), $homeRoster, $awayRoster];
 }

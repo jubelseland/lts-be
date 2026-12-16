@@ -4,7 +4,6 @@ use App\Enums\CompetitionMatchSlotSource;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\MatchEventType;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -14,10 +13,7 @@ use App\Models\CompetitionRound;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
-use App\Models\Player;
-use App\Models\PlayerClubMembership;
 use App\Services\CompetitionEntryLifecycleService;
-use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
 use App\Services\CompetitionRosterService;
 use App\Services\LtsAuthorizationSynchronizer;
@@ -25,6 +21,7 @@ use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchLineupService;
 use App\Services\MatchPlayerStateService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -39,15 +36,15 @@ it('models live and awaiting result as operational match statuses without offici
         ->and(CompetitionMatchStatus::Live->canTransitionTo(CompetitionMatchStatus::Cancelled))->toBeFalse();
 });
 
-it('starts only an active competition match with a starter from each resolved participant and ends awaiting official result', function (): void {
+it('starts a match only while the competition is in registration or active phase and ends awaiting official result', function (): void {
     [$competition, $category, $home, $away, $homeRoster, $awayRoster, $manager] = matchOpsFixture();
     $match = matchOpsScheduledMatch($category, $home, $away, $manager);
     $matches = app(CompetitionMatchService::class);
 
+    setCompetitionStatus($competition, CompetitionStatus::Completed);
     expect(fn () => $matches->start($match, $manager))->toThrow(ValidationException::class);
 
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
-    expect(fn () => $matches->start($match, $manager))->toThrow(ValidationException::class);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
 
     $lineups = app(MatchLineupService::class);
     $lineups->add($match, $homeRoster, 'starter', false, 1, $manager);
@@ -118,7 +115,7 @@ it('locks lineup changes once a match starts and blocks roster withdrawal until 
     app(CompetitionRosterService::class)->withdraw($homeRoster, $manager, 'Roster salah.');
     $homeRoster = matchOpsVerifiedRoster($home, $manager);
     $lineups->add($match, $homeRoster, 'starter', false, 1, $manager);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
     $live = app(CompetitionMatchService::class)->start($match, $manager);
 
     expect(fn () => $lineups->remove($live->lineups()->where('competition_roster_id', $homeRoster->getKey())->firstOrFail(), $manager))
@@ -151,7 +148,7 @@ it('rejects an unresolved bracket participant when starting a scheduled match', 
         $manager,
     );
 
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
     $unresolved = $matches->schedule($unresolved, now()->addHour(), null, null, $manager);
 
     expect(fn () => $matches->start($unresolved, $manager))->toThrow(ValidationException::class);
@@ -192,10 +189,11 @@ it('records goals and own goals as provisional beneficiary-side score only', fun
         ->and($match->result()->exists())->toBeFalse();
 });
 
-it('does not allow a substitute to score before entering the field', function (): void {
+it('accepts a goal from a verified substitute but rejects a substitution that takes a benched player off the field', function (): void {
     [$match, $home, $away, $homeRoster, $awayRoster, $substitute, $manager] = matchOpsLiveFixtureWithSubstitute();
+    $events = app(MatchEventService::class);
 
-    expect(fn () => app(MatchEventService::class)->create($match, [
+    $goal = $events->create($match, [
         'type' => 'goal',
         'competition_entry_id' => $home->getKey(),
         'primary_competition_roster_id' => $substitute->getKey(),
@@ -203,24 +201,25 @@ it('does not allow a substitute to score before entering the field', function ()
         'minute' => 10,
         'stoppage_minute' => null,
         'notes' => null,
-    ], $manager))->toThrow(ValidationException::class);
+    ], $manager);
+
+    expect($goal->primary_competition_roster_id)->toBe($substitute->getKey())
+        ->and(fn () => $events->create($match, [
+            'type' => 'substitution',
+            'competition_entry_id' => $home->getKey(),
+            'primary_competition_roster_id' => $substitute->getKey(),
+            'secondary_competition_roster_id' => $homeRoster->getKey(),
+            'minute' => 11,
+            'stoppage_minute' => null,
+            'notes' => null,
+        ], $manager))->toThrow(ValidationException::class);
 });
 
 it('replays substitution and dismissal state before accepting later player events', function (): void {
     [$match, $home, $away, $homeRoster, $awayRoster, $substitute, $manager] = matchOpsLiveFixtureWithSubstitute();
     $events = app(MatchEventService::class);
 
-    expect(fn () => $events->create($match, [
-        'type' => 'goal',
-        'competition_entry_id' => $home->getKey(),
-        'primary_competition_roster_id' => $substitute->getKey(),
-        'secondary_competition_roster_id' => null,
-        'minute' => 59,
-        'stoppage_minute' => null,
-        'notes' => null,
-    ], $manager))->toThrow(ValidationException::class);
-
-    $substitution = $events->create($match, [
+    $events->create($match, [
         'type' => 'substitution',
         'competition_entry_id' => $home->getKey(),
         'primary_competition_roster_id' => $homeRoster->getKey(),
@@ -245,7 +244,7 @@ it('replays substitution and dismissal state before accepting later player event
     expect(app(MatchPlayerStateService::class)->forMatch($match)[$substitute->getKey()])
         ->toBe(['on_field' => false, 'off_field' => true, 'dismissed' => true])
         ->and(fn () => $events->create($match, [
-            'type' => 'goal',
+            'type' => 'yellow_card',
             'competition_entry_id' => $home->getKey(),
             'primary_competition_roster_id' => $substitute->getKey(),
             'secondary_competition_roster_id' => null,
@@ -348,11 +347,11 @@ it('rejects an event correction that would make the remaining timeline invalid',
         'notes' => null,
     ], $manager);
     $events->create($match, [
-        'type' => 'goal',
+        'type' => 'substitution',
         'competition_entry_id' => $home->getKey(),
         'primary_competition_roster_id' => $substitute->getKey(),
-        'secondary_competition_roster_id' => null,
-        'minute' => 61,
+        'secondary_competition_roster_id' => $homeRoster->getKey(),
+        'minute' => 70,
         'stoppage_minute' => null,
         'notes' => null,
     ], $manager);
@@ -371,8 +370,10 @@ function matchOpsFixture(): array
     $role->permissions()->attach($permissionIds);
     $manager->roles()->attach($role->getKey());
 
-    $competition = app(CompetitionLifecycleService::class)->transition(Competition::factory()->create(), CompetitionStatus::Registration);
+    $competition = Competition::factory()->create();
     $category = CompetitionCategory::factory()->for($competition)->create();
+    DB::table('competitions')->where('id', $competition->getKey())->update(['status' => CompetitionStatus::Registration->value]);
+    $competition->refresh();
     $home = matchOpsApprovedEntry($competition, $category, 'Home');
     $away = matchOpsApprovedEntry($competition, $category, 'Away');
     $homeRoster = matchOpsVerifiedRoster($home, $manager);
@@ -396,7 +397,7 @@ function matchOpsUserWithPermissions(string ...$permissions): LtsUser
 function matchOpsApprovedEntry(Competition $competition, CompetitionCategory $category, string $name): CompetitionEntry
 {
     $entries = app(CompetitionEntryLifecycleService::class);
-    $entry = $entries->createDraft($competition, $category, Club::factory()->create(), 'Operations ' . $name);
+    $entry = competitionEntryDraft($competition, $category, 'Operations ' . $name);
     $entries->submit($entry);
     $entries->startReview($entry);
 
@@ -405,30 +406,18 @@ function matchOpsApprovedEntry(Competition $competition, CompetitionCategory $ca
 
 function matchOpsVerifiedRoster(CompetitionEntry $entry, LtsUser $manager): CompetitionRoster
 {
-    $player = Player::factory()->create();
-    PlayerClubMembership::factory()->create([
-        'player_id' => $player->getKey(),
-        'club_id' => $entry->club_id,
-        'started_at' => '2020-01-01',
-        'ended_at' => null,
-    ]);
+    $student = competitionEligibleStudent($entry);
     $rosters = app(CompetitionRosterService::class);
-    $roster = $rosters->add($entry, $player, $manager);
+    $roster = $rosters->add($entry, $student, $manager);
 
     return $rosters->verify($roster, $manager);
 }
 
 function matchOpsPendingRoster(CompetitionEntry $entry, LtsUser $manager): CompetitionRoster
 {
-    $player = Player::factory()->create();
-    PlayerClubMembership::factory()->create([
-        'player_id' => $player->getKey(),
-        'club_id' => $entry->club_id,
-        'started_at' => '2020-01-01',
-        'ended_at' => null,
-    ]);
+    $student = competitionEligibleStudent($entry);
 
-    return app(CompetitionRosterService::class)->add($entry, $player, $manager);
+    return app(CompetitionRosterService::class)->add($entry, $student, $manager);
 }
 
 function matchOpsScheduledMatch(CompetitionCategory $category, CompetitionEntry $home, CompetitionEntry $away, LtsUser $actor): CompetitionMatch
@@ -450,7 +439,7 @@ function matchOpsScheduledMatch(CompetitionCategory $category, CompetitionEntry 
 function matchOpsLiveFixture(): array
 {
     [$competition, $category, $home, $away, $homeRoster, $awayRoster, $manager] = matchOpsFixture();
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
     $match = matchOpsScheduledMatch($category, $home, $away, $manager);
     $lineups = app(MatchLineupService::class);
     $lineups->add($match, $homeRoster, 'starter', false, 1, $manager);
@@ -464,7 +453,7 @@ function matchOpsLiveFixtureWithSubstitute(): array
 {
     [$competition, $category, $home, $away, $homeRoster, $awayRoster, $manager] = matchOpsFixture();
     $substitute = matchOpsVerifiedRoster($home, $manager);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
     $match = matchOpsScheduledMatch($category, $home, $away, $manager);
     $lineups = app(MatchLineupService::class);
     $lineups->add($match, $homeRoster, 'starter', false, 1, $manager);

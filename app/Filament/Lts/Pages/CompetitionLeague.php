@@ -20,6 +20,7 @@ use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
 use App\Support\MatchResultFormSupport;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -513,7 +514,7 @@ class CompetitionLeague extends Page
                     $schedule = $match->status === CompetitionMatchStatus::Draft ? 'schedule' : 'reschedule';
                     $matchService->{$schedule}(
                         $match,
-                        $data['kickoff_date'] . ' ' . $data['kickoff_time'],
+                        TenantTimezone::fromLocal($data['kickoff_date'] . ' ' . $data['kickoff_time']),
                         $venue,
                         isset($data['matchday']) ? (int) $data['matchday'] : $match->matchday,
                         $actor,
@@ -622,9 +623,9 @@ class CompetitionLeague extends Page
         if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
             return [
                 Grid::make(['default' => 1, 'sm' => 2])->schema([
-                    DatePicker::make('kickoff_date')->label('Tanggal pertandingan')->native(false)
+                    DatePicker::make('kickoff_date')->label('Tanggal pertandingan (WIB)')->native(false)
                         ->displayFormat('d M Y')->format('Y-m-d')->required(),
-                    TimePicker::make('kickoff_time')->label('Jam mulai')->native(false)->seconds(false)
+                    TimePicker::make('kickoff_time')->label('Jam mulai (WIB)')->native(false)->seconds(false)
                         ->format('H:i')->required(),
                 ]),
                 Select::make('venue_id')->label('Venue')->options(fn (): array => Venue::query()
@@ -696,8 +697,8 @@ class CompetitionLeague extends Page
     {
         if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
             return [
-                'kickoff_date' => $match->kickoff_at?->toDateString(),
-                'kickoff_time' => $match->kickoff_at?->format('H:i'),
+                'kickoff_date' => TenantTimezone::local($match->kickoff_at)?->toDateString(),
+                'kickoff_time' => TenantTimezone::local($match->kickoff_at)?->format('H:i'),
                 'venue_id' => $match->venue_id,
                 'matchday' => $match->matchday,
             ];

@@ -2,8 +2,7 @@
 
 use App\Enums\CompetitionStatus;
 use App\Enums\PlayerTransferStatus;
-use App\Filament\Lts\Resources\Players\Transfers\PlayerTransfers\Pages\CreatePlayerTransfer;
-use App\Filament\Lts\Resources\Players\Transfers\PlayerTransfers\Pages\ListPlayerTransfers;
+use App\Filament\Lts\Resources\Players\Transfers\PlayerTransfers\PlayerTransferResource;
 use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
@@ -14,18 +13,15 @@ use App\Models\Player;
 use App\Models\PlayerClubMembership;
 use App\Models\PlayerTransfer;
 use App\Services\CompetitionEntryLifecycleService;
-use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
 use App\Services\CompetitionRosterService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\PlayerClubMembershipService;
 use App\Services\PlayerTransferService;
-use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 test('player transfer request stores a pending audit record against the open source membership', function (): void {
     [$player, $sourceClub, $destinationClub, $membership, $actor] = task20TransferContext();
@@ -189,18 +185,19 @@ test('approved transfer is terminal and transfer rows cannot be deleted', functi
 });
 
 test('transfer does not rewrite verified roster or historical match participant references', function (): void {
-    [$player, $sourceClub, $destinationClub, $membership, $actor] = task20TransferContext();
-    $competition = Competition::factory()->create();
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+    [$player, , $destinationClub, $membership, $actor] = task20TransferContext();
+    $competition = setCompetitionStatus(Competition::factory()->create(), CompetitionStatus::Registration);
     $category = CompetitionCategory::factory()->for($competition)->create();
     $entryLifecycle = app(CompetitionEntryLifecycleService::class);
-    $entry = $entryLifecycle->createDraft($competition, $category, $sourceClub, 'Historical Team');
+    $entry = competitionEntryDraft($competition, $category, 'Historical Team');
     $entryLifecycle->submit($entry);
     $entryLifecycle->startReview($entry);
     $entryLifecycle->approve($entry, $actor);
-    $roster = app(CompetitionRosterService::class)->add($entry, $player, $actor);
+    $student = competitionEligibleStudent($entry);
+    $roster = app(CompetitionRosterService::class)->add($entry, $student, $actor);
     $roster = app(CompetitionRosterService::class)->verify($roster, $actor);
-    $away = $entryLifecycle->createDraft($competition, $category, Club::factory()->create(), 'Other Historical Team');
+    $teamId = $entry->tournament_team_id;
+    $away = competitionEntryDraft($competition, $category, 'Other Historical Team');
     $entryLifecycle->submit($away);
     $entryLifecycle->startReview($away);
     $entryLifecycle->approve($away, $actor);
@@ -250,9 +247,9 @@ test('transfer does not rewrite verified roster or historical match participant 
     $transfer = app(PlayerTransferService::class)->create($player, $membership, $destinationClub, today()->addDay(), $actor);
     app(PlayerTransferService::class)->approve($transfer, $actor);
 
-    expect($roster->fresh()->verified_club_membership_id)->toBe($membership->getKey())
+    expect($roster->fresh()->student_id)->toBe($student->getKey())
         ->and($match->fresh()->home_entry_id)->toBe($entry->getKey())
-        ->and($roster->fresh()->entry->club_id)->toBe($sourceClub->getKey())
+        ->and($roster->fresh()->entry->tournament_team_id)->toBe($teamId)
         ->and(DB::table('match_events')->where('id', $eventId)->value('primary_competition_roster_id'))->toBe($roster->getKey())
         ->and(DB::table('competition_player_statistics')->where('id', $statisticId)->value('goals'))->toBe(1)
         ->and(DB::table('competition_player_statistics')->where('id', $statisticId)->value('competition_roster_id'))->toBe($roster->getKey());
@@ -265,12 +262,13 @@ test('transfer resource is absent from LTS routes while transfer components rema
     $this->actingAs($viewer, 'lts')->get('/lts/player-transfers')->assertNotFound();
     $this->actingAs($viewer, 'lts')->get('/lts/player-transfers/create')->assertNotFound();
 
-    Filament::setCurrentPanel(Filament::getPanel('lts'));
-    Livewire::actingAs($viewer, 'lts')->test(ListPlayerTransfers::class)->assertTableColumnExists('status');
-    Livewire::actingAs($manager, 'lts')->test(CreatePlayerTransfer::class)
-        ->assertFormFieldExists('player_id')
-        ->assertFormFieldExists('to_club_id')
-        ->assertFormFieldExists('effective_date');
+    $this->actingAs($viewer, 'lts');
+    expect(PlayerTransferResource::canViewAny())->toBeTrue()
+        ->and(PlayerTransferResource::canCreate())->toBeFalse();
+
+    $this->actingAs($manager, 'lts');
+    expect(PlayerTransferResource::canViewAny())->toBeTrue()
+        ->and(PlayerTransferResource::canCreate())->toBeTrue();
 });
 
 test('transfer resource routes are absent from every panel', function (): void {

@@ -7,6 +7,7 @@ use App\Models\Concerns\HasCmsPublication;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\CmsMediaPolicy;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -45,10 +46,36 @@ class NewsArticle extends Model implements HasMedia
             'content_sections' => 'array',
             'stats' => 'array',
             'key_takeaways' => 'array',
-            'tags' => 'array',
             'status' => CmsPublicationStatus::class,
             'published_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Older articles saved the keywords as one comma separated string.
+     *
+     * @return Attribute<list<string>|null, array<mixed>|null>
+     */
+    protected function tags(): Attribute
+    {
+        return Attribute::make(
+            get: function (?string $value): ?array {
+                if ($value === null) {
+                    return null;
+                }
+
+                $decoded = json_decode($value, true);
+
+                if (is_string($decoded)) {
+                    $decoded = explode(',', $decoded);
+                }
+
+                return is_array($decoded)
+                    ? array_values(array_filter(array_map(fn (mixed $tag): string => is_string($tag) ? trim($tag) : '', $decoded), filled(...)))
+                    : [];
+            },
+            set: fn (?array $value): ?string => $value === null ? null : json_encode(array_values($value), JSON_THROW_ON_ERROR),
+        );
     }
 
     /** @return BelongsTo<NewsCategory, $this> */

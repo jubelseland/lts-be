@@ -102,15 +102,15 @@
 
             <div class="relative z-10 pt-10 sm:pt-16 md:pt-24 pb-2 sm:pb-3 md:pb-4" aria-label="Mitra visual">
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
-                @if ($ecosystemSponsors->isNotEmpty())
+                @if ($ecosystemPartners->isNotEmpty())
                     <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
                         @foreach ([false, true] as $isDecorativeCopy)
                             <div class="landing-logo-marquee flex shrink-0 items-center" @if ($isDecorativeCopy) aria-hidden="true" @endif>
-                                @foreach ($ecosystemSponsors->concat($ecosystemSponsors) as $sponsor)
+                                @foreach ($ecosystemPartners->concat($ecosystemPartners) as $partner)
                                     <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                        <img src="{{ $sponsor->getFirstMediaUrl('logo') }}" alt=""
+                                        <img src="{{ $partner->getFirstMediaUrl('logo') }}" alt=""
                                             class="h-8 w-auto object-contain md:h-9">
-                                        <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $sponsor->name }}</span>
+                                        <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $partner->name }}</span>
                                     </div>
                                 @endforeach
                             </div>
@@ -634,7 +634,6 @@
         {{-- SECTION NEWS & BERITA ARTIKEL TERBARU --}}
         <x-marketing.news-section :articles="$newsArticles" />
 
-        <x-marketing.sponsors-section :sponsors="$sponsors" />
 
         <section class="px-4 pb-20 pt-10 sm:px-8" aria-labelledby="join-ssb-heading">
             <div class="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#111d38] px-6 py-10 text-white shadow-[0_24px_80px_rgba(17,29,56,0.2)] sm:px-10 sm:py-12 lg:flex lg:items-center lg:justify-between lg:gap-12">

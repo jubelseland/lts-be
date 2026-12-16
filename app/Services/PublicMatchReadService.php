@@ -6,6 +6,7 @@ use App\Enums\CompetitionMatchStatus;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionMatch;
+use App\Support\TenantTimezone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -69,11 +70,11 @@ class PublicMatchReadService
         }
 
         if (filled($filters['date_from'] ?? null)) {
-            $query->whereDate('kickoff_at', '>=', $filters['date_from']);
+            $query->where('kickoff_at', '>=', TenantTimezone::utcBounds($filters['date_from'], null, TenantTimezone::DEFAULT)['from']);
         }
 
         if (filled($filters['date_to'] ?? null)) {
-            $query->whereDate('kickoff_at', '<=', $filters['date_to']);
+            $query->where('kickoff_at', '<=', TenantTimezone::utcBounds(null, $filters['date_to'], TenantTimezone::DEFAULT)['until']);
         }
 
         return [

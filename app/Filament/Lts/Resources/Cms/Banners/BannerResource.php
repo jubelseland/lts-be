@@ -10,6 +10,7 @@ use App\Filament\Lts\Resources\Cms\CmsResource;
 use App\Models\Banner;
 use App\Rules\SafeCmsUrl;
 use App\Support\CmsImageUpload;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -56,8 +57,8 @@ class BannerResource extends CmsResource
                 ->required(),
             TextInput::make('alt_text')->label('Teks alternatif')->required()->maxLength(255),
             TextInput::make('cta_label')->label('Teks tombol')->maxLength(120), TextInput::make('cta_url')->label('URL tombol')->rules([new SafeCmsUrl(allowRelative: true)])->maxLength(2048),
-            Toggle::make('is_active')->label('Aktif')->default(true), DateTimePicker::make('starts_at')->label('Mulai tayang')->seconds(false),
-            DateTimePicker::make('ends_at')->label('Akhir tayang')->seconds(false)->afterOrEqual('starts_at'), TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0)->minValue(0),
+            Toggle::make('is_active')->label('Aktif')->default(true), DateTimePicker::make('starts_at')->label('Mulai tayang (WIB)')->seconds(false)->timezone(TenantTimezone::DEFAULT)->helperText('Kosongkan untuk tayang langsung. Waktu dalam WIB.'),
+            DateTimePicker::make('ends_at')->label('Akhir tayang (WIB)')->seconds(false)->timezone(TenantTimezone::DEFAULT)->afterOrEqual('starts_at')->helperText('Kosongkan agar tayang tanpa batas. Waktu dalam WIB.'), TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0)->minValue(0),
         ])->columns(2)]);
     }
 
@@ -67,7 +68,7 @@ class BannerResource extends CmsResource
             TextColumn::make('title')->label('Judul')->searchable()->placeholder('Tanpa judul'),
             TextColumn::make('display_window_status')->label('Status')->badge()
                 ->state(fn (Banner $record): DisplayWindowStatus => $record->displayWindowStatus()),
-            TextColumn::make('starts_at')->label('Mulai')->dateTime()->sortable(), TextColumn::make('ends_at')->label('Berakhir')->dateTime()->sortable(),
+            TextColumn::make('starts_at')->label('Mulai (WIB)')->dateTime(timezone: TenantTimezone::DEFAULT)->sortable(), TextColumn::make('ends_at')->label('Berakhir (WIB)')->dateTime(timezone: TenantTimezone::DEFAULT)->sortable(),
             TextColumn::make('sort_order')->label('Urutan')->sortable(),
         ])->filters([
             SelectFilter::make('display_window_status')->label('Status tayang')->options(DisplayWindowStatus::class)

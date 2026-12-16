@@ -69,12 +69,8 @@ class PublicStudentRegistrationController extends Controller
         $tenant = $this->publishedTenant($tenantIdentifier);
         $profile = $tenant->cmsProfile;
 
-        $registrationIsOpen =
-            $profile->registration_open
-            && ($profile->registration_deadline === null || $profile->registration_deadline->isToday() || $profile->registration_deadline->isFuture());
-
         abort_unless(
-            $registrationIsOpen && app(PublicStudentRegistrationQuota::class)->hasAvailableSlots($tenant, $profile),
+            $profile->isRegistrationWindowOpen($tenant) && app(PublicStudentRegistrationQuota::class)->hasAvailableSlots($tenant, $profile),
             404,
         );
 

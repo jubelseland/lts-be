@@ -14,7 +14,7 @@
         @endif
     </a>
     <div class="flex flex-1 flex-col p-6 sm:p-7">
-        <time class="mb-3 text-xs font-semibold text-slate-500" datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->locale('id')->translatedFormat('d F Y') }}</time>
+        <time class="mb-3 text-xs font-semibold text-slate-500" datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d F Y') }}</time>
         <h3 class="line-clamp-2 text-lg font-bold leading-snug text-[#172033] transition-colors group-hover:text-[#293B91] sm:text-xl">
             <a href="{{ route('news.detail', ['slug' => $article->slug]) }}">{{ $article->title }}</a>
         </h3>

@@ -4,12 +4,13 @@ namespace Database\Seeders;
 
 use App\Enums\CmsPublicationStatus;
 use App\Models\Banner;
+use App\Models\EcosystemPartner;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\NewsArticleView;
 use App\Models\NewsCategory;
 use App\Models\Page;
-use App\Models\Sponsor;
+use App\Support\ImageOptimizer;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -29,7 +30,7 @@ class LtsCmsDemoContentSeeder extends Seeder
         $this->seedArticles($categories, $author);
         $this->seedPages();
         $this->seedBanners();
-        $this->seedSponsors();
+        $this->seedEcosystemPartners();
     }
 
     /** @return array<string, NewsCategory> */
@@ -511,97 +512,52 @@ class LtsCmsDemoContentSeeder extends Seeder
         }
     }
 
-    private function seedSponsors(): void
+    private function seedEcosystemPartners(): void
     {
-        $sponsors = [
-            [
-                'name' => 'Nusa Sportwear',
-                'description' => 'Mitra fiktif perlengkapan latihan dan pertandingan untuk kebutuhan konten demo.',
-                'alt_text' => 'Logo Nusa Sportwear, contoh mitra perlengkapan olahraga',
-                'sort_order' => 1,
-                'show_in_ecosystem_strip' => false,
-                'show_in_sponsors_section' => true,
-                'logo' => 'nusa-sportwear.png',
-            ],
-            [
-                'name' => 'Garuda Muda Digital',
-                'description' => 'Mitra fiktif layanan digital yang mendukung pengalaman kompetisi usia muda.',
-                'alt_text' => 'Logo Garuda Muda Digital, contoh mitra teknologi olahraga',
-                'sort_order' => 2,
-                'show_in_ecosystem_strip' => false,
-                'show_in_sponsors_section' => true,
-                'logo' => 'garuda-muda-digital.png',
-            ],
-            [
-                'name' => 'Lapangan Hijau',
-                'description' => 'Mitra fiktif fasilitas olahraga untuk keperluan pratinjau CMS.',
-                'alt_text' => 'Logo Lapangan Hijau, contoh mitra fasilitas olahraga',
-                'sort_order' => 3,
-                'show_in_ecosystem_strip' => false,
-                'show_in_sponsors_section' => true,
-                'logo' => 'lapangan-hijau.png',
-            ],
-            [
-                'name' => 'PSSI',
-                'description' => 'Identitas visual pada strip ekosistem landing page.',
-                'alt_text' => 'Logo PSSI',
-                'sort_order' => 1,
-                'show_in_ecosystem_strip' => true,
-                'show_in_sponsors_section' => false,
-                'logo' => 'pssi.png',
-            ],
-            [
-                'name' => 'BRI Liga 1',
-                'description' => 'Identitas visual pada strip ekosistem landing page.',
-                'alt_text' => 'Logo BRI Liga 1',
-                'sort_order' => 2,
-                'show_in_ecosystem_strip' => true,
-                'show_in_sponsors_section' => false,
-                'logo' => 'bri-liga.svg',
-            ],
-            [
-                'name' => 'Kemenpora',
-                'description' => 'Identitas visual pada strip ekosistem landing page.',
-                'alt_text' => 'Logo Kemenpora',
-                'sort_order' => 3,
-                'show_in_ecosystem_strip' => true,
-                'show_in_sponsors_section' => false,
-                'logo' => 'kemenpora.png',
-            ],
-            [
-                'name' => 'Bina Banua',
-                'description' => 'Identitas visual pada strip ekosistem landing page.',
-                'alt_text' => 'Logo Bina Banua',
-                'sort_order' => 4,
-                'show_in_ecosystem_strip' => true,
-                'show_in_sponsors_section' => false,
-                'logo' => 'bb-logo.png',
-            ],
+        $partners = [
+            ['name' => 'PSSI', 'alt_text' => 'Logo PSSI', 'logo' => 'pssi.png'],
+            ['name' => 'BRI Liga 1', 'alt_text' => 'Logo BRI Liga 1', 'logo' => 'bri-liga.png'],
+            ['name' => 'Kemenpora', 'alt_text' => 'Logo Kemenpora', 'logo' => 'kemenpora.png'],
+            ['name' => 'Bina Banua', 'alt_text' => 'Logo Bina Banua', 'logo' => 'bb-logo.png'],
         ];
 
-        foreach ($sponsors as $sponsorData) {
-            $sponsor = Sponsor::query()->firstOrCreate(
-                ['name' => $sponsorData['name']],
+        foreach ($partners as $index => $partnerData) {
+            $partner = EcosystemPartner::query()->firstOrCreate(
+                ['name' => $partnerData['name']],
                 [
-                    'website_url' => null,
-                    'description' => $sponsorData['description'],
-                    'alt_text' => $sponsorData['alt_text'],
+                    'alt_text' => $partnerData['alt_text'],
                     'is_active' => true,
-                    'show_in_ecosystem_strip' => $sponsorData['show_in_ecosystem_strip'],
-                    'show_in_sponsors_section' => $sponsorData['show_in_sponsors_section'],
-                    'starts_at' => now()->subMonth(),
-                    'ends_at' => now()->addYear(),
-                    'sort_order' => $sponsorData['sort_order'],
+                    'starts_at' => null,
+                    'ends_at' => null,
+                    'sort_order' => $index + 1,
                 ],
             );
 
-            $this->attachMediaIfMissing($sponsor, 'logo', $sponsorData['logo']);
+            $this->attachLogoAsWebpIfMissing($partner, $partnerData['logo']);
         }
     }
 
-    /** @param list<string> $paragraphs
-     * @return array<string, mixed>
-     */
+    /** Compresses the demo logo to WebP with the shared optimizer, like a CMS upload. */
+    private function attachLogoAsWebpIfMissing(EcosystemPartner $partner, string $fileName): void
+    {
+        if ($partner->getFirstMedia('logo') !== null) {
+            return;
+        }
+
+        $demoMediaPath = database_path('seeders/cms_demo_media/' . $fileName);
+        $landingMediaPath = public_path('images/landing/' . $fileName);
+        $path = File::exists($demoMediaPath) ? $demoMediaPath : $landingMediaPath;
+
+        if (! File::exists($path)) {
+            throw new RuntimeException("The LTS CMS demo media asset [{$fileName}] is missing.");
+        }
+
+        $partner->addMediaFromString(ImageOptimizer::optimizeToWebp($path))
+            ->usingFileName(pathinfo($fileName, PATHINFO_FILENAME) . '.webp')
+            ->usingName($partner->name)
+            ->toMediaCollection('logo');
+    }
+
     private function richContent(string ...$paragraphs): array
     {
         return [
@@ -616,22 +572,10 @@ class LtsCmsDemoContentSeeder extends Seeder
         ];
     }
 
-    private function attachMediaIfMissing(NewsArticle | Banner | Sponsor $record, string $collection, string $fileName): void
+    private function attachMediaIfMissing(NewsArticle | Banner $record, string $collection, string $fileName): void
     {
-        $existingMedia = $record->getFirstMedia($collection);
-
-        if ($existingMedia !== null) {
-            $legacyDemoLogos = [
-                'nusa-sportwear.svg',
-                'garuda-muda-digital.svg',
-                'lapangan-hijau.svg',
-            ];
-
-            if (! $record instanceof Sponsor || ! in_array($existingMedia->file_name, $legacyDemoLogos, true)) {
-                return;
-            }
-
-            $existingMedia->delete();
+        if ($record->getFirstMedia($collection) !== null) {
+            return;
         }
 
         $demoMediaPath = database_path('seeders/cms_demo_media/' . $fileName);

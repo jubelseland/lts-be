@@ -3,11 +3,16 @@
 namespace App\Services;
 
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
+use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
+use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
 use App\Models\CompetitionMatch;
+use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
+use App\Models\TenantApplication;
+use App\Support\RupiahFormatter;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +44,8 @@ class LtsWorkflowNotificationService
                 $body,
                 CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
                 $actor,
+                category: 'entry',
+                status: 'warning',
             );
         });
     }
@@ -82,6 +89,8 @@ class LtsWorkflowNotificationService
                 $body,
                 CompetitionMatchResource::getUrl('operations', ['record' => $match->getKey()], panel: 'lts'),
                 $actor,
+                category: 'match',
+                status: 'warning',
             );
         });
     }
@@ -111,16 +120,71 @@ class LtsWorkflowNotificationService
                 $body,
                 CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
                 $actor,
+                category: 'payment',
+                status: 'success',
             );
         });
     }
 
-    private function sendToPermission(string $permission, string $title, string $body, string $url, ?LtsUser $actor): void
+    public function tenantApplicationSubmitted(string $applicationId): void
+    {
+        DB::afterCommit(function () use ($applicationId): void {
+            $application = TenantApplication::query()->find($applicationId);
+
+            if (! $application) {
+                return;
+            }
+
+            $this->sendToPermission(
+                'tenant-applications.manage',
+                'Pendaftaran SSB baru menunggu peninjauan',
+                implode(' · ', array_filter([$application->academy_name, $application->city, $application->contact_name])),
+                TenantApplicationResource::getUrl('index', panel: 'lts'),
+                null,
+                category: 'application',
+                status: 'warning',
+            );
+        });
+    }
+
+    public function paymentProofSubmitted(string $paymentId): void
+    {
+        DB::afterCommit(function () use ($paymentId): void {
+            $payment = CompetitionPayment::query()
+                ->with(['invoice.entry.category.competition', 'invoice.entry.tenant', 'invoice.entry.tournamentTeam'])
+                ->find($paymentId);
+            $invoice = $payment?->invoice;
+            $entry = $invoice?->entry;
+
+            if (! $payment || ! $invoice || ! $entry) {
+                return;
+            }
+
+            $this->sendToPermission(
+                'competition-finance.manage',
+                'Bukti pembayaran menunggu verifikasi',
+                implode(' · ', [
+                    $invoice->invoice_number,
+                    $entry->category->competition->name,
+                    $entry->participantLabel(),
+                    RupiahFormatter::format((int) $payment->amount),
+                ]),
+                CompetitionInvoiceResource::getUrl('view', ['record' => $invoice->getKey()], panel: 'lts'),
+                null,
+                category: 'payment',
+                status: 'warning',
+            );
+        });
+    }
+
+    private function sendToPermission(string $permission, string $title, string $body, string $url, ?LtsUser $actor, string $category, string $status): void
     {
         foreach ($this->recipients->forPermission($permission, $actor ? (string) $actor->getKey() : null) as $recipient) {
             Notification::make()
                 ->title($title)
                 ->body($body)
+                ->status($status)
+                ->viewData(['category' => $category])
                 ->actions([
                     Action::make('open')
                         ->label('Buka')

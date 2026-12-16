@@ -19,9 +19,13 @@ final class SaveAnnouncementTarget
     /** @param array{target_type: string, target_id?: string|array<int, string>|null} $data */
     public function __invoke(User $user, Announcement $announcement, array $data): Model
     {
+        $mayManageTargets = $user->hasRole('admin')
+            || $user->hasPermission('announcement.update')
+            || ($announcement->wasRecentlyCreated && $user->hasPermission('announcement.create'));
+
         if ($user->tenant_id === null
             || (string) $announcement->tenant_id !== (string) $user->tenant_id
-            || (! $user->hasRole('admin') && ! $user->hasPermission('announcement.update'))) {
+            || ! $mayManageTargets) {
             throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengelola target announcement', 403);
         }
 

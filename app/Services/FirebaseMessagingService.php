@@ -12,10 +12,12 @@ use GuzzleHttp\ClientInterface;
 use Illuminate\Support\Str;
 use Kreait\Firebase\Contract\Messaging;
 use Kreait\Firebase\Exception\Messaging\InvalidArgument;
+use Kreait\Firebase\Exception\Messaging\InvalidMessage;
 use Kreait\Firebase\Exception\Messaging\NotFound;
 use Kreait\Firebase\Exception\Messaging\SenderIdMismatch;
 use Kreait\Firebase\Factory;
 use Kreait\Firebase\Messaging\CloudMessage;
+use RuntimeException;
 
 class FirebaseMessagingService
 {
@@ -50,7 +52,7 @@ class FirebaseMessagingService
         $notificationData = is_array($notification->data) ? $notification->data : [];
 
         if (str_starts_with($notification->type, 'student_leave_') && filled($notificationData['reason'] ?? null)) {
-            $data['reason'] = (string) $notificationData['reason'];
+            $data['reason'] = Str::limit((string) $notificationData['reason'], 500);
         }
 
         if ($registration->client_type === UserPushToken::CLIENT_FILAMENT) {
@@ -81,6 +83,19 @@ class FirebaseMessagingService
     }
 
     /**
+     * FCM answers HTTP 400 both for a bad registration and for a bad payload; only the former may deactivate a device.
+     *
+     * @param  array<mixed>  $errors  Decoded FCM error response.
+     */
+    public static function rejectsRegistration(array $errors): bool
+    {
+        $violatedFields = (array) data_get($errors, 'error.details.*.fieldViolations.*.field', []);
+
+        return array_intersect($violatedFields, ['message.token', 'message.fid']) !== []
+            || Str::contains((string) data_get($errors, 'error.message'), 'not a valid FCM registration token', ignoreCase: true);
+    }
+
+    /**
      * Send using the FCM HTTP v1 `message.fid` target, which is not exposed by
      * the installed Kreait CloudMessage API.
      *
@@ -91,7 +106,7 @@ class FirebaseMessagingService
         $projectId = config('services.firebase.project_id');
 
         if (! is_string($projectId) || blank($projectId)) {
-            throw new InvalidArgument('FIREBASE_PROJECT_ID wajib diisi untuk pengiriman berbasis FID.');
+            throw new RuntimeException('FIREBASE_PROJECT_ID wajib diisi untuk pengiriman berbasis FID.');
         }
 
         $accessToken = ($this->authCredentials ?? $this->credentials())->fetchAuthToken()['access_token'] ?? null;
@@ -142,7 +157,8 @@ class FirebaseMessagingService
         }
 
         if ($status === 400 || $errorCode === 'INVALID_ARGUMENT') {
-            throw new InvalidArgument((string) ($error['message'] ?? 'Firebase FID request tidak valid.'));
+            throw (new InvalidMessage((string) ($error['message'] ?? 'Firebase FID request tidak valid.')))
+                ->withErrors(['error' => $error]);
         }
 
         throw new RuntimeException((string) ($error['message'] ?? 'Firebase FID request gagal dengan status ' . $status . '.'));
@@ -189,7 +205,7 @@ class FirebaseMessagingService
         $credentials = config('services.firebase.credentials');
 
         if (is_string($credentials) && ! str_starts_with(trim($credentials), '{') && ! is_readable($credentials)) {
-            throw new \RuntimeException('Firebase service-account credentials are missing or not readable.');
+            throw new RuntimeException('Firebase service-account credentials are missing or not readable.');
         }
 
         return $credentials;

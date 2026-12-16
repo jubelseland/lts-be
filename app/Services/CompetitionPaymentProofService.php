@@ -131,6 +131,7 @@ class CompetitionPaymentProofService
                     'submitted_by_user_id' => $submitter->getKey(),
                 ]);
                 $payment->saveOrFail();
+                app(LtsWorkflowNotificationService::class)->paymentProofSubmitted((string) $payment->getKey());
 
                 return $payment->refresh();
             });

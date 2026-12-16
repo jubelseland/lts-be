@@ -22,12 +22,12 @@ use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Livewire;
 
-test('roster resource is registered only in the LTS panel', function (): void {
+test('roster resource is registered only in the LTS panel and exposes no create page', function (): void {
     $manager = rosterFilamentUser('rosters.manage');
     $this->actingAs($manager, 'lts');
 
     $this->get('/lts/rosters')->assertOk();
-    $this->get('/lts/rosters/create')->assertOk();
+    $this->get('/lts/rosters/create')->assertNotFound();
     $this->get('/platform/rosters')->assertNotFound();
     $this->get('/app/rosters')->assertNotFound();
 
@@ -38,7 +38,9 @@ test('roster viewers can read the queue but cannot add players', function (): vo
     $viewer = rosterFilamentUser('rosters.view');
     $this->actingAs($viewer, 'lts');
     $this->get('/lts/rosters')->assertOk();
-    $this->get('/lts/rosters/create')->assertForbidden();
+    $this->get('/lts/rosters/create')->assertNotFound();
+
+    expect(CompetitionRosterResource::canCreate())->toBeFalse();
 });
 
 test('verification-only users can access the queue but cannot add players', function (): void {
@@ -48,7 +50,9 @@ test('verification-only users can access the queue but cannot add players', func
     $response = $this->get('/lts/rosters');
     expect($verifier->permissionNames())->toContain('rosters.verify')
         ->and($response->status())->toBe(200, (string) $response->headers->get('Location'));
-    $this->get('/lts/rosters/create')->assertForbidden();
+    $this->get('/lts/rosters/create')->assertNotFound();
+
+    expect(CompetitionRosterResource::canCreate())->toBeFalse();
 });
 
 test('Task 04 Competition Admin bundle can manage the roster resource', function (): void {
@@ -56,7 +60,9 @@ test('Task 04 Competition Admin bundle can manage the roster resource', function
     $this->actingAs($admin, 'lts');
 
     $this->get('/lts/rosters')->assertOk();
-    $this->get('/lts/rosters/create')->assertOk();
+    $this->get('/lts/rosters/create')->assertNotFound();
+
+    expect(CompetitionRosterResource::canCreate())->toBeTrue();
 });
 
 test('Task 04 Match Operator bundle can view but cannot manage rosters', function (): void {
@@ -64,7 +70,9 @@ test('Task 04 Match Operator bundle can view but cannot manage rosters', functio
     $this->actingAs($operator, 'lts');
 
     $this->get('/lts/rosters')->assertOk();
-    $this->get('/lts/rosters/create')->assertForbidden();
+    $this->get('/lts/rosters/create')->assertNotFound();
+
+    expect(CompetitionRosterResource::canCreate())->toBeFalse();
 });
 
 test('Task 04 Content and Finance bundles cannot access rosters', function (string $roleKey): void {

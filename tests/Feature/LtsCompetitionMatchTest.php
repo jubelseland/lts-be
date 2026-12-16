@@ -4,7 +4,6 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages\CreateCompetitionMatch;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -14,14 +13,15 @@ use App\Models\CompetitionRound;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\TournamentTeam;
 use App\Models\Venue;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionGroupService;
-use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
 use App\Services\CompetitionRoundService;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -455,8 +455,9 @@ test('unresolved bracket sources have a readable match label in the table', func
 function matchCompetition(): Competition
 {
     $competition = Competition::factory()->create();
+    DB::table('competitions')->where('id', $competition->getKey())->update(['status' => CompetitionStatus::Registration->value]);
 
-    return app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+    return $competition->refresh();
 }
 
 function matchCategory(): CompetitionCategory
@@ -466,12 +467,11 @@ function matchCategory(): CompetitionCategory
 
 function matchApprovedEntry(CompetitionCategory $category, string $name): CompetitionEntry
 {
-    $service = app(CompetitionEntryLifecycleService::class);
-    $entry = $service->createDraft($category->competition, $category, Club::factory()->create(), $name);
-    $service->submit($entry);
-    $service->startReview($entry);
+    $entry = CompetitionEntry::factory()->create(['competition_category_id' => $category->getKey(), 'display_name' => $name]);
+    DB::table('competition_entries')->where('id', $entry->getKey())->update(['status' => CompetitionEntryStatus::Approved->value]);
+    TournamentTeam::query()->whereKey($entry->tournament_team_id)->update(['name' => $name]);
 
-    return $service->approve($entry, matchUser());
+    return $entry->refresh();
 }
 
 function matchUser(): LtsUser

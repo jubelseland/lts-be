@@ -8,7 +8,9 @@ use App\Support\RichEditorStorage;
 use BackedEnum;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -21,12 +23,13 @@ use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use UnitEnum;
 
 class HomeBannerResource extends TenantResource
 {
+    private const MAX_SORT_ORDER = 9999;
+
     protected static ?string $model = HomeBanner::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -102,8 +105,15 @@ class HomeBannerResource extends TenantResource
                                 ->numeric()
                                 ->integer()
                                 ->minValue(0)
+                                ->maxValue(self::MAX_SORT_ORDER)
                                 ->default(0)
-                                ->helperText('Angka lebih kecil tampil lebih dahulu.'),
+                                ->helperText('Angka lebih kecil tampil lebih dahulu. Kosongkan untuk memakai 0.')
+                                ->validationMessages([
+                                    'integer' => 'Urutan tampil harus berupa angka bulat.',
+                                    'min' => 'Urutan tampil tidak boleh kurang dari 0.',
+                                    'max' => 'Urutan tampil maksimal ' . self::MAX_SORT_ORDER . '.',
+                                ])
+                                ->dehydrateStateUsing(fn (mixed $state): int => (int) $state),
                             Toggle::make('is_active')
                                 ->label('Status aktif')
                                 ->helperText('Nonaktifkan jika banner belum ingin ditampilkan di beranda.')
@@ -147,7 +157,13 @@ class HomeBannerResource extends TenantResource
                         '0' => 'Nonaktif',
                     ]),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->orderBy('sort_order')->orderBy('id'))
+            ->defaultSort('sort_order')
+            ->recordActions([
+                EditAction::make()
+                    ->visible(fn (HomeBanner $record): bool => static::canEdit($record))
+                    ->mutateRecordDataUsing(fn (array $data, HomeBanner $record): array => [...$data, 'description_id' => $record->description_id]),
+                DeleteAction::make()->visible(fn (HomeBanner $record): bool => static::canDelete($record)),
+            ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('activateBanners')

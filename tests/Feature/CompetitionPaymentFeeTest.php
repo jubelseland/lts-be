@@ -444,3 +444,25 @@ it('renders the Platform competition payments screen with cards, tabs and inline
         ->assertSeeInOrder(['Atur ulang filter', 'Periode bayar', 'Bukti ditolak petugas LTS'])
         ->assertDontSee('Terapkan filter');
 });
+
+test('an uploaded payment proof notifies the LTS finance staff', function (): void {
+    Storage::fake('s3');
+    $finance = LtsUser::factory()->create(['is_active' => true]);
+    $role = LtsRole::factory()->create();
+    $role->permissions()->attach(LtsPermission::query()->firstOrCreate(
+        ['key' => 'competition-finance.manage'],
+        ['label' => 'competition-finance.manage', 'permission_group' => 'test', 'description' => 'test'],
+    ));
+    $finance->roles()->attach($role);
+    [$user, , $invoice] = feeTestInvoice();
+
+    feeTestSubmitProof($invoice, $user, CompetitionPaymentMethod::BankTransfer);
+
+    $data = $finance->notifications()->sole()->data;
+
+    expect($data['title'])->toBe('Bukti pembayaran menunggu verifikasi')
+        ->and($data['body'])->toContain($invoice->invoice_number)
+        ->and($data['status'])->toBe('warning')
+        ->and($data['viewData']['category'])->toBe('payment')
+        ->and($data['actions'][0]['url'])->toContain($invoice->getKey());
+});

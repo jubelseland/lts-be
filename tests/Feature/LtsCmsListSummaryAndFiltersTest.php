@@ -4,18 +4,18 @@ use App\Enums\CmsPublicationStatus;
 use App\Enums\DisplayWindowStatus;
 use App\Filament\Lts\Resources\Cms\Banners\Pages\ListBanners;
 use App\Filament\Lts\Resources\Cms\Banners\Widgets\BannerSummaryStats;
+use App\Filament\Lts\Resources\Cms\EcosystemPartners\Pages\ListEcosystemPartners;
+use App\Filament\Lts\Resources\Cms\EcosystemPartners\Widgets\EcosystemPartnerSummaryStats;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Pages\ListNewsArticles;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Widgets\NewsArticleSummaryStats;
 use App\Filament\Lts\Resources\Cms\Pages\Pages\ListPages;
 use App\Filament\Lts\Resources\Cms\Pages\Widgets\PageSummaryStats;
-use App\Filament\Lts\Resources\Cms\Sponsors\Pages\ListSponsors;
-use App\Filament\Lts\Resources\Cms\Sponsors\Widgets\SponsorSummaryStats;
 use App\Models\Banner;
+use App\Models\EcosystemPartner;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\Page;
-use App\Models\Sponsor;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
 use Filament\Tables\Enums\FiltersLayout;
@@ -118,24 +118,23 @@ test('banner display window status resolves and filters correctly', function ():
         ->assertCanNotSeeTableRecords([$live, $upcoming, $expired, $inactive]);
 });
 
-test('sponsor list shows summary stats and filters by status and placement', function (): void {
-    $strip = cmsRecord(Sponsor::class, ['is_active' => true, 'show_in_ecosystem_strip' => true, 'show_in_sponsors_section' => false]);
-    $section = cmsRecord(Sponsor::class, ['is_active' => true, 'show_in_ecosystem_strip' => false, 'show_in_sponsors_section' => true]);
-    $inactive = cmsRecord(Sponsor::class, ['is_active' => false]);
+test('ecosystem partner list shows summary stats and filters by status', function (): void {
+    $live = cmsRecord(EcosystemPartner::class, ['is_active' => true]);
+    $expired = cmsRecord(EcosystemPartner::class, ['is_active' => true, 'ends_at' => now()->subDay()]);
+    $inactive = cmsRecord(EcosystemPartner::class, ['is_active' => false]);
 
-    Livewire::test(SponsorSummaryStats::class)
-        ->assertSee('Total sponsor')
-        ->assertSee('Mitra utama');
+    Livewire::test(EcosystemPartnerSummaryStats::class)
+        ->assertSee('Total mitra')
+        ->assertSee('Tayang sekarang');
 
-    Livewire::test(ListSponsors::class)
-        ->assertSeeLivewire(SponsorSummaryStats::class)
-        ->filterTable('show_in_ecosystem_strip', true)
-        ->assertCanSeeTableRecords([$strip])
-        ->assertCanNotSeeTableRecords([$section])
-        ->filterTable('show_in_ecosystem_strip', null)
+    Livewire::test(ListEcosystemPartners::class)
+        ->assertSeeLivewire(EcosystemPartnerSummaryStats::class)
         ->filterTable('display_window_status', 'inactive')
         ->assertCanSeeTableRecords([$inactive])
-        ->assertCanNotSeeTableRecords([$strip, $section]);
+        ->assertCanNotSeeTableRecords([$live, $expired])
+        ->filterTable('display_window_status', 'expired')
+        ->assertCanSeeTableRecords([$expired])
+        ->assertCanNotSeeTableRecords([$live, $inactive]);
 });
 
 test('cms list filters are always visible and apply immediately', function (string $listPage): void {
@@ -147,5 +146,5 @@ test('cms list filters are always visible and apply immediately', function (stri
     'berita' => ListNewsArticles::class,
     'halaman' => ListPages::class,
     'banner' => ListBanners::class,
-    'sponsor' => ListSponsors::class,
+    'mitra ekosistem' => ListEcosystemPartners::class,
 ]);

@@ -5,7 +5,6 @@ use App\Enums\CompetitionMatchSlotSource;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
 use App\Filament\Lts\Pages\FriendlyMatches;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -14,13 +13,13 @@ use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Services\CompetitionEntryLifecycleService;
-use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
 use App\Services\FriendlyMatchService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\StandingsService;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -55,7 +54,7 @@ test('friendly quick workflow rejects non-friendly competitions and non-approved
         ->toThrow(ValidationException::class);
 
     [$competition, $category, $home, $away, $actor] = task20FriendlyContext();
-    $pending = app(CompetitionEntryLifecycleService::class)->createDraft($competition, $category, Club::factory()->create(), 'Pending');
+    $pending = competitionEntryDraft($competition, $category, 'Pending');
 
     expect($pending->status)->not->toBe(CompetitionEntryStatus::Approved)
         ->and(fn () => app(FriendlyMatchService::class)->create($competition, $category, $home, $pending, 1, $actor))
@@ -110,8 +109,8 @@ test('friendly match page is available only to LTS match viewers and supports qu
     Filament::setCurrentPanel(Filament::getPanel('lts'));
     Livewire::actingAs($actor, 'lts')
         ->test(FriendlyMatches::class)
-        ->assertTableColumnExists('homeEntry.display_name')
-        ->assertTableColumnExists('awayEntry.display_name');
+        ->assertTableColumnExists('home_participant')
+        ->assertTableColumnExists('away_participant');
 
     $this->actingAs($actor, 'lts')->get('/platform/friendly-matches')->assertNotFound();
     $this->actingAs($actor, 'lts')->get('/app/friendly-matches')->assertNotFound();
@@ -134,7 +133,8 @@ function task20FriendlyContext(CompetitionType $type = CompetitionType::Friendly
 {
     $actor = task20UserWithPermissions('matches.manage', 'entries.manage', 'competitions.manage');
     $competition = Competition::factory()->create(['type' => $type]);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+    DB::table('competitions')->where('id', $competition->getKey())->update(['status' => CompetitionStatus::Registration->value]);
+    $competition->refresh();
     $category = CompetitionCategory::factory()->for($competition)->create();
 
     return [
@@ -149,7 +149,7 @@ function task20FriendlyContext(CompetitionType $type = CompetitionType::Friendly
 function task20ApprovedEntry(CompetitionCategory $category, string $name, LtsUser $actor): CompetitionEntry
 {
     $lifecycle = app(CompetitionEntryLifecycleService::class);
-    $entry = $lifecycle->createDraft($category->competition, $category, Club::factory()->create(), $name);
+    $entry = competitionEntryDraft($category->competition, $category, $name);
     $lifecycle->submit($entry);
     $lifecycle->startReview($entry);
 

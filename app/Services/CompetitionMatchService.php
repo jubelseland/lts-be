@@ -496,7 +496,7 @@ class CompetitionMatchService
         }
 
         try {
-            return CarbonImmutable::parse($kickoffAt);
+            return CarbonImmutable::parse($kickoffAt)->utc();
         } catch (InvalidFormatException) {
             throw ValidationException::withMessages(['kickoff_at' => 'Waktu mulai pertandingan tidak valid.']);
         }

@@ -33,9 +33,8 @@ final class TenantSsbPageData
         $quotaRemaining = $registrationQuota['remaining'];
         $quotaPercentage = $quota > 0 ? min(100, (int) round(($quotaApplicants / $quota) * 100)) : 0;
         $deadline = $profile?->registration_deadline;
-        $daysUntilDeadline = $deadline === null ? null : now()->startOfDay()->diffInDays($deadline->startOfDay(), false);
-        $registrationIsOpen = (bool) $profile?->registration_open
-            && ($deadline === null || $deadline->isToday() || $deadline->isFuture())
+        $daysUntilDeadline = $profile?->daysUntilDeadline($tenant);
+        $registrationIsOpen = (bool) $profile?->isRegistrationWindowOpen($tenant)
             && ! $registrationQuota['is_full'];
         $reviewSummary = $tenant->reviews()
             ->selectRaw('COUNT(*) AS review_count, AVG(rating) AS average_rating')
@@ -78,7 +77,11 @@ final class TenantSsbPageData
             'curriculum' => $profile?->curriculum ?? '',
             'curriculum_description' => $profile?->curriculum_description ?? '',
             'coach_count' => $this->coachCount($tenant),
-            'facilities' => $profile?->facilities ?? [],
+            'facilities' => collect($profile?->facilities ?? [])
+                ->filter(fn (mixed $facility): bool => is_array($facility) && filled($facility['name'] ?? null))
+                ->map(fn (array $facility): array => ['name' => $facility['name'], 'desc' => $facility['desc'] ?? ''])
+                ->values()
+                ->all(),
             'registration' => [
                 'status' => $registrationQuota['is_full']
                     ? 'Kuota pendaftaran penuh'
@@ -89,7 +92,11 @@ final class TenantSsbPageData
                 'quota_available' => $quotaRemaining !== null ? 'Sisa ' . $quotaRemaining . ' Slot' : 'Kuota belum ditentukan',
                 'quota_percentage' => $quotaPercentage,
                 'deadline_date' => $deadline?->locale('id')->translatedFormat('d F Y') ?? 'Belum ditentukan',
-                'deadline_badge' => $daysUntilDeadline !== null && $daysUntilDeadline >= 0 ? $daysUntilDeadline . ' Hari Lagi' : 'Informasi pendaftaran',
+                'deadline_badge' => match (true) {
+                    $daysUntilDeadline === null || $daysUntilDeadline < 0 => 'Informasi pendaftaran',
+                    $daysUntilDeadline === 0 => 'Hari Terakhir',
+                    default => $daysUntilDeadline . ' Hari Lagi',
+                },
                 'age_groups' => $profile?->registration_age_groups ?: $this->ageGroups($tenant),
                 'note' => $profile?->registration_note ?? '',
                 'cta_title' => $profile?->registration_cta_title ?? '',

@@ -200,7 +200,7 @@
                                                         <div class="mb-2 flex items-center justify-between gap-2">
                                                             <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
                                                                 {{ $bracket->template->format->value === 'home_away' ? 'Leg ' . $match->leg_number . ' · ' : '' }}
-                                                                {{ $match->kickoff_at?->format('d M Y, H:i') ?? 'Belum dijadwalkan' }}
+                                                                {{ $match->kickoff_at ? \App\Support\TenantTimezone::local($match->kickoff_at)->format('d M Y, H:i') . ' WIB' : 'Belum dijadwalkan' }}
                                                             </span>
                                                             <span @class([
                                                                 'rounded-md px-2 py-0.5 text-xs font-medium',

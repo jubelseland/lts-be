@@ -9,6 +9,7 @@ use App\Filament\App\Resources\Pages\ManageTenantRecords;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\Width;
 
 class ManageAnnouncements extends ManageTenantRecords
 {
@@ -20,6 +21,8 @@ class ManageAnnouncements extends ManageTenantRecords
             Action::make('createAnnouncement')
                 ->label('Tambah Pengumuman')
                 ->schema(AnnouncementResource::announcementFormComponents(isCreate: true))
+                ->modalWidth(Width::FourExtraLarge)
+                ->modalSubmitActionLabel('Simpan pengumuman')
                 ->visible(fn (): bool => AnnouncementResource::canCreate())
                 ->action(function (array $data): void {
                     $user = auth()->user();
@@ -36,6 +39,7 @@ class ManageAnnouncements extends ManageTenantRecords
                     Notification::make()
                         ->success()
                         ->title($publishNow ? 'Pengumuman berhasil dibuat dan dipublikasikan' : 'Pengumuman berhasil dibuat sebagai draft')
+                        ->body($publishNow ? 'Dikirim ke ' . AnnouncementResource::notifiedCount($announcement) . ' pengguna.' : null)
                         ->send();
                 }),
         ];

@@ -30,7 +30,7 @@ final class DispatchNotificationPushes implements ShouldQueue
 
         $notification = Notification::query()->find($this->notificationId);
 
-        if (! $notification instanceof Notification) {
+        if (! $notification instanceof Notification || ! $notification->isDeliverableByPush()) {
             return;
         }
 

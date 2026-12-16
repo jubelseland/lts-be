@@ -18,24 +18,22 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  * @property CarbonInterface|null $starts_at
  * @property CarbonInterface|null $ends_at
  */
-class Sponsor extends Model implements HasMedia
+class EcosystemPartner extends Model implements HasMedia
 {
     use HasDisplayWindow;
 
-    /** @use HasFactory<\Database\Factories\SponsorFactory> */
+    /** @use HasFactory<\Database\Factories\EcosystemPartnerFactory> */
     use HasFactory;
 
     use HasUuids;
     use InteractsWithMedia;
 
-    protected $fillable = ['name', 'website_url', 'description', 'alt_text', 'is_active', 'show_in_ecosystem_strip', 'show_in_sponsors_section', 'starts_at', 'ends_at', 'sort_order'];
+    protected $fillable = ['name', 'alt_text', 'is_active', 'starts_at', 'ends_at', 'sort_order'];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
-            'show_in_ecosystem_strip' => 'boolean',
-            'show_in_sponsors_section' => 'boolean',
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
         ];
