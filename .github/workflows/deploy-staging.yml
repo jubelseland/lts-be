@@ -21,8 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   IMAGE_REPOSITORY: ghcr.io/jubelseland/liga-topskor
@@ -57,11 +57,16 @@ jobs:
       DB_DATABASE: liga_top_skor_release_test
       DB_USERNAME: lts_test
       DB_PASSWORD: lts_test_password
-      CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
 
     steps:
+      - name: Reject staging deploys outside dev
+        if: ${{ inputs.deploy && github.ref != 'refs/heads/dev' }}
+        run: |
+          echo "::error::Staging can only be deployed from the dev branch"
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -89,18 +94,18 @@ jobs:
         run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Set up Node.js
-        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        if: ${{ inputs.full_suite }}
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Install locked frontend dependencies
-        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        if: ${{ inputs.full_suite }}
         run: npm ci
 
       - name: Build frontend assets
-        if: ${{ github.event_name == 'pull_request' || inputs.full_suite }}
+        if: ${{ inputs.full_suite }}
         run: npm run build
 
       - name: Verify PostgreSQL migrations
@@ -122,13 +127,10 @@ jobs:
   build:
     name: Build and Push Image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     needs:
       - validate
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
-
-    permissions:
-      contents: read
+    if: ${{ github.event_name == 'push' || inputs.deploy }}
 
     steps:
       - name: Checkout repository
@@ -144,8 +146,6 @@ jobs:
           load: true
           pull: true
           tags: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
-          build-args: |
-            VCS_REF=${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -194,20 +194,16 @@ jobs:
   deploy:
     name: Deploy Staging
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     needs:
       - build
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy) }}
 
     environment:
       name: staging
       url: https://dev-liga-topskor.jubelse.com
 
-    permissions:
-      contents: read
-
     steps:
-      - name: Validate VPS credentials
+      - name: Configure SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
@@ -215,38 +211,13 @@ jobs:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
-          test -n "$VPS_HOST" || {
-            echo "::error::VPS_HOST is empty"
-            exit 1
-          }
+          for name in VPS_HOST VPS_PORT VPS_USER VPS_SSH_PRIVATE_KEY VPS_SSH_KNOWN_HOSTS; do
+            test -n "${!name}" || {
+              echo "::error::$name is empty"
+              exit 1
+            }
+          done
 
-          test -n "$VPS_PORT" || {
-            echo "::error::VPS_PORT is empty"
-            exit 1
-          }
-
-          test -n "$VPS_USER" || {
-            echo "::error::VPS_USER is empty"
-            exit 1
-          }
-
-          test -n "$VPS_SSH_PRIVATE_KEY" || {
-            echo "::error::VPS_SSH_PRIVATE_KEY is empty"
-            exit 1
-          }
-
-          test -n "$VPS_SSH_KNOWN_HOSTS" || {
-            echo "::error::VPS_SSH_KNOWN_HOSTS is empty"
-            exit 1
-          }
-
-          echo "VPS credentials are available"
-
-      - name: Configure SSH
-        env:
-          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
-          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
-        run: |
           install -m 700 -d ~/.ssh
 
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" \
@@ -258,24 +229,6 @@ jobs:
             > ~/.ssh/known_hosts
 
           chmod 600 ~/.ssh/known_hosts
-
-      - name: Verify SSH connectivity
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-        run: |
-          ssh \
-            -i ~/.ssh/liga_topskor_deploy \
-            -p "$VPS_PORT" \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=30 \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=20 \
-            "$VPS_USER@$VPS_HOST" \
-            "echo GITHUB_ACTIONS_SSH_OK"
 
       - name: Deploy exact image
         env:
@@ -301,6 +254,7 @@ jobs:
             --fail \
             --show-error \
             --silent \
+            --max-time 15 \
             --retry 10 \
             --retry-delay 3 \
             --retry-all-errors \
@@ -315,9 +269,15 @@ jobs:
             --fail \
             --show-error \
             --silent \
+            --max-time 15 \
             --retry 5 \
             --retry-delay 3 \
             https://dev-liga-topskor.jubelse.com/app/login \
             > /dev/null
 
           echo "LOGIN_PAGE_OK"
+
+      - name: Queue worker reminder
+        run: >-
+          echo "::notice title=Queue worker::This workflow does not start the queue worker.
+          Recreate it on the VPS, see docs/operations/QUEUE-WORKER.md"
