@@ -194,7 +194,7 @@ jobs:
   deploy:
     name: Deploy Staging
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     needs:
       - build
 
@@ -276,8 +276,3 @@ jobs:
             > /dev/null
 
           echo "LOGIN_PAGE_OK"
-
-      - name: Queue worker reminder
-        run: >-
-          echo "::notice title=Queue worker::This workflow does not start the queue worker.
-          Recreate it on the VPS, see docs/operations/QUEUE-WORKER.md"
