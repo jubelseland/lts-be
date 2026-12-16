@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OperatorPushTokenController;
 use App\Http\Controllers\CompetitionPaymentProofDownloadController;
 use App\Http\Controllers\EmployeeAttendanceExportController;
 use App\Http\Controllers\EmployeeExportController;
@@ -161,6 +162,13 @@ Route::post('/app/impersonation/exit', LtsTenantImpersonationExitController::cla
     ->middleware(['auth:lts,platform', 'auth:web'])
     ->name('lts.impersonation.exit');
 
+foreach (['lts', 'platform'] as $operatorGuard) {
+    Route::middleware(['auth:' . $operatorGuard, 'throttle:30,1'])->group(function () use ($operatorGuard): void {
+        Route::post($operatorGuard . '/push-tokens', [OperatorPushTokenController::class, 'store'])->name($operatorGuard . '.push-tokens.store');
+        Route::delete($operatorGuard . '/push-tokens/{registration}', [OperatorPushTokenController::class, 'destroy'])->name($operatorGuard . '.push-tokens.destroy');
+    });
+}
+
 Route::post('/lts/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
     ->middleware('auth:lts')
     ->name('lts.tenant.switch');
@@ -192,8 +200,8 @@ Route::middleware('auth')
     ->middleware('feature:students')->name('students.import-template');
 
 Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class, 'subscription'])->group(function (): void {
-    Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
-    Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
+    Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->middleware('throttle:30,1')->name('filament.push-tokens.store');
+    Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->middleware('throttle:30,1')->name('filament.push-tokens.destroy');
     Route::get('app/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::patch('app/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');

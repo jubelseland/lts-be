@@ -147,8 +147,10 @@ class CompetitionEntryLifecycleService
         return $this->withDuplicateTranslation(fn (): CompetitionEntry => DB::transaction(function () use ($entry, $reviewer): CompetitionEntry {
             $lockedEntry = $this->lockEntry($entry);
             $competition = $this->lockCompetitionFor($lockedEntry);
+            $approvedEntry = $this->approveLockedEntry($lockedEntry, $competition, $reviewer);
+            app(SsbWorkflowNotificationService::class)->competitionEntryReviewed((string) $approvedEntry->getKey());
 
-            return $this->approveLockedEntry($lockedEntry, $competition, $reviewer);
+            return $approvedEntry;
         }));
     }
 
@@ -199,8 +201,10 @@ class CompetitionEntryLifecycleService
             $pendingPayment->save();
 
             app(LtsWorkflowNotificationService::class)->invoiceSettled((string) $invoice->getKey(), $reviewer);
+            $approvedEntry = $this->approveLockedEntry($lockedEntry, $competition, $reviewer);
+            app(SsbWorkflowNotificationService::class)->competitionEntryReviewed((string) $approvedEntry->getKey());
 
-            return $this->approveLockedEntry($lockedEntry, $competition, $reviewer);
+            return $approvedEntry;
         }));
     }
 
@@ -225,6 +229,7 @@ class CompetitionEntryLifecycleService
             $lockedEntry->reviewed_by_lts_user_id = $reviewer->getKey();
             $lockedEntry->rejection_reason = $reason;
             $lockedEntry->save();
+            app(SsbWorkflowNotificationService::class)->competitionEntryReviewed((string) $lockedEntry->getKey());
 
             return $lockedEntry;
         });

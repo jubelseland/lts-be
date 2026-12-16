@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ReceivesOperatorPush;
 use App\Support\EmailNormalizer;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -21,6 +22,8 @@ class PlatformUser extends Authenticatable implements FilamentUser
 
     use HasUuids;
     use Notifiable;
+
+    use ReceivesOperatorPush;
 
     protected $table = 'platform_users';
 

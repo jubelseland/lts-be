@@ -574,7 +574,8 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             in_array($status, ['approved', 'coach_approved', 'completed', 'paid'], true),
             str_contains($notification->type, 'approved'),
             str_contains($notification->type, 'completed'),
-            str_contains($notification->type, 'settled') => 'success',
+            str_contains($notification->type, 'settled'),
+            str_contains($notification->type, 'verified') => 'success',
             $action === 'attendance_opened',
             str_contains($notification->type, 'pending'),
             str_contains($notification->type, 'submitted') => 'warning',
@@ -586,7 +587,11 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
     {
         return match (true) {
             $notification->type === 'announcement' => 'announcement',
-            str_starts_with($notification->type, 'finance_') => 'payment',
+            str_starts_with($notification->type, 'finance_'),
+            str_starts_with($notification->type, 'competition_payment_') => 'payment',
+            str_starts_with($notification->type, 'competition_entry_'),
+            str_starts_with($notification->type, 'student_registration_') => 'entry',
+            str_starts_with($notification->type, 'subscription_') => 'subscription',
             str_starts_with($notification->type, 'training_schedule_') => 'training',
             str_starts_with($notification->type, 'student_attendance_'),
             str_starts_with($notification->type, 'employee_check_'),

@@ -310,7 +310,7 @@ final class SsbWithdrawalService
     {
         $this->authorize($user);
 
-        return DB::transaction(function () use ($user, $withdrawal): SsbWithdrawal {
+        $cancelled = DB::transaction(function () use ($user, $withdrawal): SsbWithdrawal {
             $this->wallets->lockedWallet((string) $user->tenant_id);
             $locked = SsbWithdrawal::query()
                 ->where('tenant_id', $user->tenant_id)
@@ -328,6 +328,10 @@ final class SsbWithdrawalService
 
             return $locked;
         });
+
+        $this->platformNotifications->withdrawalCancelled((string) $cancelled->getKey());
+
+        return $cancelled;
     }
 
     public function markPaid(PlatformUser $reviewer, SsbWithdrawal $withdrawal, UploadedFile $proof, ?string $notes = null): SsbWithdrawal

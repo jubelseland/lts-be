@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
 use App\Models\PlatformSetting;
@@ -40,11 +41,13 @@ beforeEach(function (): void {
 it('extends from the old end when a renewal is paid before expiry', function (): void {
     $subscription = activeSubscription();
     $proof = SubscriptionPaymentProof::factory()->forRenewal($subscription, price: 100_000)->create();
+    $admin = subscriptionAdmin($proof->tenant_id);
 
     approveProof($proof);
 
     $subscription->refresh();
     $proof->refresh();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_approved')->exists())->toBeTrue();
     expect($subscription->active_until->toDateString())->toBe('2027-01-30')
         ->and($subscription->period_starts_on->toDateString())->toBe('2026-12-16')
         ->and($subscription->period_value)->toBe(150_000)
@@ -193,9 +196,12 @@ it('reopens the invoice and keeps the reason when a proof is rejected', function
 
     expect(fn () => $service->reject($proof, $actor, '   '))->toThrow(ValidationException::class);
 
+    $admin = subscriptionAdmin($proof->tenant_id);
+
     $service->reject($proof, $actor, 'Nominal tidak sesuai.');
 
     $proof->refresh();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_rejected')->exists())->toBeTrue();
     expect($proof->status)->toBe(SubscriptionPaymentProof::STATUS_REJECTED)
         ->and($proof->rejection_reason)->toBe('Nominal tidak sesuai.')
         ->and($proof->reviewed_by_platform_user_id)->toBe($actor->id)

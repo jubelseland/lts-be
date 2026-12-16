@@ -246,8 +246,10 @@ it('turns off cash and transfer payment attempts but keeps them behind a switch'
 it('approves a proof: pays the bill, posts the fees and credits the SSB wallet with the net amount', function (): void {
     [, $bill, $attempt] = qrisPendingAttempt($this, $this->tenant);
     $platformUser = PlatformUser::factory()->create();
+    $admin = qrisAdmin($this->tenant);
 
     $payment = app(StudentBillPaymentVerifier::class)->approve($attempt, $platformUser);
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'finance_proof_approved')->exists())->toBeTrue();
     $wallet = SsbWallet::query()->where('tenant_id', $this->tenant->id)->firstOrFail();
     $entry = SsbWalletEntry::query()->firstOrFail();
 
@@ -318,7 +320,11 @@ it('does not decide the same proof twice', function (): void {
 it('rejects a proof with a reason, leaves the bill and wallet alone and lets the student resubmit', function (): void {
     [$student, $bill, $attempt, $token] = qrisPendingAttempt($this, $this->tenant);
 
+    $admin = qrisAdmin($this->tenant);
+
     app(StudentBillPaymentVerifier::class)->reject($attempt, PlatformUser::factory()->create(), 'Nominal pada bukti tidak sesuai.');
+
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'finance_proof_rejected')->exists())->toBeTrue();
 
     expect($attempt->refresh()->status)->toBe('failed')
         ->and($attempt->rejection_reason)->toBe('Nominal pada bukti tidak sesuai.')

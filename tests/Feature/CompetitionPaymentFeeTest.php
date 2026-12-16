@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionPaymentStatus;
 use App\Enums\CompetitionStatus;
@@ -205,6 +206,7 @@ it('verifies a QRIS proof against the principal and reports gross, MDR, platform
 
     $verified = app(CompetitionFinanceService::class)->verifyPaymentProof($payment, feeTestLtsFinanceActor());
     $competition = $entry->category->competition;
+    expect(Notification::query()->where('user_id', $user->id)->where('type', 'competition_payment_verified')->exists())->toBeTrue();
     $summary = app(CompetitionFinanceService::class)->feeSummary($competition);
 
     expect($verified->status)->toBe(CompetitionPaymentStatus::Verified)
@@ -232,6 +234,17 @@ it('leaves fee totals out for rejected, pending and voided payments', function (
     $finance->voidPayment($verified, 'Dana tidak masuk mutasi.', $actor);
 
     expect($finance->feeSummary($competition)['gross_received'])->toBe(0);
+});
+
+it('tells the SSB why its competition payment proof was rejected', function (): void {
+    [$user, , $invoice] = feeTestInvoice();
+    $payment = feeTestSubmitProof($invoice, $user);
+
+    app(CompetitionFinanceService::class)->rejectPaymentProof($payment, 'Nominal kurang.', feeTestLtsFinanceActor());
+
+    $notification = Notification::query()->where('user_id', $user->id)->where('type', 'competition_payment_rejected')->sole();
+
+    expect($notification->message_id)->toContain('Nominal kurang.');
 });
 
 it('lets the owning SSB admin open its own proof but no other SSB', function (): void {
