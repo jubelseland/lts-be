@@ -243,8 +243,10 @@ it('returns the held amount when the SSB cancels', function (): void {
     wdFundWallet($this->tenant, 500_000);
     wdPayoutAccount($this->tenant);
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 200_000);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $cancelled = app(SsbWithdrawalService::class)->cancel($admin, $withdrawal);
+    expect($platformAdmin->notifications()->sole()->data['title'])->toBe('Penarikan dana dibatalkan SSB');
 
     expect($cancelled->status)->toBe('cancelled')
         ->and(app(SsbWalletLedger::class)->balanceFor((string) $this->tenant->id))->toBe(500_000)

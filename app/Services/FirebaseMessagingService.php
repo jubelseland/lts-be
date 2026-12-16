@@ -83,6 +83,18 @@ class FirebaseMessagingService
     }
 
     /**
+     * @param  array<string, string>  $data
+     */
+    public function sendData(string $firebaseInstallationId, array $data): void
+    {
+        if (! config('services.firebase.enabled')) {
+            return;
+        }
+
+        $this->sendToFirebaseInstallation($firebaseInstallationId, $data);
+    }
+
+    /**
      * FCM answers HTTP 400 both for a bad registration and for a bad payload; only the former may deactivate a device.
      *
      * @param  array<mixed>  $errors  Decoded FCM error response.
@@ -227,6 +239,18 @@ class FirebaseMessagingService
             return filled($reason)
                 ? Str::limit('Ada pembaruan terkait pengajuan izin. Catatan: ' . $reason, 160)
                 : 'Ada pembaruan terkait pengajuan izin.';
+        }
+
+        if (str_starts_with($notification->type, 'subscription_payment_')) {
+            return 'Ada pembaruan terkait tagihan langganan.';
+        }
+
+        if (str_starts_with($notification->type, 'competition_')) {
+            return 'Ada pembaruan terkait pendaftaran kompetisi.';
+        }
+
+        if (str_starts_with($notification->type, 'student_registration_')) {
+            return 'Ada pendaftar siswa baru yang menunggu ditinjau.';
         }
 
         return Str::limit((string) ($notification->message_id ?? 'Anda memiliki notifikasi baru.'), 160);

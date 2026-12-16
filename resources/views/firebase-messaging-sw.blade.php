@@ -34,6 +34,14 @@
 
     const messaging = firebase.messaging();
 
+    const panelPath = (data) => ({ lts: '/lts', platform: '/platform' })[data?.panel] ?? '/app';
+
+    const isPanelClient = (client, data) => {
+        const path = new URL(client.url).pathname;
+
+        return path === panelPath(data) || path.startsWith(panelPath(data) + '/');
+    };
+
     messaging.onBackgroundMessage((payload) => {
         const data = payload.data ?? {};
         const title = data.title ?? 'Notifikasi';
@@ -47,10 +55,12 @@
                 requireInteraction: false,
                 silent: false,
                 data,
+                tag: data.notification_id,
             }),
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-                const visibleClient = clients.find((client) => client.visibilityState === 'visible');
-                const soundClient = visibleClient ?? clients[0];
+                const panelClients = clients.filter((client) => isPanelClient(client, data));
+                const candidates = panelClients.length > 0 ? panelClients : clients;
+                const soundClient = candidates.find((client) => client.visibilityState === 'visible') ?? candidates[0];
 
                 clients.forEach((client) => {
                     client.postMessage({
@@ -80,10 +90,13 @@
 
         event.waitUntil(
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-                const existingClient = clients.find((client) => client.url.startsWith(self.location.origin));
+                const existingClient = clients.find((client) => client.url.startsWith(self.location.origin)
+                    && isPanelClient(client, event.notification.data));
 
                 if (existingClient) {
-                    return existingClient.focus().then(() => existingClient.navigate(target.href));
+                    return existingClient.focus()
+                        .then(() => existingClient.navigate(target.href))
+                        .catch(() => self.clients.openWindow(target.href));
                 }
 
                 return self.clients.openWindow(target.href);

@@ -231,6 +231,7 @@ class CompetitionFinanceService
             $lockedPayment->save();
 
             $this->notifications->invoiceSettled((string) $invoice->getKey(), $actor);
+            app(SsbWorkflowNotificationService::class)->competitionPaymentReviewed((string) $lockedPayment->getKey());
 
             return $lockedPayment->refresh();
         });
@@ -257,6 +258,7 @@ class CompetitionFinanceService
             $lockedPayment->reviewed_at = now();
             $lockedPayment->rejection_reason = $reason;
             $lockedPayment->save();
+            app(SsbWorkflowNotificationService::class)->competitionPaymentReviewed((string) $lockedPayment->getKey());
 
             return $lockedPayment->refresh();
         });

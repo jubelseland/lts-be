@@ -79,6 +79,24 @@ class PlatformWorkflowNotificationService
         });
     }
 
+    public function withdrawalCancelled(string $withdrawalId): void
+    {
+        DB::afterCommit(function () use ($withdrawalId): void {
+            $withdrawal = SsbWithdrawal::query()->with('tenant')->find($withdrawalId);
+
+            if (! $withdrawal) {
+                return;
+            }
+
+            $this->send(
+                'Penarikan dana dibatalkan SSB',
+                implode(' · ', array_filter([$withdrawal->tenant?->name, RupiahFormatter::format((int) $withdrawal->amount), 'Tidak perlu ditransfer'])),
+                SsbWithdrawalResource::getUrl('index', ['tab' => 'cancelled'], isAbsolute: false, panel: 'platform'),
+                category: 'withdrawal',
+            );
+        });
+    }
+
     public function tenantApplicationSubmitted(string $applicationId): void
     {
         DB::afterCommit(function () use ($applicationId): void {
@@ -104,7 +122,7 @@ class PlatformWorkflowNotificationService
                 ->title($title)
                 ->body($body)
                 ->status('warning')
-                ->viewData(['category' => $category])
+                ->viewData(['category' => $category, 'occurred_at' => now()->toIso8601String()])
                 ->actions([
                     Action::make('open')
                         ->label('Buka')

@@ -184,6 +184,7 @@ final class SubscriptionPaymentService
 
             $this->review($lockedProof, $actor, SubscriptionPaymentProof::STATUS_APPROVED);
             $this->subscriptions->record($subscription, $isUpgrade ? 'upgraded' : 'renewed', $before, $actor);
+            app(SsbWorkflowNotificationService::class)->subscriptionProofReviewed((string) $lockedProof->getKey());
         });
     }
 
@@ -201,6 +202,7 @@ final class SubscriptionPaymentService
 
             $this->review($lockedProof, $actor, SubscriptionPaymentProof::STATUS_REJECTED, $reason);
             $invoice->update(['status' => SubscriptionInvoiceStatus::Open]);
+            app(SsbWorkflowNotificationService::class)->subscriptionProofReviewed((string) $lockedProof->getKey());
         });
     }
 

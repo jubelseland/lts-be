@@ -72,6 +72,8 @@ class NotificationDestinationResolver
             str_starts_with($notification->type, 'marketplace_order_') => 'filament.ssb.resources.marketplace-orders.index',
             $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
             str_starts_with($notification->type, 'subscription_') => 'filament.ssb.pages.paket',
+            str_starts_with($notification->type, 'student_registration_') => 'filament.ssb.resources.students.index',
+            str_starts_with($notification->type, 'competition_') => 'filament.ssb.resources.pendaftaran-kompetisi.index',
             default => null,
         };
 

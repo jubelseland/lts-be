@@ -58,6 +58,8 @@ class PublicStudentRegistrationService
                 'player_status' => 'pending',
             ]);
 
+            app(SsbWorkflowNotificationService::class)->studentRegistrationSubmitted((string) $student->getKey());
+
             $student->guardians()->create([
                 'tenant_id' => $tenant->getKey(),
                 'name' => trim($data['guardian_name']),

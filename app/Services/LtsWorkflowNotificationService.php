@@ -42,7 +42,7 @@ class LtsWorkflowNotificationService
                 'entries.manage',
                 'Pendaftaran baru menunggu peninjauan',
                 $body,
-                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
+                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], isAbsolute: false, panel: 'lts'),
                 $actor,
                 category: 'entry',
                 status: 'warning',
@@ -87,7 +87,7 @@ class LtsWorkflowNotificationService
                 'results.manage',
                 'Pertandingan menunggu hasil resmi',
                 $body,
-                CompetitionMatchResource::getUrl('operations', ['record' => $match->getKey()], panel: 'lts'),
+                CompetitionMatchResource::getUrl('operations', ['record' => $match->getKey()], isAbsolute: false, panel: 'lts'),
                 $actor,
                 category: 'match',
                 status: 'warning',
@@ -118,7 +118,7 @@ class LtsWorkflowNotificationService
                 'entries.manage',
                 'Tagihan pendaftaran telah lunas',
                 $body,
-                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], panel: 'lts'),
+                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], isAbsolute: false, panel: 'lts'),
                 $actor,
                 category: 'payment',
                 status: 'success',
@@ -184,7 +184,7 @@ class LtsWorkflowNotificationService
                 ->title($title)
                 ->body($body)
                 ->status($status)
-                ->viewData(['category' => $category])
+                ->viewData(['category' => $category, 'occurred_at' => now()->toIso8601String()])
                 ->actions([
                     Action::make('open')
                         ->label('Buka')

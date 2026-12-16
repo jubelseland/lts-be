@@ -79,6 +79,7 @@ final class StudentBillPaymentVerifier
             ],
             ['payment_id' => (string) $payment->getKey()],
         );
+        app(SsbWorkflowNotificationService::class)->studentProofReviewed((string) $attempt->getKey());
 
         return $payment;
     }
@@ -113,6 +114,7 @@ final class StudentBillPaymentVerifier
             ],
             ['payment_attempt_id' => (string) $rejected->getKey(), 'status' => 'failed'],
         );
+        app(SsbWorkflowNotificationService::class)->studentProofReviewed((string) $rejected->getKey());
 
         return $rejected;
     }

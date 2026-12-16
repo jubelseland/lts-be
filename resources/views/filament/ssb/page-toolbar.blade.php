@@ -1,5 +1,8 @@
 @php
-    $isTenantPanel = filament()->getCurrentPanel()?->getId() === 'ssb';
+    $panelId = filament()->getCurrentPanel()?->getId();
+    $isTenantPanel = $panelId === 'ssb';
+    // An operator viewing an SSB must not register their own browser for that SSB's pushes.
+    $offersPush = ! ($isTenantPanel && session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY));
 @endphp
 
 <div
@@ -20,10 +23,10 @@
     "
     x-on:keydown.escape.window="if (window.matchMedia('(max-width: 1023px)').matches) { $store.sidebar.close() }"
 >
-    @if ($isTenantPanel)
+    @if ($offersPush)
         @php
             $firebaseWebConfig = config('services.firebase.web');
-            $pushTokenUrl = secure_url('app/push-tokens');
+            $pushTokenUrl = route(($isTenantPanel ? 'filament' : $panelId) . '.push-tokens.store', absolute: false);
             $firebasePublicConfig = [
                 'enabled' => (bool) ($firebaseWebConfig['enabled'] ?? false),
                 'apiKey' => $firebaseWebConfig['api_key'] ?? null,
@@ -33,6 +36,7 @@
                 'messagingSenderId' => $firebaseWebConfig['messaging_sender_id'] ?? null,
                 'appId' => $firebaseWebConfig['app_id'] ?? null,
                 'vapidKey' => $firebaseWebConfig['vapid_key'] ?? null,
+                'panel' => $panelId,
                 'registerUrl' => $pushTokenUrl,
                 'removeUrl' => $pushTokenUrl,
             ];
@@ -73,7 +77,7 @@
     </div>
 
     <div class="ssb-page-toolbar__end">
-        @if ($isTenantPanel)
+        @if ($offersPush)
             <button
                 id="ssb-enable-push"
                 type="button"
@@ -90,7 +94,9 @@
                     class="h-5 w-5"
                 />
             </button>
+        @endif
 
+        @if ($isTenantPanel)
             <div id="ssb-tour-help" class="ssb-help-menu">
                 <button
                     type="button"

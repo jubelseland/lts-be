@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Enums\CmsPublicationStatus;
 use App\Filament\App\Widgets\SsbOperationsSnapshot;
 use App\Models\Role;
@@ -110,6 +111,7 @@ test('public registration quota counts landing applicants instead of active stud
 test('public registration closes when its configured quota is full', function (): void {
     $tenant = createOpenStudentRegistrationTenant();
     $tenant->cmsProfile->update(['registration_quota' => 1]);
+    $admin = subscriptionAdmin($tenant->getKey());
 
     $this->post(route('tenant-portal.registration.store', ['subdomain' => $tenant->subdomain]), [
         'name' => 'Calon Pemain Pertama',
@@ -144,7 +146,8 @@ test('public registration closes when its configured quota is full', function ()
         'consent' => '1',
     ])->assertNotFound();
 
-    expect(Student::query()->where('tenant_id', $tenant->getKey())->whereNotNull('registration_consent_at')->count())->toBe(1);
+    expect(Student::query()->where('tenant_id', $tenant->getKey())->whereNotNull('registration_consent_at')->count())->toBe(1)
+        ->and(Notification::query()->where('user_id', $admin->id)->where('type', 'student_registration_submitted')->count())->toBe(1);
 });
 
 test('public student registration creates a pending student and inactive account', function (): void {

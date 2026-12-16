@@ -77,7 +77,7 @@ class PlatformPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn (): string => Vite::withEntryPoints(['resources/js/lts-tenant-switcher.js'])->toHtml(),
+                fn (): string => Vite::withEntryPoints(['resources/js/lts-tenant-switcher.js', 'resources/js/filament-firebase-messaging.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,

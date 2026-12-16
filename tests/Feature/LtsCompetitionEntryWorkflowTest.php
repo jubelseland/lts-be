@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionStatus;
 use App\Models\Competition;
@@ -140,7 +141,10 @@ test('only approved entries appear in the canonical participant query', function
 
     $entries->submit($entry);
     $entries->startReview($entry);
+    $admin = subscriptionAdmin($entry->tenant_id);
     $entries->approve($entry, $actor);
+
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'competition_entry_approved')->exists())->toBeTrue();
 
     expect($entry->fresh()->status)->toBe(CompetitionEntryStatus::Approved)
         ->and($entry->fresh()->reviewer->is($actor))->toBeTrue()
@@ -171,8 +175,10 @@ test('entry lifecycle enforces competition phase, active masters, reason require
     expect(fn () => $entries->reject($entry, $actor, '  '))->toThrow(ValidationException::class);
 
     $entries->startReview($entry);
+    $admin = subscriptionAdmin($entry->tenant_id);
     $entries->reject($entry, $actor, 'Tidak memenuhi persyaratan administrasi.');
 
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'competition_entry_rejected')->exists())->toBeTrue();
     expect($entry->fresh()->status)->toBe(CompetitionEntryStatus::Rejected)
         ->and(fn () => $entries->submit($entry))->toThrow(ValidationException::class);
 });

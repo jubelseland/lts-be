@@ -35,7 +35,9 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.registerUrl)
     && Boolean(runtimeConfig.removeUrl)
 
-const fidStorageKey = 'ssb-filament-firebase-installation-id'
+const panel = runtimeConfig.panel ?? 'ssb'
+const fidStorageKey = panel + '-filament-firebase-installation-id'
+let justEnabled = false
 const notificationAudioUrl = '/audio/notifikasi.mp3'
 const notificationAudio = new Audio(notificationAudioUrl)
 notificationAudio.preload = 'auto'
@@ -164,7 +166,7 @@ const playNotificationSound = async () => {
         try {
             await audioContext.resume()
         } catch (error) {
-            console.warn('[SSB Push] AudioContext resume failed.', error)
+            console.warn('[Push] AudioContext resume failed.', error)
         }
     }
 
@@ -177,7 +179,7 @@ const playNotificationSound = async () => {
 
             return
         } catch (error) {
-            console.warn('[SSB Push] AudioContext MP3 playback failed.', error)
+            console.warn('[Push] AudioContext MP3 playback failed.', error)
         }
     }
 
@@ -187,14 +189,14 @@ const playNotificationSound = async () => {
 
         return
     } catch (error) {
-        console.warn('[SSB Push] HTML audio playback failed.', error)
+        console.warn('[Push] HTML audio playback failed.', error)
     }
 
     if (playGeneratedNotificationSound()) {
         return
     }
 
-    console.warn('[SSB Push] Notification sound was blocked. Interact once with the SSB dashboard and verify Chrome site sound settings.')
+    console.warn('[Push] Notification sound was blocked. Interact once with the dashboard and verify the browser site sound settings.')
 }
 
 const refreshDatabaseNotifications = () => {
@@ -287,19 +289,31 @@ if ('serviceWorker' in navigator) {
     })
 }
 
-const setEnableButtonState = ({ visible, active = false, disabled = false }) => {
+/** The button only asks to turn push on, so it disappears once this browser receives it. */
+const setEnableButtonState = ({ visible }) => {
     if (!enableButton) {
         return
     }
 
     enableButton.hidden = !visible
-    enableButton.disabled = disabled
-    enableButton.dataset.enabled = active ? 'true' : 'false'
+    enableButton.disabled = false
+}
 
-    const label = active ? 'Notifikasi browser aktif' : 'Aktifkan notifikasi browser'
+const confirmPushEnabled = () => {
+    if (!justEnabled) {
+        return
+    }
 
-    enableButton.title = label
-    enableButton.setAttribute('aria-label', label)
+    justEnabled = false
+    void playNotificationSound()
+
+    if (typeof window.FilamentNotification === 'function') {
+        new window.FilamentNotification()
+            .title('Notifikasi browser aktif')
+            .body('Anda akan menerima notifikasi dan suara di browser ini.')
+            .success()
+            .send()
+    }
 }
 
 const removeStoredFid = () => {
@@ -354,7 +368,8 @@ const uploadFid = async (fid) => {
     const responseData = await response.json()
 
     window.localStorage.setItem(fidStorageKey, fid)
-    setEnableButtonState({ visible: true, active: true })
+    setEnableButtonState({ visible: false })
+    confirmPushEnabled()
 
     if (responseData.requires_firebase_refresh === true) {
         await recoverFirebaseRegistration()
@@ -390,7 +405,7 @@ const recoverFirebaseRegistration = async () => {
             serviceWorkerRegistration,
         })
     } catch (error) {
-        console.error('[SSB Push] Firebase registration recovery failed.', error)
+        console.error('[Push] Firebase registration recovery failed.', error)
         setEnableButtonState({ visible: true })
     } finally {
         registrationRecoveryInProgress = false
@@ -463,7 +478,7 @@ const registerFid = async (requestPermission = false) => {
         return
     }
 
-    setEnableButtonState({ visible: true })
+    setEnableButtonState({ visible: false })
 
     const serviceWorkerRegistration = await initializeMessaging()
 
@@ -524,13 +539,8 @@ initialize().catch((error) => {
 
 if (enableButton) {
     enableButton.addEventListener('click', async () => {
-        if (enableButton.dataset.enabled === 'true') {
-            await unlockNotificationAudio()
-
-            return
-        }
-
         enableButton.disabled = true
+        justEnabled = true
         const audioUnlock = unlockNotificationAudio()
 
         try {
@@ -538,11 +548,10 @@ if (enableButton) {
             await audioUnlock
         } catch (error) {
             console.error('Firebase Messaging registration failed.', error)
+            justEnabled = false
             setEnableButtonState({ visible: true })
         } finally {
-            if (enableButton.dataset.enabled !== 'true' && !enableButton.hidden) {
-                enableButton.disabled = false
-            }
+            enableButton.disabled = false
         }
     })
 }

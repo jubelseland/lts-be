@@ -7,9 +7,12 @@ use App\Contracts\BtnInboundInquiryAuthenticator;
 use App\Contracts\BtnInboundPaymentAuthenticator;
 use App\Http\Responses\UnifiedLogoutResponse;
 use App\Models\LtsTenantActionAudit;
+use App\Models\LtsDatabaseNotification;
 use App\Models\Notification;
+use App\Models\PlatformDatabaseNotification;
 use App\Models\User;
 use App\Observers\NotificationObserver;
+use App\Observers\OperatorNotificationObserver;
 use App\Services\BtnHmacInboundPaymentAuthenticator;
 use App\Services\LtsTenantActionAuditor;
 use App\Services\UnavailableBtnInboundInquiryAuthenticator;
@@ -62,6 +65,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Notification::observe(NotificationObserver::class);
+        LtsDatabaseNotification::observe(OperatorNotificationObserver::class);
+        PlatformDatabaseNotification::observe(OperatorNotificationObserver::class);
         Event::listen(QueryExecuted::class, fn (QueryExecuted $query) => app(QueryMemo::class)->forgetWrittenBy($query->sql));
         Event::listen([TransactionBeginning::class, TransactionRolledBack::class], fn () => app(QueryMemo::class)->flush());
         Event::listen('eloquent.*', function (string $eventName, array $payload): void {
