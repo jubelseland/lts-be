@@ -5122,6 +5122,7 @@
     [data-fi-modal-id="database-notifications"] .ssb-notification-reference-header {
         display: grid;
         width: 100%;
+        grid-template-columns: minmax(0, 1fr);
         min-width: 0;
         align-content: start;
         align-items: stretch;

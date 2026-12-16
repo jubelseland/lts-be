@@ -26,6 +26,7 @@ final class SubscriptionPaymentService
         private readonly SubscriptionService $subscriptions,
         private readonly SubscriptionCalculator $calculator,
         private readonly SubscriptionAccess $access,
+        private readonly PlatformWorkflowNotificationService $platformNotifications,
     ) {}
 
     /** Upload the transfer proof of an open invoice. Only an admin of the SSB may do this. */
@@ -39,7 +40,7 @@ final class SubscriptionPaymentService
         $disk = Storage::disk('s3');
 
         try {
-            return DB::transaction(function () use ($user, $invoice, $file, $disk, &$storedPath): SubscriptionPaymentProof {
+            $proof = DB::transaction(function () use ($user, $invoice, $file, $disk, &$storedPath): SubscriptionPaymentProof {
                 $locked = SubscriptionInvoice::query()->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== SubscriptionInvoiceStatus::Open) {
@@ -87,6 +88,10 @@ final class SubscriptionPaymentService
 
             throw $exception;
         }
+
+        $this->platformNotifications->subscriptionProofSubmitted((string) $proof->getKey());
+
+        return $proof;
     }
 
     /**

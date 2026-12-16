@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Renderless;
 
 /**
- * Shared behaviour of the notification panel used by the SSB and LTS dashboards.
+ * Shared behaviour of the notification panel used by the SSB, LTS and Platform dashboards.
  *
  * The using component provides `getNotificationPayload()` for its own notification model.
  */
@@ -118,6 +118,8 @@ trait PresentsNotificationPanel
             'entry' => 'Pendaftaran',
             'match' => 'Pertandingan',
             'application' => 'Pendaftaran SSB',
+            'subscription' => 'Langganan',
+            'withdrawal' => 'Penarikan',
             default => 'Info',
         };
     }

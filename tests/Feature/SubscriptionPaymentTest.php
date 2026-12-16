@@ -136,8 +136,12 @@ it('stores a private proof and waits for verification', function (): void {
     $qris = subscriptionQris();
     $invoice = app(SubscriptionInvoiceService::class)->issueRenewal(activeSubscription());
     $user = subscriptionAdmin($invoice->tenant_id);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $proof = app(SubscriptionPaymentService::class)->submit($user, $invoice, UploadedFile::fake()->image('bukti.jpg'));
+
+    expect($platformAdmin->notifications()->sole()->data['viewData']['category'])->toBe('subscription')
+        ->and($platformAdmin->notifications()->sole()->data['body'])->toContain($invoice->invoice_number);
 
     expect($proof->status)->toBe(SubscriptionPaymentProof::STATUS_PENDING)
         ->and($proof->proof_path)->toStartWith('subscription-payment-proofs/' . $invoice->tenant_id . '/' . $invoice->id . '/')
