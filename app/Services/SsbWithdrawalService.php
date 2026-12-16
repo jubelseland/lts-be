@@ -26,6 +26,7 @@ final class SsbWithdrawalService
     public function __construct(
         private readonly SsbWalletLedger $wallets,
         private readonly NotificationService $notifications,
+        private readonly PlatformWorkflowNotificationService $platformNotifications,
     ) {}
 
     public function canManage(User $user): bool
@@ -299,6 +300,8 @@ final class SsbWithdrawalService
 
             return $withdrawal;
         });
+
+        $this->platformNotifications->withdrawalRequested((string) $withdrawal->getKey());
 
         return $withdrawal;
     }

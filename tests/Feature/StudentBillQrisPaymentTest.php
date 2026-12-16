@@ -167,6 +167,18 @@ it('notifies SSB finance reviewers when a proof arrives', function (): void {
     expect(Notification::query()->where('user_id', $admin->id)->where('type', 'finance_payment_attempt_created')->exists())->toBeTrue();
 });
 
+it('notifies Platform admins, who verify the proof', function (): void {
+    $platformAdmin = PlatformUser::factory()->create();
+    qrisPendingAttempt($this, $this->tenant);
+
+    $data = $platformAdmin->notifications()->sole()->data;
+
+    expect($data['title'])->toBe('Bukti tagihan siswa menunggu verifikasi')
+        ->and($data['body'])->toContain($this->tenant->name)
+        ->and($data['viewData']['category'])->toBe('payment')
+        ->and($data['actions'][0]['url'])->toStartWith('/platform/');
+});
+
 it('allows only one pending proof per bill', function (): void {
     [, $bill, , $token] = qrisPendingAttempt($this, $this->tenant);
 

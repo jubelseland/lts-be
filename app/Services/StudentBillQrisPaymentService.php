@@ -26,6 +26,7 @@ final class StudentBillQrisPaymentService
         private readonly PaymentFeePolicyResolver $policies,
         private readonly PaymentFeeCalculator $calculator,
         private readonly NotificationService $notifications,
+        private readonly PlatformWorkflowNotificationService $platformNotifications,
     ) {}
 
     /**
@@ -126,6 +127,7 @@ final class StudentBillQrisPaymentService
         }
 
         $this->notifyReviewers($user, $bill, $attempt);
+        $this->platformNotifications->studentProofSubmitted((string) $attempt->getKey());
 
         return $attempt;
     }

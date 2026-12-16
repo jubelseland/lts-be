@@ -4,6 +4,7 @@ use App\Enums\CmsPublicationStatus;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantApplication;
@@ -392,12 +393,13 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
         ->assertSuccessful();
 });
 
-test('a new SSB application notifies the LTS staff who review applications', function (): void {
+test('a new SSB application notifies the LTS staff and Platform admins who review applications', function (): void {
     seedTenantApplicationRegionData();
     app(LtsAuthorizationSynchronizer::class)->sync();
     $reviewer = LtsUser::factory()->create(['is_active' => true]);
     $reviewer->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
     $outsider = LtsUser::factory()->create(['is_active' => true]);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload())
         ->assertRedirect(route('tenant-applications.submitted'));
@@ -408,5 +410,6 @@ test('a new SSB application notifies the LTS staff who review applications', fun
         ->and($data['body'])->toContain('SSB Garuda Muda')
         ->and($data['viewData']['category'])->toBe('application')
         ->and($data['actions'][0]['url'])->toContain('/lts/tenant-applications')
-        ->and($outsider->notifications()->count())->toBe(0);
+        ->and($outsider->notifications()->count())->toBe(0)
+        ->and($platformAdmin->notifications()->sole()->data['actions'][0]['url'])->toBe('/platform/tenant-applications');
 });

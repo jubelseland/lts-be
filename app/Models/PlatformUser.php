@@ -7,7 +7,9 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 class PlatformUser extends Authenticatable implements FilamentUser
@@ -18,6 +20,7 @@ class PlatformUser extends Authenticatable implements FilamentUser
     use HasFactory;
 
     use HasUuids;
+    use Notifiable;
 
     protected $table = 'platform_users';
 
@@ -35,6 +38,12 @@ class PlatformUser extends Authenticatable implements FilamentUser
     public function canAccessPanel(Panel $panel): bool
     {
         return $this->is_active;
+    }
+
+    /** @return MorphMany<PlatformDatabaseNotification, $this> */
+    public function notifications(): MorphMany
+    {
+        return $this->morphMany(PlatformDatabaseNotification::class, 'notifiable')->latest();
     }
 
     public function canManageDeployment(): bool

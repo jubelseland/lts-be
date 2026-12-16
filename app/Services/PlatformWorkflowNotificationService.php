@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Services;
+
+use App\Filament\Platform\Resources\SsbWithdrawals\SsbWithdrawalResource;
+use App\Filament\Platform\Resources\StudentPaymentVerifications\StudentPaymentVerificationResource;
+use App\Filament\Platform\Resources\SubscriptionInvoices\SubscriptionInvoiceResource;
+use App\Filament\Platform\Resources\TenantApplications\TenantApplicationResource;
+use App\Models\FinancePaymentAttempt;
+use App\Models\PlatformUser;
+use App\Models\SsbWithdrawal;
+use App\Models\SubscriptionPaymentProof;
+use App\Models\TenantApplication;
+use App\Support\RupiahFormatter;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Tells every active Platform admin about work waiting on the Platform dashboard.
+ *
+ * Links are relative because submissions arrive from other hosts (tenant portals and the PWA API).
+ */
+class PlatformWorkflowNotificationService
+{
+    public function subscriptionProofSubmitted(string $proofId): void
+    {
+        DB::afterCommit(function () use ($proofId): void {
+            $proof = SubscriptionPaymentProof::query()->with(['invoice.tenant'])->find($proofId);
+            $invoice = $proof?->invoice;
+
+            if (! $invoice) {
+                return;
+            }
+
+            $this->send(
+                'Bukti langganan menunggu verifikasi',
+                implode(' · ', [$invoice->tenant->name, $invoice->invoice_number, RupiahFormatter::format((int) $invoice->total_amount)]),
+                SubscriptionInvoiceResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                category: 'subscription',
+            );
+        });
+    }
+
+    public function studentProofSubmitted(string $attemptId): void
+    {
+        DB::afterCommit(function () use ($attemptId): void {
+            $attempt = FinancePaymentAttempt::query()->with(['financeBill.student', 'financeBill.tenant'])->find($attemptId);
+            $bill = $attempt?->financeBill;
+
+            if (! $bill) {
+                return;
+            }
+
+            $this->send(
+                'Bukti tagihan siswa menunggu verifikasi',
+                implode(' · ', array_filter([$bill->student?->name, $bill->tenant?->name, RupiahFormatter::format((int) $attempt->grossAmount())])),
+                StudentPaymentVerificationResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                category: 'payment',
+            );
+        });
+    }
+
+    public function withdrawalRequested(string $withdrawalId): void
+    {
+        DB::afterCommit(function () use ($withdrawalId): void {
+            $withdrawal = SsbWithdrawal::query()->with('tenant')->find($withdrawalId);
+
+            if (! $withdrawal) {
+                return;
+            }
+
+            $this->send(
+                'Penarikan dana menunggu transfer',
+                implode(' · ', array_filter([$withdrawal->tenant?->name, RupiahFormatter::format((int) $withdrawal->amount), $withdrawal->bank_name])),
+                SsbWithdrawalResource::getUrl('index', ['tab' => 'requested'], isAbsolute: false, panel: 'platform'),
+                category: 'withdrawal',
+            );
+        });
+    }
+
+    public function tenantApplicationSubmitted(string $applicationId): void
+    {
+        DB::afterCommit(function () use ($applicationId): void {
+            $application = TenantApplication::query()->find($applicationId);
+
+            if (! $application) {
+                return;
+            }
+
+            $this->send(
+                'Pendaftaran SSB baru menunggu peninjauan',
+                implode(' · ', array_filter([$application->academy_name, $application->city, $application->contact_name])),
+                TenantApplicationResource::getUrl('index', isAbsolute: false, panel: 'platform'),
+                category: 'application',
+            );
+        });
+    }
+
+    private function send(string $title, string $body, string $url, string $category): void
+    {
+        foreach (PlatformUser::query()->where('is_active', true)->lazyById() as $recipient) {
+            Notification::make()
+                ->title($title)
+                ->body($body)
+                ->status('warning')
+                ->viewData(['category' => $category])
+                ->actions([
+                    Action::make('open')
+                        ->label('Buka')
+                        ->url($url)
+                        ->button(),
+                ])
+                ->sendToDatabase($recipient);
+        }
+    }
+}

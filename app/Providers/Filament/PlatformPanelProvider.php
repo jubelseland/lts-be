@@ -11,11 +11,13 @@ use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
 use App\Filament\Platform\Pages\PaymentFeeConfiguration;
 use App\Filament\Platform\Pages\WalletReconciliation;
+use App\Livewire\PlatformDatabaseNotifications;
 use App\Services\LtsTenantImpersonationService;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
+use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\UserMenuPosition;
 use Filament\Http\Middleware\Authenticate;
@@ -57,6 +59,12 @@ class PlatformPanelProvider extends PanelProvider
             ->sidebarWidth('18rem')
             ->collapsedSidebarWidth('4rem')
             ->globalSearch(position: GlobalSearchPosition::Sidebar)
+            ->databaseNotifications(
+                livewireComponent: PlatformDatabaseNotifications::class,
+                isLazy: false,
+                position: DatabaseNotificationsPosition::Topbar,
+            )
+            ->databaseNotificationsPolling('30s')
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn (): string => view('filament.ssb.page-toolbar')->render(),

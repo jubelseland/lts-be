@@ -219,6 +219,12 @@
                             <span x-show="item.icon === 'application'" x-cloak>
                                 <x-filament::icon icon="heroicon-o-building-office-2" class="h-5 w-5" />
                             </span>
+                            <span x-show="item.icon === 'subscription'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-cube" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'withdrawal'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-arrow-up-tray" class="h-5 w-5" />
+                            </span>
                             <span x-show="item.icon === 'default'" x-cloak>
                                 <x-filament::icon icon="heroicon-o-bell" class="h-5 w-5" />
                             </span>

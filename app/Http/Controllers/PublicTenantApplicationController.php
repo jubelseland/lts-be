@@ -8,6 +8,7 @@ use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
 use App\Services\LtsWorkflowNotificationService;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\PlatformWorkflowNotificationService;
 use App\Services\SubscriptionService;
 use App\Services\TenantSubdomainRegistry;
 use Illuminate\Http\JsonResponse;
@@ -118,6 +119,7 @@ class PublicTenantApplicationController extends Controller
         ]);
 
         app(LtsWorkflowNotificationService::class)->tenantApplicationSubmitted((string) $application->getKey());
+        app(PlatformWorkflowNotificationService::class)->tenantApplicationSubmitted((string) $application->getKey());
 
         return to_route('tenant-applications.submitted')->with('submitted_email', $validated['email']);
     }
