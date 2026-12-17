@@ -4,7 +4,7 @@ namespace App\Filament\Lts\Resources\Tenants\Schemas;
 
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\TenantSubdomainRegistry;
+use App\Services\TenantSlugRegistry;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -31,20 +31,20 @@ class TenantForm
                         TextInput::make('short_name')
                             ->label('Nama singkat')
                             ->maxLength(80),
-                        TextInput::make('subdomain')
-                            ->label('Subdomain portal')
+                        TextInput::make('slug')
+                            ->label('Alamat halaman SSB (slug)')
                             ->required()
                             ->maxLength(63)
                             ->regex('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/')
-                            ->helperText('Alamat portal: subdomain.' . config('tenancy.base_domain'))
+                            ->helperText('Alamat halaman: ' . url('/ssb') . '/slug')
                             ->rules([
                                 function (?Model $record): Closure {
                                     return function (string $attribute, mixed $value, Closure $fail) use ($record): void {
-                                        if (! app(TenantSubdomainRegistry::class)->isAvailableForProvisioning(
+                                        if (! app(TenantSlugRegistry::class)->isAvailableForProvisioning(
                                             (string) $value,
                                             $record instanceof Tenant ? (string) $record->getKey() : null,
                                         )) {
-                                            $fail('Subdomain sudah dipakai SSB lain atau masih menunggu persetujuan.');
+                                            $fail('Slug sudah dipakai SSB lain atau masih menunggu persetujuan.');
                                         }
                                     };
                                 },

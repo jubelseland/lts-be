@@ -24,7 +24,6 @@ class DevelopmentSecondTenantSeeder extends Seeder
             ['slug' => env('SSB_DEV_SECOND_TENANT_SLUG', 'development-alt')],
             [
                 'name' => env('SSB_DEV_SECOND_TENANT_NAME', 'SSB Tunas Cakrawala Bandung'),
-                'subdomain' => env('SSB_DEV_SECOND_TENANT_SUBDOMAIN', 'tunas-cakrawala'),
                 'academy_code' => 'SSB-TCB-2018',
                 'owner_name' => 'Fajar Nugraha',
                 'founded_at' => '2018-06-12',

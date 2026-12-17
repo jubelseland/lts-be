@@ -3,70 +3,55 @@
 namespace App\Http\Controllers;
 
 use App\Enums\CmsPublicationStatus;
+use App\Http\Requests\StorePublicStudentRegistrationRequest;
 use App\Models\Tenant;
 use App\Services\PublicStudentRegistrationQuota;
 use App\Services\PublicStudentRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PublicStudentRegistrationController extends Controller
 {
-    public function create(string $tenantIdentifier): View | RedirectResponse
+    public function create(string $slug): View
     {
-        $tenant = $this->openTenant($tenantIdentifier);
-
-        if (! request()->routeIs('tenant-portal.*')) {
-            return redirect()->route('tenant-portal.registration.create', ['subdomain' => $tenant->subdomain], 301);
-        }
+        $tenant = $this->openTenant($slug);
 
         return view('student-registration', compact('tenant'));
     }
 
-    public function store(Request $request, string $tenantIdentifier, PublicStudentRegistrationService $registrationService): RedirectResponse
+    public function store(StorePublicStudentRegistrationRequest $request, string $slug, PublicStudentRegistrationService $registrationService): RedirectResponse
     {
-        $tenant = $this->openTenant($tenantIdentifier);
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
-            'birth_date' => ['required', 'date', 'before:today'],
-            'gender' => ['required', Rule::in(['male', 'female'])],
-            'address' => ['nullable', 'string', 'max:2000'],
-            'guardian_name' => ['required', 'string', 'max:150'],
-            'guardian_relation' => ['required', Rule::in(['father', 'mother', 'guardian', 'other'])],
-            'guardian_phone' => ['required', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:150'],
-            'consent' => ['accepted'],
-        ], [
-            'consent.accepted' => 'Persetujuan orang tua atau wali wajib diberikan untuk melanjutkan.',
-        ]);
+        $tenant = $this->openTenant($slug);
+        $data = $request->validated();
 
         $student = $registrationService->register($tenant, $data);
 
         return redirect()
-            ->route('tenant-portal.registration.success', ['subdomain' => $tenant->subdomain])
+            ->route('ssb.registration.success', ['slug' => $tenant->slug])
             ->with('student_registration_confirmation', [
                 'reference' => $student->student_code,
                 'email' => $data['email'] ?? null,
+                'phone' => $data['guardian_phone'],
                 'tenant_name' => $tenant->name,
             ]);
     }
 
-    public function success(string $tenantIdentifier, Request $request): View | RedirectResponse
+    public function success(string $slug, Request $request): View | RedirectResponse
     {
-        $tenant = $this->publishedTenant($tenantIdentifier);
+        $tenant = $this->publishedTenant($slug);
         $confirmation = $request->session()->get('student_registration_confirmation');
 
         if (! is_array($confirmation)) {
-            return redirect()->route('tenant-portal.registration.create', ['subdomain' => $tenant->subdomain]);
+            return redirect()->route('ssb.registration.create', ['slug' => $tenant->slug]);
         }
 
         return view('student-registration-success', compact('tenant', 'confirmation'));
     }
 
-    private function openTenant(string $tenantIdentifier): Tenant
+    private function openTenant(string $slug): Tenant
     {
-        $tenant = $this->publishedTenant($tenantIdentifier);
+        $tenant = $this->publishedTenant($slug);
         $profile = $tenant->cmsProfile;
 
         abort_unless(
@@ -77,16 +62,11 @@ class PublicStudentRegistrationController extends Controller
         return $tenant;
     }
 
-    private function publishedTenant(string $tenantIdentifier): Tenant
+    private function publishedTenant(string $slug): Tenant
     {
-        $tenantQuery = Tenant::query()->where('status', 'active');
-        if (request()->routeIs('tenant-portal.*')) {
-            $tenantQuery->where('subdomain', strtolower(trim($tenantIdentifier)));
-        } else {
-            $tenantQuery->where('slug', strtolower(trim($tenantIdentifier)));
-        }
-
-        $tenant = $tenantQuery
+        $tenant = Tenant::query()
+            ->where('status', 'active')
+            ->where('slug', strtolower(trim($slug)))
             ->with('cmsProfile')
             ->firstOrFail();
         $profile = $tenant->cmsProfile;

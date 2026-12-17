@@ -256,6 +256,45 @@ test('student edit is available with the same account options as create', functi
         ->assertSee('Buat akun pengguna baru');
 });
 
+test('activating an accepted student shows the username and birth date password', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'username' => '021226ABC123',
+        'password' => '021226',
+        'is_active' => false,
+    ]);
+    $account->roles()->attach(Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'siswa')
+        ->value('id'));
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+        'birth_date' => '2026-12-02',
+        'registration_status' => 'accepted',
+        'player_status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertSee('021226ABC123')
+        ->assertSee('021226 (tanggal lahir, format DDMMYY)')
+        ->assertSee('Menunggu aktivasi pemain');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableAction('activate', $student)
+        ->assertNotified('Pemain diaktifkan');
+
+    expect($account->fresh()->is_active)->toBeTrue();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertSee('Aktif');
+});
+
 test('student edit keeps the currently linked account visible even when its legacy role is missing', function (): void {
     $account = User::factory()->create([
         'tenant_id' => $this->tenant->id,

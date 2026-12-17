@@ -20,7 +20,7 @@ class TenantApplication extends Model
     protected $fillable = [
         'tenant_id',
         'academy_name',
-        'subdomain',
+        'slug',
         'contact_name',
         'email',
         'phone',

@@ -13,7 +13,6 @@ class BootstrapTenantSeeder extends Seeder
             ['slug' => 'development'],
             [
                 'name' => 'Development Tenant',
-                'subdomain' => 'development',
                 'address' => null,
                 'phone' => null,
                 'email' => null,

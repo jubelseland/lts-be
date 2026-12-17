@@ -6,34 +6,28 @@ use App\Models\Tenant;
 use App\Models\TenantApplication;
 use Illuminate\Support\Str;
 
-class TenantSubdomainRegistry
+class TenantSlugRegistry
 {
-    /** @var list<string> */
-    private const RESERVED = [
-        'admin', 'api', 'app', 'assets', 'auth', 'billing', 'cdn', 'dashboard', 'ftp', 'help',
-        'lts', 'mail', 'media', 'ns1', 'ns2', 'portal', 'status', 'static', 'support', 'www',
-    ];
-
-    public function normalize(string $subdomain): string
+    public function normalize(string $slug): string
     {
-        return Str::lower(trim($subdomain));
+        return Str::lower(trim($slug));
     }
 
-    public function isValid(string $subdomain): bool
+    public function isValid(string $slug): bool
     {
-        return preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/', $subdomain) === 1;
+        return preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/', $slug) === 1;
     }
 
-    public function isAvailable(string $subdomain, ?string $exceptTenantId = null): bool
+    public function isAvailable(string $slug, ?string $exceptTenantId = null): bool
     {
-        $subdomain = $this->normalize($subdomain);
+        $slug = $this->normalize($slug);
 
-        if (! $this->isValid($subdomain) || in_array($subdomain, self::RESERVED, true)) {
+        if (! $this->isValid($slug)) {
             return false;
         }
 
         $tenantExists = Tenant::query()
-            ->where('subdomain', $subdomain)
+            ->where('slug', $slug)
             ->when($exceptTenantId !== null, fn ($query) => $query->where('id', '<>', $exceptTenantId))
             ->exists();
 
@@ -42,28 +36,28 @@ class TenantSubdomainRegistry
         }
 
         return ! TenantApplication::query()
-            ->where('subdomain', $subdomain)
+            ->where('slug', $slug)
             ->whereIn('status', [TenantApplication::STATUS_PENDING, TenantApplication::STATUS_APPROVED])
             ->exists();
     }
 
     public function isAvailableForProvisioning(
-        string $subdomain,
+        string $slug,
         ?string $exceptTenantId = null,
         ?string $exceptApplicationId = null,
     ): bool {
-        $subdomain = $this->normalize($subdomain);
+        $slug = $this->normalize($slug);
 
-        if (! $this->isValid($subdomain) || in_array($subdomain, self::RESERVED, true)) {
+        if (! $this->isValid($slug)) {
             return false;
         }
 
         return ! Tenant::query()
-            ->where('subdomain', $subdomain)
+            ->where('slug', $slug)
             ->when($exceptTenantId !== null, fn ($query) => $query->where('id', '<>', $exceptTenantId))
             ->exists()
             && ! TenantApplication::query()
-                ->where('subdomain', $subdomain)
+                ->where('slug', $slug)
                 ->where('status', TenantApplication::STATUS_PENDING)
                 ->when($exceptApplicationId !== null, fn ($query) => $query->where('id', '<>', $exceptApplicationId))
                 ->exists();

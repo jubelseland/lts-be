@@ -33,8 +33,8 @@ class TenantsTable
                     ->searchable()
                     ->sortable()
                     ->weight('bold')
-                    ->description(fn (Tenant $record): ?string => filled($record->subdomain)
-                        ? $record->subdomain . '.' . config('tenancy.base_domain')
+                    ->description(fn (Tenant $record): ?string => filled($record->slug)
+                        ? route('ssb.detail', ['slug' => $record->slug], false)
                         : null)
                     ->wrap(),
                 TextColumn::make('zone.name')

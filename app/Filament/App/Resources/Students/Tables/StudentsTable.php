@@ -7,6 +7,7 @@ use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\StudentAge;
+use App\Support\StudentLoginCredentials;
 use App\Support\StudentPhotoStorage;
 use App\Support\StudentValueLabel;
 use Filament\Actions\Action;
@@ -225,6 +226,18 @@ class StudentsTable
                     ->action(function (Student $record, Component $livewire): void {
                         abort_unless(static::can('student.activate', $record), 403);
                         $record->update(['player_status' => 'active']);
+
+                        $credentials = StudentLoginCredentials::for($record);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Pemain diaktifkan')
+                            ->body($credentials === null
+                                ? 'Siswa belum memiliki akun login.'
+                                : 'Username: ' . $credentials['username'] . ' | Kata sandi: ' . ($credentials['password'] ?? 'sudah diubah'))
+                            ->persistent()
+                            ->send();
+
                         $livewire->dispatch('student-summary-updated');
                     }),
                 Action::make('setInactive')

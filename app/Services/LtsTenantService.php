@@ -27,7 +27,6 @@ class LtsTenantService
 {
     public function __construct(
         private readonly TenantSystemRoleProvisioner $roleProvisioner,
-        private readonly LocalTenantDomainRegistrar $localDomainRegistrar,
         private readonly LtsTenantAdminAccountService $adminAccountService,
     ) {}
 
@@ -35,14 +34,14 @@ class LtsTenantService
     public function create(array $data, LtsUser | PlatformUser $actor): Tenant
     {
         $name = trim((string) ($data['name'] ?? ''));
-        $subdomain = Str::lower(trim((string) ($data['subdomain'] ?? '')));
+        $slug = Str::lower(trim((string) ($data['slug'] ?? '')));
 
         if ($name === '') {
             throw ValidationException::withMessages(['name' => 'Nama SSB wajib diisi.']);
         }
 
-        if (! app(TenantSubdomainRegistry::class)->isAvailableForProvisioning($subdomain)) {
-            throw ValidationException::withMessages(['subdomain' => 'Subdomain sudah dipakai SSB lain atau masih menunggu persetujuan.']);
+        if (! app(TenantSlugRegistry::class)->isAvailableForProvisioning($slug)) {
+            throw ValidationException::withMessages(['slug' => 'Slug tidak valid, sudah dipakai SSB lain, atau masih menunggu persetujuan.']);
         }
 
         $adminName = trim((string) ($data['admin_name'] ?? ''));
@@ -68,7 +67,7 @@ class LtsTenantService
             }
         }
 
-        $tenant = DB::transaction(function () use ($data, $name, $subdomain): Tenant {
+        $tenant = DB::transaction(function () use ($data, $name, $slug): Tenant {
             if (Permission::query()->doesntExist()) {
                 app(PermissionSeeder::class)->run();
             }
@@ -78,8 +77,7 @@ class LtsTenantService
                 'short_name' => filled($data['short_name'] ?? null)
                     ? trim((string) $data['short_name'])
                     : Str::limit($name, 80, ''),
-                'slug' => $this->uniqueSlug($subdomain !== '' ? $subdomain : $name),
-                'subdomain' => $subdomain,
+                'slug' => $slug,
                 'status' => (string) ($data['status'] ?? 'active'),
                 'academy_code' => filled($data['academy_code'] ?? null) ? trim((string) $data['academy_code']) : null,
                 'owner_name' => filled($data['owner_name'] ?? null) ? trim((string) $data['owner_name']) : null,
@@ -121,13 +119,11 @@ class LtsTenantService
             ], $actor);
         }
 
-        $this->localDomainRegistrar->register((string) $tenant->subdomain);
-
         Log::notice('Operator created SSB tenant.', [
             'operator_id' => (string) $actor->getKey(),
             'operator_type' => $actor->getMorphClass(),
             'tenant_id' => (string) $tenant->getKey(),
-            'subdomain' => $tenant->subdomain,
+            'slug' => $tenant->slug,
         ]);
 
         return $tenant;
@@ -206,19 +202,5 @@ class LtsTenantService
             || (Schema::hasTable('finance_bills') && DB::table('finance_bills')->where('tenant_id', $tenantId)->exists())
             || (Schema::hasTable('tournaments') && DB::table('tournaments')->where('tenant_id', $tenantId)->exists())
             || (Schema::hasTable('marketplace_orders') && DB::table('marketplace_orders')->where('tenant_id', $tenantId)->exists());
-    }
-
-    private function uniqueSlug(string $source): string
-    {
-        $base = Str::slug($source) ?: 'ssb';
-        $slug = $base;
-        $counter = 2;
-
-        while (Tenant::query()->where('slug', $slug)->exists()) {
-            $slug = "{$base}-{$counter}";
-            $counter++;
-        }
-
-        return $slug;
     }
 }

@@ -1,5 +1,12 @@
 @extends('layouts.marketing')
 
+@section('page_preloads')
+    @if ($banners->isEmpty())
+        <link rel="preload" href="{{ asset('images/lts/bg.webp') }}" as="image" fetchpriority="high">
+        <link rel="preload" href="{{ asset('images/lts/lts-player.webp') }}" as="image">
+    @endif
+@endsection
+
 @section('content')
     <x-marketing.header />
 

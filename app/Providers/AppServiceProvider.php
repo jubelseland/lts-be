@@ -6,8 +6,8 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Contracts\BtnInboundInquiryAuthenticator;
 use App\Contracts\BtnInboundPaymentAuthenticator;
 use App\Http\Responses\UnifiedLogoutResponse;
-use App\Models\LtsTenantActionAudit;
 use App\Models\LtsDatabaseNotification;
+use App\Models\LtsTenantActionAudit;
 use App\Models\Notification;
 use App\Models\PlatformDatabaseNotification;
 use App\Models\User;
@@ -117,6 +117,22 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('ppdb-public', function (Request $request): Limit {
             return Limit::perMinute(20)->by($request->ip());
+        });
+
+        RateLimiter::for('tenant-application-page', function (Request $request): Limit {
+            return Limit::perMinute(60)->by($request->ip());
+        });
+
+        RateLimiter::for('tenant-application-regions', function (Request $request): Limit {
+            return Limit::perMinute(120)->by($request->ip());
+        });
+
+        RateLimiter::for('tenant-application-slug-check', function (Request $request): Limit {
+            return Limit::perMinute(90)->by($request->ip());
+        });
+
+        RateLimiter::for('tenant-application-submit', function (Request $request): Limit {
+            return Limit::perMinute(10)->by($request->ip());
         });
 
         if (app()->environment('production')) {

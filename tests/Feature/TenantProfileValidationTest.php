@@ -272,3 +272,14 @@ it('validates receiving account giro fields and paired completeness', function (
         ->assertHasFormErrors(['giro_account_number'])
         ->assertNotified('Gagal menyimpan Rekening Penerimaan');
 });
+
+it('tells the SSB admin that location 1 becomes the main location shown on the public SSB page', function (): void {
+    $tenant = Tenant::factory()->create();
+    $this->actingAs(createTenantAdminForProfileValidation($tenant));
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    Livewire::test(TenantProfile::class)
+        ->assertSee('Titik Lokasi 1 adalah lokasi utama SSB')
+        ->assertSee('ditampilkan pada peta di halaman detail SSB');
+});

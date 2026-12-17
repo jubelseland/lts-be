@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\OperatorPushTokenController;
 use App\Http\Controllers\CompetitionPaymentProofDownloadController;
 use App\Http\Controllers\EmployeeAttendanceExportController;
 use App\Http\Controllers\EmployeeExportController;
@@ -23,6 +22,7 @@ use App\Http\Controllers\LtsTenantImpersonationStartController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OperatorPushTokenController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
 use App\Http\Controllers\PublicCmsController;
@@ -30,8 +30,10 @@ use App\Http\Controllers\PublicCompetitionController;
 use App\Http\Controllers\PublicMatchController;
 use App\Http\Controllers\PublicStudentRegistrationController;
 use App\Http\Controllers\PublicTenantApplicationController;
+use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
 use App\Http\Controllers\SquadStudentImportTemplateController;
@@ -49,29 +51,21 @@ use App\Http\Middleware\RecordLtsTenantActions;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('/robots.txt', RobotsTxtController::class)->name('robots');
 Route::get('/gabung-ssb', [PublicTenantApplicationController::class, 'create'])
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:tenant-application-page')
     ->name('tenant-applications.create');
 Route::get('/gabung-ssb/wilayah/{level}', [PublicTenantApplicationController::class, 'regions'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:tenant-application-regions')
     ->name('tenant-applications.regions');
 Route::post('/gabung-ssb', [PublicTenantApplicationController::class, 'store'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:tenant-application-submit')
     ->name('tenant-applications.store');
-Route::get('/gabung-ssb/cek-subdomain', [PublicTenantApplicationController::class, 'checkSubdomainAvailability'])
-    ->middleware('throttle:30,1')
-    ->name('tenant-applications.subdomains.available');
+Route::get('/gabung-ssb/cek-slug', [PublicTenantApplicationController::class, 'checkSlugAvailability'])
+    ->middleware('throttle:tenant-application-slug-check')
+    ->name('tenant-applications.slugs.available');
 Route::get('/gabung-ssb/terkirim', [PublicTenantApplicationController::class, 'submitted'])->name('tenant-applications.submitted');
-
-Route::domain('{subdomain}.' . config('tenancy.base_domain'))
-    ->name('tenant-portal.')
-    ->group(function (): void {
-        Route::get('/', [HomeController::class, 'showSsb'])->where('subdomain', '[a-z0-9-]+')->name('show');
-        Route::post('/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('reviews.store');
-        Route::get('/pendaftaran', [PublicStudentRegistrationController::class, 'create'])->name('registration.create');
-        Route::post('/pendaftaran', [PublicStudentRegistrationController::class, 'store'])->middleware('throttle:6,1')->name('registration.store');
-        Route::get('/pendaftaran/selesai', [PublicStudentRegistrationController::class, 'success'])->name('registration.success');
-    });
 
 Route::get('/ssb/{slug}', [HomeController::class, 'showSsb'])->name('ssb.detail');
 Route::post('/ssb/{slug}/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('ssb.reviews.store');

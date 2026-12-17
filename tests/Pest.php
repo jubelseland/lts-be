@@ -67,7 +67,7 @@ function validTenantApplicationPayload(array $overrides = []): array
 {
     return array_merge([
         'academy_name' => 'SSB Garuda Muda',
-        'subdomain' => 'garuda-muda',
+        'slug' => 'garuda-muda',
         'contact_name' => 'Budi Santoso',
         'email' => 'budi@garudamuda.example',
         'phone' => '+6281234567890',
