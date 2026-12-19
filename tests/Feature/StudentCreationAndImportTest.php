@@ -10,6 +10,7 @@ use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications as NotificationsComponent;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -254,6 +255,172 @@ test('student edit is available with the same account options as create', functi
         ->assertSee('Simpan tanpa akun pengguna')
         ->assertSee('Hubungkan akun siswa yang sudah ada')
         ->assertSee('Buat akun pengguna baru');
+});
+
+test('activating an accepted student shows the username and birth date password', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $account = User::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'username' => '021226ABC123',
+        'password' => '021226',
+        'is_active' => false,
+    ]);
+    $account->roles()->attach(Role::query()
+        ->where('tenant_id', $this->tenant->id)
+        ->where('code', 'siswa')
+        ->value('id'));
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $account->id,
+        'birth_date' => '2026-12-02',
+        'registration_status' => 'accepted',
+        'player_status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertSee('021226ABC123')
+        ->assertSee('021226 (tanggal lahir, format DDMMYY)')
+        ->assertSee('Menunggu aktivasi pemain');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableAction('activate', $student)
+        ->assertNotified('Pemain diaktifkan');
+
+    expect($account->fresh()->is_active)->toBeTrue();
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->id])
+        ->assertSee('Aktif');
+});
+
+test('student list bulk registration actions follow the registration steps', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $submitted = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'pending',
+    ]);
+    $underReview = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'under_review',
+        'player_status' => 'pending',
+    ]);
+    $accepted = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'accepted',
+        'player_status' => 'pending',
+    ]);
+
+    $list = Livewire::actingAs($this->admin)->test(ManageStudents::class);
+    $html = $list->html();
+
+    $keysFor = function (string $label) use ($html): string {
+        preg_match('/x-show="([^"]*)"[^>]*>\s*(?:<[^>]+>\s*)*' . preg_quote($label, '/') . '/s', $html, $matches);
+
+        return $matches[1] ?? '';
+    };
+
+    expect($keysFor('Review pendaftaran terpilih'))->toContain((string) $submitted->getKey())
+        ->not->toContain((string) $underReview->getKey())
+        ->and($keysFor('Terima pendaftaran terpilih'))->toContain((string) $underReview->getKey())
+        ->not->toContain((string) $accepted->getKey())
+        ->and($keysFor('Aktifkan pemain terpilih'))->toContain((string) $accepted->getKey())
+        ->not->toContain((string) $submitted->getKey());
+
+    $list
+        ->assertTableBulkActionExists('reviewRegistrations')
+        ->assertTableBulkActionExists('acceptRegistrations')
+        ->assertTableBulkActionExists('rejectRegistrations')
+        ->callTableBulkAction('reviewRegistrations', collect([$submitted, $underReview, $accepted]))
+        ->assertNotified('Mereview 1 dari 3 siswa');
+
+    expect($submitted->refresh()->registration_status)->toBe('under_review');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('acceptRegistrations', collect([$submitted, $underReview, $accepted]))
+        ->assertNotified('Menerima 2 dari 3 siswa');
+
+    expect($submitted->refresh()->registration_status)->toBe('accepted')
+        ->and($underReview->refresh()->registration_status)->toBe('accepted');
+
+    $toReject = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'pending',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('rejectRegistrations', collect([$toReject, $accepted]))
+        ->assertNotified('Menolak 1 dari 2 siswa');
+
+    expect($toReject->refresh()->registration_status)->toBe('rejected')
+        ->and($accepted->refresh()->registration_status)->toBe('accepted');
+});
+
+test('student list shows new statuses and refreshed bulk actions right after a bulk action without reload', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'registration_status' => 'submitted',
+        'player_status' => 'pending',
+    ]);
+
+    $list = Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->assertTableColumnStateSet('registration_status', 'submitted', $student)
+        ->mountTableBulkAction('acceptRegistrations', [$student->getKey()])
+        ->callMountedTableBulkAction()
+        ->assertTableColumnStateSet('registration_status', 'accepted', $student);
+
+    $html = $list->html();
+    preg_match('/x-show="([^"]*)"[^>]*>\s*(?:<[^>]+>\s*)*Aktifkan pemain terpilih/s', $html, $activate);
+    preg_match('/x-show="([^"]*)"[^>]*>\s*(?:<[^>]+>\s*)*Terima pendaftaran terpilih/s', $html, $accept);
+
+    expect($activate[1] ?? '')->toContain((string) $student->getKey())
+        ->and($accept[1] ?? '')->not->toContain((string) $student->getKey())
+        ->and($html)->not->toContain('x-cloak="true"');
+});
+
+test('bulk activating students lists each username and birth date password', function (): void {
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    $students = collect(['020126', '030226'])->map(function (string $password, int $index): Student {
+        $account = User::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'username' => 'bulk_siswa' . $index,
+            'password' => $password,
+            'is_active' => false,
+        ]);
+
+        return Student::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $account->id,
+            'name' => 'Siswa Massal ' . $index,
+            'birth_date' => $index === 0 ? '2026-01-02' : '2026-02-03',
+            'registration_status' => 'accepted',
+            'player_status' => 'pending',
+        ]);
+    });
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageStudents::class)
+        ->callTableBulkAction('activateStudents', $students);
+
+    $notifications = new NotificationsComponent;
+    $notifications->mount();
+    $body = (string) $notifications->notifications->first()?->getBody();
+
+    expect($body)
+        ->toContain('Siswa Massal 0 — Username: bulk_siswa0 | Kata sandi: 020126')
+        ->toContain('Siswa Massal 1 — Username: bulk_siswa1 | Kata sandi: 030226')
+        ->and($students->every(fn (Student $student): bool => $student->user()->first()->is_active))->toBeTrue();
 });
 
 test('student edit keeps the currently linked account visible even when its legacy role is missing', function (): void {

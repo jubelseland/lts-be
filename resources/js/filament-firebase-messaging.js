@@ -244,7 +244,7 @@ const handleNotificationData = (data, { playSound = false } = {}) => {
 
     if (data.destination && window.FilamentNotificationAction) {
         try {
-            const destination = new URL(data.destination, window.location.origin)
+            const destination = new URL(data.open_url ?? data.destination, window.location.origin)
 
             if (destination.origin === window.location.origin) {
                 notification.actions([
@@ -289,14 +289,42 @@ if ('serviceWorker' in navigator) {
     })
 }
 
-/** The button only asks to turn push on, so it disappears once this browser receives it. */
-const setEnableButtonState = ({ visible }) => {
+/**
+ * The button asks to turn push on and disappears once this browser receives it.
+ * When the browser blocks notifications it stays, so the user can learn why nothing arrives.
+ */
+const setEnableButtonState = ({ visible, blocked = false }) => {
     if (!enableButton) {
         return
     }
 
     enableButton.hidden = !visible
     enableButton.disabled = false
+
+    if (blocked) {
+        enableButton.dataset.pushState = 'blocked'
+        enableButton.title = 'Notifikasi diblokir browser. Klik untuk melihat cara mengaktifkan.'
+        enableButton.setAttribute('aria-label', enableButton.title)
+
+        return
+    }
+
+    delete enableButton.dataset.pushState
+    enableButton.title = 'Aktifkan notifikasi browser'
+    enableButton.setAttribute('aria-label', 'Aktifkan notifikasi browser')
+}
+
+const explainBlockedNotifications = () => {
+    if (typeof window.FilamentNotification !== 'function') {
+        return
+    }
+
+    new window.FilamentNotification()
+        .title('Notifikasi diblokir browser')
+        .body('Klik ikon gembok di sebelah alamat situs, ubah Notifikasi menjadi Izinkan, lalu muat ulang halaman ini.')
+        .warning()
+        .persistent()
+        .send()
 }
 
 const confirmPushEnabled = () => {
@@ -455,7 +483,7 @@ const registerFid = async (requestPermission = false) => {
     }
 
     if (Notification.permission === 'denied') {
-        setEnableButtonState({ visible: false })
+        setEnableButtonState({ visible: true, blocked: true })
         return
     }
 
@@ -463,7 +491,7 @@ const registerFid = async (requestPermission = false) => {
         const permission = await Notification.requestPermission()
 
         if (permission === 'denied') {
-            setEnableButtonState({ visible: false })
+            setEnableButtonState({ visible: true, blocked: true })
             return
         }
 
@@ -510,6 +538,12 @@ const initialize = async () => {
         return
     }
 
+    if (Notification.permission === 'denied') {
+        setEnableButtonState({ visible: true, blocked: true })
+
+        return
+    }
+
     if (Notification.permission === 'default') {
         setEnableButtonState({ visible: true })
     }
@@ -539,6 +573,12 @@ initialize().catch((error) => {
 
 if (enableButton) {
     enableButton.addEventListener('click', async () => {
+        if (Notification.permission === 'denied') {
+            explainBlockedNotifications()
+
+            return
+        }
+
         enableButton.disabled = true
         justEnabled = true
         const audioUnlock = unlockNotificationAudio()

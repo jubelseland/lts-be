@@ -516,6 +516,81 @@ test('firebase messaging sends new registrations using the FID target field', fu
         ->and($pwaPayload['message']['data']['client_type'])->toBe(UserPushToken::CLIENT_PWA);
 });
 
+test('announcement push body is plain text even though the announcement is rich text', function (string $html, string $expectedBody): void {
+    config()->set('services.firebase.enabled', true);
+    config()->set('services.firebase.project_id', 'test-project');
+
+    $history = [];
+    $handler = HandlerStack::create(new MockHandler([
+        new Response(200, [], '{"name":"projects/test-project/messages/1"}'),
+    ]));
+    $handler->push(Middleware::history($history));
+    $credentials = new class implements FetchAuthTokenInterface
+    {
+        public function fetchAuthToken(?callable $httpHandler = null): array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+
+        public function getCacheKey(): string
+        {
+            return 'test-cache-key';
+        }
+
+        public function getLastReceivedToken(): ?array
+        {
+            return ['access_token' => 'test-access-token'];
+        }
+    };
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'announcement',
+        'title' => ['id' => 'Pengumuman'],
+        'message' => ['id' => $html],
+    ]);
+    $registration = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'token' => null,
+        'firebase_installation_id' => 'test-announcement-fid',
+        'client_type' => UserPushToken::CLIENT_PWA,
+    ]);
+
+    (new FirebaseMessagingService(
+        app(NotificationDestinationResolver::class),
+        new Client(['handler' => $handler]),
+        $credentials,
+    ))->send($notification, $registration);
+
+    $payload = json_decode((string) $history[0]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($payload['message']['data']['body'])->toBe($expectedBody);
+})->with([
+    'paragraph' => ['<p>Latihan <strong>libur</strong> hari ini</p>', 'Latihan libur hari ini'],
+    'separate blocks keep a space between them' => ['<p>Latihan libur.</p><p>Bawa jersey.</p>', 'Latihan libur. Bawa jersey.'],
+    'line breaks and list items' => ['<p>Bawa:<br>sepatu</p><ul><li>botol</li><li>handuk</li></ul>', 'Bawa: sepatu botol handuk'],
+    'html entities are decoded' => ['<p>Putra &amp; Putri&nbsp;U12</p>', 'Putra & Putri U12'],
+    'only markup falls back to the default text' => ['<p><br></p>', 'Anda memiliki notifikasi baru.'],
+]);
+
+test('long announcement push body is trimmed after the markup is removed', function (): void {
+    config()->set('services.firebase.enabled', true);
+
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $notification = Notification::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $user->id,
+        'type' => 'announcement',
+        'message' => ['id' => '<p>' . str_repeat('a', 400) . '</p>'],
+    ]);
+    $body = (new ReflectionMethod(FirebaseMessagingService::class, 'safeBody'))
+        ->invoke(app(FirebaseMessagingService::class), $notification);
+
+    expect($body)->toBe(str_repeat('a', 160) . '...');
+});
+
 test('unregistered FID responses deactivate the registration', function (): void {
     config()->set('services.firebase.enabled', true);
     config()->set('services.firebase.project_id', 'test-project');
@@ -621,7 +696,7 @@ test('firebase messaging service worker uses the same public runtime config', fu
         ->assertOk()
         ->assertHeader('Content-Type', 'application/javascript; charset=UTF-8')
         ->assertSee('runtime-project', false)
-        ->assertSee('const soundClient = visibleClient ?? clients[0];', false)
+        ->assertSee("const soundClient = candidates.find((client) => client.visibilityState === 'visible') ?? candidates[0];", false)
         ->assertSee('playSound: client === soundClient', false)
         ->assertSee('silent: false', false)
         ->assertDontSee('renotify: true', false)

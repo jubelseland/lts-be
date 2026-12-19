@@ -107,17 +107,17 @@
                                 </div>
 
                                 <div>
-                                    <label for="subdomain" class="mb-2 block text-sm font-bold text-slate-800">Subdomain portal SSB <span class="text-red-600">*</span></label>
+                                    <label for="slug" class="mb-2 block text-sm font-bold text-slate-800">Alamat halaman SSB <span class="text-red-600">*</span></label>
                                     <div class="flex min-h-12 overflow-hidden rounded-xl border border-slate-300 focus-within:border-[#293B91] focus-within:ring-2 focus-within:ring-[#293B91]/10">
-                                        <input id="subdomain" name="subdomain" value="{{ old('subdomain') }}" required maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" class="application-field min-w-0 flex-1 rounded-none border-0 focus:ring-0 @error('subdomain') !border-red-500 @enderror" placeholder="ssb-garuda" data-subdomain-input @error('subdomain') aria-invalid="true" @enderror>
-                                        <span class="inline-flex shrink-0 items-center border-l border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-600">.{{ config('tenancy.base_domain') }}</span>
+                                        <span class="inline-flex shrink-0 items-center border-r border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-600">{{ parse_url(url('/'), PHP_URL_HOST) }}/ssb/</span>
+                                        <input id="slug" name="slug" value="{{ old('slug') }}" required maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" class="application-field min-w-0 flex-1 rounded-none border-0 focus:ring-0 @error('slug') !border-red-500 @enderror" placeholder="ssb-garuda" data-slug-input @error('slug') aria-invalid="true" @enderror>
                                     </div>
-                                    <p class="mt-1.5 text-xs leading-5 text-slate-500">Gunakan huruf kecil, angka, atau tanda hubung. Nama ini menjadi alamat portal SSB Anda.</p>
+                                    <p class="mt-1.5 text-xs leading-5 text-slate-500">Gunakan huruf kecil, angka, atau tanda hubung. Nama ini menjadi alamat halaman SSB Anda.</p>
                                     <div class="mt-2 space-y-1" aria-live="polite">
-                                        <p class="text-sm font-semibold text-slate-600" data-subdomain-feedback role="status"></p>
-                                        <p class="hidden text-xs font-medium text-slate-600" data-subdomain-preview></p>
+                                        <p class="text-sm font-semibold text-slate-600" data-slug-feedback role="status"></p>
+                                        <p class="hidden text-xs font-medium text-slate-600" data-slug-preview></p>
                                     </div>
-                                    @error('subdomain') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
+                                    @error('slug') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
                                 </div>
 
                                 <div>
@@ -389,15 +389,15 @@
         })();
 
         (() => {
-            const input = document.querySelector('[data-subdomain-input]');
+            const input = document.querySelector('[data-slug-input]');
 
             if (!input) {
                 return;
             }
 
-            const feedback = document.querySelector('[data-subdomain-feedback]');
-            const preview = document.querySelector('[data-subdomain-preview]');
-            const endpoint = @js(route('tenant-applications.subdomains.available'));
+            const feedback = document.querySelector('[data-slug-feedback]');
+            const preview = document.querySelector('[data-slug-preview]');
+            const endpoint = @js(route('tenant-applications.slugs.available'));
             let timer = null;
             let controller = null;
 
@@ -414,9 +414,9 @@
                 window.clearTimeout(timer);
                 controller?.abort();
 
-                const subdomain = input.value.trim().toLowerCase();
+                const slug = input.value.trim().toLowerCase();
 
-                if (!feedback || subdomain === '') {
+                if (!feedback || slug === '') {
                     if (feedback) {
                         feedback.textContent = '';
                     }
@@ -426,7 +426,7 @@
                     return;
                 }
 
-                if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)) {
+                if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) {
                     feedback.textContent = 'Format tidak valid. Gunakan 1–63 huruf kecil, angka, atau tanda hubung.';
                     feedback.className = 'mt-1 text-sm font-semibold text-red-700';
                     clearPreview();
@@ -434,14 +434,14 @@
                     return;
                 }
 
-                feedback.textContent = 'Memeriksa ketersediaan subdomain…';
+                feedback.textContent = 'Memeriksa ketersediaan alamat…';
                 feedback.className = 'mt-1 text-sm font-semibold text-slate-600';
                 clearPreview();
 
                 timer = window.setTimeout(async () => {
                     controller = new AbortController();
                     const url = new URL(endpoint, window.location.origin);
-                    url.searchParams.set('subdomain', subdomain);
+                    url.searchParams.set('slug', slug);
 
                     try {
                         const response = await fetch(url, {
@@ -456,17 +456,17 @@
 
                         const result = await response.json();
 
-                        if (input.value.trim().toLowerCase() !== subdomain) {
+                        if (input.value.trim().toLowerCase() !== slug) {
                             return;
                         }
 
                         feedback.textContent = result.available
-                            ? 'Tersedia — subdomain ini bisa digunakan.'
+                            ? 'Tersedia — alamat ini bisa digunakan.'
                             : `Tidak tersedia — ${result.message}`;
                         feedback.className = `mt-1 text-sm font-semibold ${result.available ? 'text-emerald-700' : 'text-red-700'}`;
 
-                        if (preview && result.portal) {
-                            preview.textContent = `Preview alamat portal: ${window.location.protocol}//${result.portal}`;
+                        if (preview && result.url) {
+                            preview.textContent = `Alamat halaman: ${result.url}`;
                             preview.classList.remove('hidden');
                         }
                     } catch (error) {
@@ -500,17 +500,35 @@
             endpoint: @js(route('tenant-applications.regions', ['level' => '__LEVEL__'])),
 
             async init() {
-                if (this.provinceCode) {
-                    this.regencies = await this.load('regencies', 'province_code', this.provinceCode);
+                const saved = {
+                    regency: this.regencyCode,
+                    district: this.districtCode,
+                    village: this.villageCode,
+                };
+
+                if (!this.provinceCode) {
+                    return;
                 }
 
-                if (this.regencyCode) {
-                    this.districts = await this.load('districts', 'regency_code', this.regencyCode);
-                }
+                this.regencyCode = '';
+                this.districtCode = '';
+                this.villageCode = '';
 
-                if (this.districtCode) {
-                    this.villages = await this.load('villages', 'district_code', this.districtCode);
-                }
+                const [regencies, districts, villages] = await Promise.all([
+                    this.load('regencies', 'province_code', this.provinceCode),
+                    this.load('districts', 'regency_code', saved.regency),
+                    this.load('villages', 'district_code', saved.district),
+                ]);
+
+                this.regencies = regencies;
+                this.districts = districts;
+                this.villages = villages;
+
+                await this.$nextTick();
+
+                this.regencyCode = saved.regency;
+                this.districtCode = saved.district;
+                this.villageCode = saved.village;
             },
 
             async load(level, parameter, code) {

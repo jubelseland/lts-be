@@ -1914,6 +1914,10 @@
         color: #0f172a;
     }
 
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-toolbar-action[data-push-state="blocked"] {
+        color: #d97706;
+    }
+
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform) .ssb-help-menu .ssb-toolbar-action {
         color: var(--primary-600);
     }

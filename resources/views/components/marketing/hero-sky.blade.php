@@ -5,6 +5,9 @@
     <img
         src="{{ asset('images/lts/bg.webp') }}"
         alt=""
+        width="1440"
+        height="960"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-bottom md:object-center"
     >
 
@@ -29,6 +32,9 @@
         <img
             src="{{ asset('images/lts/lts-player.webp') }}"
             alt="Pemain Liga TopSkor"
+            width="512"
+            height="512"
+            decoding="async"
             class="h-[360px] sm:h-[440px] md:h-[520px] lg:h-[580px] w-auto object-contain object-bottom drop-shadow-2xl translate-y-2 sm:translate-y-3 md:translate-y-4"
         >
     </div>

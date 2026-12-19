@@ -393,6 +393,42 @@ test('employee attendance accepts either of the two configured locations without
     expect($employee->attendanceEntries()->count())->toBe(1);
 });
 
+test('employee attendance accepts the main SSB location, which is location 1', function (): void {
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'latitude' => -6.2,
+        'longitude' => 106.8,
+        'radius_meters' => 100,
+        'require_selfie' => false,
+        'is_active' => false,
+    ]);
+    TenantLocation::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Lapangan Utama',
+        'slot' => 1,
+        'maps_latitude' => -6.2,
+        'maps_longitude' => 106.8,
+    ]);
+    TenantLocation::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Lapangan Cabang',
+        'slot' => 2,
+        'maps_latitude' => -6.5,
+        'maps_longitude' => 107.2,
+    ]);
+    $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
+    $employee = Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);
+    $customRole = Role::factory()->create(['tenant_id' => $this->tenant->id, 'code' => 'operations_staff', 'is_system' => false]);
+    $customRole->users()->attach($employeeUser->id);
+    $token = $employeeUser->createToken('main-location-attendance')->plainTextToken;
+
+    $this->withToken($token)
+        ->postJson('/api/v1/pwa/employee/attendance/check-in', ['latitude' => -6.2, 'longitude' => 106.8])
+        ->assertOk();
+
+    expect($employee->attendanceEntries()->count())->toBe(1);
+});
+
 test('employee session filters use age class and squad together', function (): void {
     $employeeUser = User::factory()->create(['tenant_id' => $this->tenant->id]);
     Employee::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $employeeUser->id]);

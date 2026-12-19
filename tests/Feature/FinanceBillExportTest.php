@@ -240,7 +240,7 @@ test('finance bill export route is protected and available by name', function ()
 
     auth()->logout();
 
-    $this->get(route('finance-bills.export'))->assertRedirectToRoute('login');
+    $this->get(route('finance-bills.export'))->assertRedirectToRoute('filament.ssb.auth.login');
 });
 
 test('student bills table keeps multiple bills for the same student grouped together', function (): void {

@@ -1,5 +1,12 @@
 @extends('layouts.marketing')
 
+@section('page_preloads')
+    @if ($banners->isEmpty())
+        <link rel="preload" href="{{ asset('images/lts/bg.webp') }}" as="image" fetchpriority="high">
+        <link rel="preload" href="{{ asset('images/lts/lts-player.webp') }}" as="image">
+    @endif
+@endsection
+
 @section('content')
     <x-marketing.header />
 
@@ -134,6 +141,7 @@
                 citySearchQuery: '',
                 cities: {{ json_encode($cities ?? []) }},
                 ssbList: {{ json_encode($ssbList ?? []) }},
+                limit: {{ (int) ($ssbLimit ?? 9) }},
                 normalizeCityName(value) {
                     return String(value || '')
                         .toLowerCase()
@@ -180,7 +188,13 @@
                 get visibleList() {
                     const hasActiveFilter = this.search.trim().length > 0 || this.selectedCity !== '' || this.selectedCityCode !== '';
 
-                    return hasActiveFilter ? this.filteredList : this.filteredList.slice(0, 9);
+                    if (hasActiveFilter) {
+                        return this.filteredList;
+                    }
+
+                    const featured = this.ssbList.filter(item => item.is_featured);
+
+                    return (featured.length > 0 ? featured : this.ssbList).slice(0, this.limit);
                 },
                 selectCity(cityName, cityCode = '') {
                     this.selectedCity = cityName;
@@ -466,12 +480,19 @@
                                         class="relative inline-flex h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem] shrink-0 items-center justify-center transition-transform duration-300 group-hover:scale-105"
                                     >
                                         <img
-                                            :src="ssb.logo"
+                                            x-show="ssb.logo"
+                                            :src="ssb.logo || null"
                                             :alt="ssb.name"
                                             class="size-full object-contain drop-shadow-[0_6px_14px_rgba(15,23,42,0.28)]"
                                             loading="lazy"
                                             decoding="async"
                                         >
+                                        <span
+                                            x-show="!ssb.logo"
+                                            x-text="ssb.initials || ssb.name.charAt(0)"
+                                            aria-hidden="true"
+                                            class="flex size-full items-center justify-center rounded-full bg-[#293B91] text-xl font-extrabold tracking-wide text-white drop-shadow-[0_6px_14px_rgba(15,23,42,0.28)] sm:text-2xl"
+                                        ></span>
                                     </a>
 
                                     {{-- Right Header Badge: Rating --}}

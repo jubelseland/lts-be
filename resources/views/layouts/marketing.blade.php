@@ -13,9 +13,11 @@
         <meta property="og:title" content="@yield('meta_title', 'Liga TopSkor — Ekosistem Sepak Bola Usia Dini & SSB Terpadu')">
         <meta property="og:description" content="@yield('meta_description', 'Liga TopSkor — Ekosistem digital sepak bola usia dini dan pembinaan SSB.')">
         <meta property="og:url" content="@yield('canonical_url', url()->current())">
-        @hasSection('meta_image')
-            <meta property="og:image" content="@yield('meta_image')">
-        @endif
+        <meta property="og:locale" content="id_ID">
+        <meta property="og:image" content="@hasSection('meta_image')@yield('meta_image')@else{{ asset('images/landing/logo-lts.png') }}@endif">
+        <meta name="twitter:card" content="@hasSection('meta_image')summary_large_image@else summary @endif">
+        <meta name="twitter:title" content="@yield('meta_title', 'Liga TopSkor — Ekosistem Sepak Bola Usia Dini & SSB Terpadu')">
+        <meta name="twitter:description" content="@yield('meta_description', 'Liga TopSkor — Ekosistem digital sepak bola usia dini dan pembinaan SSB.')">
 
         {{-- Liga TopSkor Favicon & App Icons --}}
         <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=2">
@@ -31,12 +33,7 @@
         >
         @yield('page_fonts')
 
-        @unless (View::hasSection('minimal_marketing_assets'))
-            <link rel="prefetch" href="{{ url('/app/login') }}" as="document">
-            <link rel="preload" href="{{ asset('images/lts/bg.webp') }}" as="image">
-            <link rel="preload" href="{{ asset('images/lts/lts-player.webp') }}" as="image">
-            <link rel="prefetch" href="{{ asset('images/lts/lapangan-1.jpeg') }}" as="image">
-        @endunless
+        @yield('page_preloads')
 
         @unless (View::hasSection('minimal_marketing_assets'))
             <script>

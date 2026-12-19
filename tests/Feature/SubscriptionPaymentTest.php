@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\Notification;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
+use App\Models\Notification;
 use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
@@ -48,6 +48,7 @@ it('extends from the old end when a renewal is paid before expiry', function ():
     $subscription->refresh();
     $proof->refresh();
     expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_approved')->exists())->toBeTrue();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_approved')->firstOrFail()->message_id)->toContain($proof->invoice->number);
     expect($subscription->active_until->toDateString())->toBe('2027-01-30')
         ->and($subscription->period_starts_on->toDateString())->toBe('2026-12-16')
         ->and($subscription->period_value)->toBe(150_000)

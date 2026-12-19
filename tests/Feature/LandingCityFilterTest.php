@@ -9,7 +9,6 @@ test('landing page exposes all wilayah regencies across provinces and syncs tena
     Tenant::factory()->create([
         'name' => 'SSB Bandung Raya',
         'slug' => 'ssb-bandung-raya',
-        'subdomain' => 'bandung-raya',
         'status' => 'active',
         'main_province_code' => '32',
         'main_province' => 'Jawa Barat',
@@ -20,7 +19,6 @@ test('landing page exposes all wilayah regencies across provinces and syncs tena
     Tenant::factory()->create([
         'name' => 'SSB Makassar Muda',
         'slug' => 'ssb-makassar-muda',
-        'subdomain' => 'makassar-muda',
         'status' => 'active',
         'main_province_code' => '73',
         'main_province' => 'Sulawesi Selatan',

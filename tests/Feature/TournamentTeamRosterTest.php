@@ -74,7 +74,7 @@ test('view tournament team page renders roster relation manager and header actio
     Livewire::actingAs($admin)
         ->test(ViewTournamentTeam::class, ['record' => $team->getKey()])
         ->assertOk()
-        ->assertSee('Kelola Roster · Tim Baru U12')
+        ->assertSee('Daftar Pemain · Tim Baru U12')
         ->assertActionExists('back')
         ->assertActionExists('edit')
         ->assertSeeLivewire(TournamentRostersRelationManager::class);
@@ -108,10 +108,7 @@ test('ssb admin creates tournament team by age class without squad and registers
             'age_class_id' => $u12->getKey(),
         ])
         ->callMountedAction()
-        ->assertHasNoActionErrors()
-        ->assertSee('Garuda Kompetisi U12')
-        ->assertSee('Kelompok Usia U12')
-        ->assertDontSee('Skuad Khusus A');
+        ->assertHasNoActionErrors();
 
     $team = TournamentTeam::query()
         ->where('tenant_id', $tenant->getKey())

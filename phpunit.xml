@@ -20,6 +20,7 @@
     <php>
         <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
+        <env name="VALIDATE_EMAIL_DNS" value="false"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="CACHE_STORE" value="array"/>
@@ -31,5 +32,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="FIREBASE_ENABLED" value="false"/>
+        <env name="VITE_FIREBASE_ENABLED" value="false"/>
     </php>
 </phpunit>

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionBracketStatus;
+use App\Enums\CompetitionCategoryFormat;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionPaymentStatus;
@@ -273,6 +275,10 @@ class CompetitionEntryLifecycleService
             $lockedEntry->withdrawal_reason = $reason;
             $lockedEntry->save();
 
+            if ($actor !== null) {
+                app(SsbWorkflowNotificationService::class)->competitionEntryRemoved((string) $lockedEntry->getKey());
+            }
+
             return $lockedEntry;
         });
     }
@@ -325,6 +331,16 @@ class CompetitionEntryLifecycleService
                 throw ValidationException::withMessages(['status' => 'Diskualifikasi hanya untuk kompetisi yang sedang berjalan atau peserta yang sudah memiliki pertandingan/bagan. Gunakan Tarik pendaftaran pada masa pendaftaran.']);
             }
 
+            $draftKnockout = CompetitionCategory::query()->whereKey($lockedEntry->competition_category_id)
+                ->whereNotNull('knockout_qualifier_count')->whereNotNull('group_phase_closed_at')
+                ->whereHas('bracket', fn ($query) => $query->where('status', CompetitionBracketStatus::Generated->value))->first();
+
+            if ($draftKnockout !== null) {
+                $format = $draftKnockout->format() ?? CompetitionCategoryFormat::LeaguePlayoff;
+
+                throw ValidationException::withMessages(['status' => "Bagan {$format->secondPhaseName()} masih draf. Buka kembali fase {$format->firstPhaseName()} dulu sebelum mendiskualifikasi tim."]);
+            }
+
             $matches = $this->activeMatchesFor($lockedEntry)->lockForUpdate()->orderBy('match_number')->get();
             $ongoing = $matches->first(fn (CompetitionMatch $match): bool => in_array($match->status, [CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult], true));
 
@@ -332,14 +348,15 @@ class CompetitionEntryLifecycleService
                 throw ValidationException::withMessages(['status' => "Pertandingan #{$ongoing->match_number} sedang berlangsung atau menunggu hasil. Selesaikan dan sahkan hasilnya terlebih dahulu."]);
             }
 
-            $this->awardUnplayedMatches($lockedEntry, $matches, $actor, $reason);
-
             $lockedEntry->status = CompetitionEntryStatus::Disqualified;
             $lockedEntry->authorizeLifecycleTransition();
             $lockedEntry->disqualified_at = now();
             $lockedEntry->disqualified_by_lts_user_id = $actor->getKey();
             $lockedEntry->disqualification_reason = $reason;
             $lockedEntry->save();
+
+            $this->awardUnplayedMatches($lockedEntry, $matches, $actor, $reason);
+            app(SsbWorkflowNotificationService::class)->competitionEntryRemoved((string) $lockedEntry->getKey());
 
             $this->rebuildAfterDisqualification($lockedEntry, $matches);
 

@@ -54,7 +54,7 @@ Live/applied schema is **UNKNOWN**. Below is the migration-defined table invento
 | Area | Migration-defined tables |
 |---|---|
 | Platform/tenant | `platform_users`, `tenants`, `tenant_settings`, `attendance_settings`, `home_banners`, `tenant_locations`, `platform_settings`, `deployment_mode_changes` |
-| Identity/access | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `personal_access_tokens`, `password_resets`, `passkeys` |
+| Identity/access | `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `personal_access_tokens`, `password_resets` |
 | Academy people | `employees`, `coach_profiles`, `students`, `student_guardians`, `student_documents`, `canonical_identities`, `identity_phones`, `tenant_admin_contact_phones` |
 | Age groups/training | `age_classes`, `squads`, `student_squad_memberships`, `coach_squad_assignments`, `squad_progression_rules`, `promotion_runs`, `training_periods`, `training_schedule_templates`, `training_sessions`, `calendar_events` |
 | Tournament | `tournaments`, `tournament_teams`, `tournament_rosters`, `tournament_matches` |
@@ -126,7 +126,7 @@ Declared navigation groups include `Siswa`, `Personel`, `Latihan`, `Turnamen`, `
 
 | Family | Source and behavior |
 |---|---|
-| Auth | `routes/api/auth.php`: login/forgot/reset, logout/me, passkey login/register/list/delete. Sanctum, tenant and API access protect authenticated operations; login/passkey routes are throttled |
+| Auth | `routes/api/auth.php`: login/forgot/reset, logout/me. Sanctum, tenant and API access protect authenticated operations; login routes are throttled |
 | Shared PWA | `routes/api/pwa/shared.php`: academy profile/contacts, banners, push tokens, announcements, marketplace, notifications; Sanctum + tenant + API access |
 | Student | `routes/api/pwa/student.php`: student profile/docs, registration, attendance/leave, bill/payment and related operations; feature tests include these contracts |
 | Coach | `routes/api/pwa/coach.php`: coach profile/photo/password, sessions, attendance and student attendance; includes `role:pelatih` |

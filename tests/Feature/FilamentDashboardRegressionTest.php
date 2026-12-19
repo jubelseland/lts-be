@@ -300,7 +300,7 @@ test('bulk notification read action stays in the notification header', function 
     $notificationList = strpos($view, 'class="fi-no-notifications"');
 
     expect($view)
-        ->toContain('<div class="ssb-notification-header__actions">')
+        ->toContain('<div class="ssb-notification-reference-header__tabs">')
         ->toContain('x-on:click="askConfirmation(\'read-all\')"')
         ->and($headerEnd)->toBeInt()
         ->and($notificationList)->toBeInt()
@@ -308,8 +308,8 @@ test('bulk notification read action stays in the notification header', function 
         ->and(substr($view, $notificationList))->toContain('markAllNotificationsAsRead');
 
     expect(file_get_contents(base_path('resources/css/filament/ssb/theme.css')))
-        ->toContain('.ssb-notification-header__actions {')
-        ->toContain('justify-content: flex-end;')
+        ->toContain('.ssb-notification-reference-header__tabs')
+        ->toContain('justify-content: space-between;')
         ->toContain('.ssb-notification-reference-read-all {')
         ->toContain('white-space: nowrap;');
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionCategoryFormat;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
@@ -20,6 +21,7 @@ class CompetitionLeagueScheduleService
     public function __construct(
         private readonly CompetitionMatchService $matches,
         private readonly StandingsService $standings,
+        private readonly CompetitionGroupQualificationService $groupQualification,
     ) {}
 
     public function generate(CompetitionCategory $category, LtsUser $actor): int
@@ -31,11 +33,13 @@ class CompetitionLeagueScheduleService
             $competitionId = (string) CompetitionCategory::query()->whereKey($categoryId)->valueOrFail('competition_id');
             Competition::query()->lockForUpdate()->findOrFail($competitionId);
             $category = CompetitionCategory::query()->lockForUpdate()
-                ->with(['competition', 'competitionTemplate', 'groups.groupEntries.entry'])
+                ->with(['competition', 'competitionTemplate', 'phaseTemplate', 'groups.groupEntries.entry'])
                 ->findOrFail($categoryId);
 
-            if ($category->competition->type !== CompetitionType::League) {
-                throw ValidationException::withMessages(['competition' => 'Jadwal otomatis ini hanya tersedia untuk kompetisi Liga.']);
+            $isGroupStage = $category->format() === CompetitionCategoryFormat::GroupKnockout;
+
+            if ($category->competition->type !== CompetitionType::League && ! $isGroupStage) {
+                throw ValidationException::withMessages(['competition' => 'Jadwal otomatis ini hanya tersedia untuk kompetisi Liga atau CUP dengan fase grup.']);
             }
 
             if (! $category->is_active) {
@@ -46,13 +50,26 @@ class CompetitionLeagueScheduleService
                 throw ValidationException::withMessages(['competition' => 'Jadwal hanya dapat dibuat saat kompetisi berada pada masa pendaftaran atau berjalan.']);
             }
 
-            $format = $category->competitionTemplate?->format;
+            $scheduleTemplate = $category->scheduleTemplate();
+            $format = $scheduleTemplate?->format;
             if (! in_array($format, [CompetitionTemplateFormat::LeagueSingleRound, CompetitionTemplateFormat::LeagueHomeAway], true)) {
-                throw ValidationException::withMessages(['competition_template_id' => 'Pilih template Liga satu putaran atau kandang-tandang terlebih dahulu.']);
+                throw ValidationException::withMessages(['competition_template_id' => 'Pilih dulu apakah tim bertemu satu putaran atau kandang-tandang.']);
             }
 
-            if (! $category->competitionTemplate?->is_active) {
-                throw ValidationException::withMessages(['competition_template_id' => 'Template Liga yang dipilih sedang tidak aktif.']);
+            if (! $scheduleTemplate?->is_active) {
+                throw ValidationException::withMessages(['competition_template_id' => 'Format pertandingan yang dipilih sedang tidak aktif.']);
+            }
+
+            if ($isGroupStage) {
+                if ($category->groups->isEmpty()) {
+                    throw ValidationException::withMessages(['groups' => 'Buat grup dulu sebelum membuat jadwal fase grup.']);
+                }
+
+                $structureBlocker = $this->groupQualification->structureBlocker($category);
+
+                if ($structureBlocker !== null) {
+                    throw ValidationException::withMessages(['groups' => "Perbaiki pembagian grup sebelum membuat jadwal: {$structureBlocker}"]);
+                }
             }
 
             if (CompetitionMatch::query()->where('competition_category_id', $categoryId)->exists()) {

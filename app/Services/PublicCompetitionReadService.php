@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionStatus;
 use App\Models\Competition;
+use App\Models\CompetitionBracket;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
@@ -186,6 +188,25 @@ class PublicCompetitionReadService
         }
 
         return $query->orderBy('rank')->orderBy('competition_entry_id')->paginate(50)->withQueryString();
+    }
+
+    /**
+     * The published bracket of an age group. Draft brackets stay private because their pairings can still change.
+     */
+    public function bracket(CompetitionCategory $category): ?CompetitionBracket
+    {
+        return CompetitionBracket::query()
+            ->where('competition_category_id', $category->getKey())
+            ->where('status', CompetitionBracketStatus::Locked->value)
+            ->with([
+                'ties.round',
+                'ties.homeEntry.tenant',
+                'ties.homeEntry.tournamentTeam',
+                'ties.awayEntry.tenant',
+                'ties.awayEntry.tournamentTeam',
+                'ties.matches.result',
+            ])
+            ->first();
     }
 
     /** @return LengthAwarePaginator<int, CompetitionPlayerStatistic> */

@@ -107,12 +107,10 @@ class EditTenant extends EditRecord
     {
         $tenant = $this->getRecord();
 
-        if (! $tenant instanceof Tenant || blank($tenant->subdomain)) {
+        if (! $tenant instanceof Tenant || blank($tenant->slug)) {
             return null;
         }
 
-        $scheme = request()->getScheme();
-
-        return "{$scheme}://{$tenant->subdomain}." . config('tenancy.base_domain');
+        return route('ssb.detail', ['slug' => $tenant->slug]);
     }
 }

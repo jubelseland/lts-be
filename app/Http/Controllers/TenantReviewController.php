@@ -12,16 +12,12 @@ use Illuminate\Validation\ValidationException;
 
 class TenantReviewController extends Controller
 {
-    public function store(Request $request, TenantReviewService $reviewService, string $tenantIdentifier): RedirectResponse
+    public function store(Request $request, TenantReviewService $reviewService, string $slug): RedirectResponse
     {
-        $tenantQuery = Tenant::query()->where('status', 'active');
-        if ($request->routeIs('tenant-portal.*')) {
-            $tenantQuery->where('subdomain', strtolower(trim($tenantIdentifier)));
-        } else {
-            $tenantQuery->where('slug', strtolower(trim($tenantIdentifier)));
-        }
-
-        $tenant = $tenantQuery->firstOrFail();
+        $tenant = Tenant::query()
+            ->where('status', 'active')
+            ->where('slug', strtolower(trim($slug)))
+            ->firstOrFail();
 
         $ipAddress = $request->ip();
         $ipFingerprint = $reviewService->fingerprint($ipAddress);
@@ -85,10 +81,6 @@ class TenantReviewController extends Controller
 
     private function redirectToReviews(Tenant $tenant): RedirectResponse
     {
-        $url = request()->routeIs('tenant-portal.*')
-            ? route('tenant-portal.show', ['subdomain' => $tenant->subdomain])
-            : route('ssb.detail', ['slug' => $tenant->slug]);
-
-        return redirect()->to($url . '#ulasan');
+        return redirect()->to(route('ssb.detail', ['slug' => $tenant->slug]) . '#ulasan');
     }
 }

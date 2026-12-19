@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\TournamentTeams\RelationManagers;
 
 use App\Enums\FootballPosition;
+use App\Filament\App\Resources\TournamentTeams\TournamentTeamResource;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\TournamentRoster;
@@ -11,6 +12,8 @@ use App\Models\User;
 use App\Support\StudentAge;
 use App\Support\TenantTimezone;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -23,8 +26,11 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,11 +39,11 @@ class TournamentRostersRelationManager extends RelationManager
 {
     protected static string $relationship = 'rosters';
 
-    protected static ?string $title = 'Roster Tim Kompetisi';
+    protected static ?string $title = 'Daftar Pemain';
 
-    protected static ?string $modelLabel = 'Pemain Roster';
+    protected static ?string $modelLabel = 'Pemain';
 
-    protected static ?string $pluralModelLabel = 'Pemain Roster';
+    protected static ?string $pluralModelLabel = 'Pemain';
 
     protected static bool $isLazy = false;
 
@@ -61,7 +67,7 @@ class TournamentRostersRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('student.name')
-                    ->label('Siswa')
+                    ->label('Pemain')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('student.birth_date')
@@ -70,9 +76,9 @@ class TournamentRostersRelationManager extends RelationManager
                     ->placeholder('-')
                     ->sortable(),
                 TextColumn::make('jersey_number')
-                    ->label('Nomor punggung')
-                    ->placeholder('-')
-                    ->sortable(),
+                    ->label('No. punggung')
+                    ->placeholder('Belum diisi')
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $this->orderByJerseyNumber($query, $direction)),
                 TextColumn::make('position')
                     ->label('Posisi')
                     ->formatStateUsing(fn (?string $state): ?string => FootballPosition::labelFor($state) ?? $state)
@@ -90,6 +96,12 @@ class TournamentRostersRelationManager extends RelationManager
                             }
                         });
                     }),
+                TextColumn::make('eligibility')
+                    ->label('Status')
+                    ->badge()
+                    ->state(fn (TournamentRoster $record): string => $this->issueFor($record) === null ? 'Siap' : 'Perlu diperbaiki')
+                    ->color(fn (string $state): string => $state === 'Siap' ? 'success' : 'danger')
+                    ->tooltip(fn (TournamentRoster $record): ?string => $this->issueFor($record)),
                 TextColumn::make('notes')
                     ->label('Catatan')
                     ->placeholder('-')
@@ -102,14 +114,33 @@ class TournamentRostersRelationManager extends RelationManager
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->sortable(),
             ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('student:id,name,birth_date')->orderByDesc('assigned_at')->orderByDesc('id'))
-            ->emptyStateHeading('Belum ada pemain di roster')
-            ->emptyStateDescription('Tambahkan siswa aktif dengan usia yang sesuai kelompok usia tim kompetisi ini.')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('student:id,name,birth_date'))
+            ->defaultSort(fn (Builder $query): Builder => $this->orderByJerseyNumber($query, 'asc')->orderBy('id'))
+            ->description(fn (): ?string => $this->eligibilityHint())
+            ->filters([
+                SelectFilter::make('position')
+                    ->label('Posisi')
+                    ->options(FootballPosition::groupedOptions()),
+                TernaryFilter::make('jersey_filled')
+                    ->label('Nomor punggung')
+                    ->placeholder('Semua pemain')
+                    ->trueLabel('Sudah diisi')
+                    ->falseLabel('Belum diisi')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereNotNull('jersey_number'),
+                        false: fn (Builder $query): Builder => $query->whereNull('jersey_number'),
+                        blank: fn (Builder $query): Builder => $query,
+                    ),
+            ])
+            ->emptyStateHeading('Belum ada pemain di tim ini')
+            ->emptyStateDescription(fn (): string => 'Klik "Tambah Pemain" atau "Tambah Banyak Pemain". ' . ($this->eligibilityHint() ?? 'Pilih kelompok usia tim terlebih dahulu.'))
+            ->emptyStateIcon(Heroicon::OutlinedUsers)
             ->headerActions([
                 Action::make('addRoster')
-                    ->label('Tambah Siswa')
+                    ->label('Tambah Pemain')
                     ->icon(Heroicon::OutlinedUserPlus)
-                    ->modalHeading('Tambah Siswa ke Roster')
+                    ->modalHeading('Tambah Pemain ke Tim')
+                    ->modalDescription(fn (): ?string => $this->eligibilityHint())
                     ->modalSubmitActionLabel('Simpan')
                     ->modalCancelActionLabel('Batal')
                     ->schema($this->formComponents())
@@ -127,13 +158,13 @@ class TournamentRostersRelationManager extends RelationManager
                         if (! $student instanceof Student) {
                             $this->notifyAndThrowValidationException(
                                 ValidationException::withMessages([
-                                    'student_id' => 'Siswa tidak valid atau sudah terdaftar di roster tim ini.',
+                                    'student_id' => 'Siswa tidak valid atau sudah ada di tim ini.',
                                 ]),
-                                'Gagal menambahkan siswa ke roster',
+                                'Gagal menambahkan pemain',
                             );
                         }
 
-                        $jerseyNumber = $this->normalizeOptionalString($data['jersey_number'] ?? null);
+                        $jerseyNumber = $this->normalizeJerseyNumber($data['jersey_number'] ?? null);
                         $this->ensureUniqueJerseyNumber($team, $jerseyNumber);
 
                         TournamentRoster::query()->create([
@@ -147,19 +178,20 @@ class TournamentRostersRelationManager extends RelationManager
                             'notes' => $this->normalizeOptionalString($data['notes'] ?? null),
                         ]);
 
-                        Notification::make()->success()->title('Siswa ditambahkan ke roster')->send();
+                        Notification::make()->success()->title('Pemain ditambahkan ke tim')->send();
                         $this->refreshRelationTable(resetPage: true);
                     }),
                 Action::make('addMultipleRoster')
-                    ->label('Tambah Banyak Siswa')
+                    ->label('Tambah Banyak Pemain')
                     ->icon(Heroicon::OutlinedUsers)
                     ->color('gray')
-                    ->modalHeading('Tambah Banyak Siswa ke Roster')
+                    ->modalHeading('Tambah Banyak Pemain ke Tim')
+                    ->modalDescription(fn (): string => 'Centang pemain yang ingin dimasukkan sekaligus. ' . ($this->eligibilityHint() ?? ''))
                     ->modalSubmitActionLabel('Tambahkan Terpilih')
                     ->modalCancelActionLabel('Batal')
                     ->schema([
                         CheckboxList::make('student_ids')
-                            ->label('Siswa yang tersedia')
+                            ->label('Pemain yang tersedia')
                             ->options(function (): array {
                                 $user = auth()->user();
                                 $team = $this->getOwnerRecord();
@@ -171,18 +203,22 @@ class TournamentRostersRelationManager extends RelationManager
                                 return $this->eligibleStudentOptions($team, $user);
                             })
                             ->searchable()
-                            ->searchPrompt('Cari nama siswa...')
+                            ->searchPrompt('Cari nama pemain...')
                             ->bulkToggleable()
                             ->columns(['default' => 1, 'sm' => 2])
-                            ->noSearchResultsMessage('Siswa tidak ditemukan')
+                            ->noSearchResultsMessage('Pemain tidak ditemukan')
+                            ->helperText(fn (): ?string => $this->eligibleStudentOptionsForCurrentTeam() === []
+                                ? 'Belum ada pemain yang memenuhi syarat. Pastikan siswa berstatus aktif, sudah diterima, dan tahun lahirnya sesuai kelompok usia tim.'
+                                : null)
                             ->required()
                             ->minItems(1)
                             ->validationMessages([
-                                'required' => 'Pilih minimal satu siswa untuk ditambahkan ke roster.',
-                                'min' => 'Pilih minimal satu siswa untuk ditambahkan ke roster.',
+                                'required' => 'Pilih minimal satu pemain untuk ditambahkan ke tim.',
+                                'min' => 'Pilih minimal satu pemain untuk ditambahkan ke tim.',
                             ]),
                         Toggle::make('auto_generate_jersey')
-                            ->label('Generate nomor punggung otomatis (1–99) jika masih tersedia')
+                            ->label('Isi nomor punggung otomatis')
+                            ->helperText('Nomor 1–99 yang belum dipakai tim ini diberikan berurutan. Bisa diubah satu per satu setelahnya.')
                             ->default(true),
                     ])
                     ->visible(fn (): bool => static::canManage())
@@ -200,9 +236,9 @@ class TournamentRostersRelationManager extends RelationManager
                         if ($selectedIds === []) {
                             $this->notifyAndThrowValidationException(
                                 ValidationException::withMessages([
-                                    'student_ids' => 'Pilih minimal satu siswa untuk ditambahkan ke roster.',
+                                    'student_ids' => 'Pilih minimal satu pemain untuk ditambahkan ke tim.',
                                 ]),
-                                'Gagal menambahkan siswa ke roster',
+                                'Gagal menambahkan pemain',
                             );
                         }
 
@@ -214,9 +250,9 @@ class TournamentRostersRelationManager extends RelationManager
                         if ($students->isEmpty()) {
                             $this->notifyAndThrowValidationException(
                                 ValidationException::withMessages([
-                                    'student_ids' => 'Semua siswa yang dipilih tidak memenuhi syarat atau sudah terdaftar di roster.',
+                                    'student_ids' => 'Semua pemain yang dipilih tidak memenuhi syarat atau sudah ada di tim ini.',
                                 ]),
-                                'Gagal menambahkan siswa ke roster',
+                                'Gagal menambahkan pemain',
                             );
                         }
 
@@ -253,7 +289,7 @@ class TournamentRostersRelationManager extends RelationManager
 
                         Notification::make()
                             ->success()
-                            ->title("{$students->count()} siswa ditambahkan ke roster")
+                            ->title("{$students->count()} pemain ditambahkan ke tim")
                             ->send();
 
                         $this->refreshRelationTable(resetPage: true);
@@ -264,8 +300,8 @@ class TournamentRostersRelationManager extends RelationManager
                     ->label('Ubah')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->iconButton()
-                    ->tooltip('Ubah data roster')
-                    ->modalHeading(fn (TournamentRoster $record): string => 'Ubah Roster · ' . ($record->student?->name ?? 'Siswa'))
+                    ->tooltip('Ubah nomor punggung, posisi, dan catatan')
+                    ->modalHeading(fn (TournamentRoster $record): string => 'Ubah Data Pemain · ' . ($record->student?->name ?? 'Pemain'))
                     ->modalSubmitActionLabel('Simpan')
                     ->modalCancelActionLabel('Batal')
                     ->schema(fn (TournamentRoster $record): array => $this->formComponents($record))
@@ -281,7 +317,7 @@ class TournamentRostersRelationManager extends RelationManager
                         abort_unless($user instanceof User && static::canManage() && $team instanceof TournamentTeam, 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id && (string) $record->tournament_team_id === (string) $team->id, 404);
 
-                        $jerseyNumber = $this->normalizeOptionalString($data['jersey_number'] ?? null);
+                        $jerseyNumber = $this->normalizeJerseyNumber($data['jersey_number'] ?? null);
                         $this->ensureUniqueJerseyNumber($team, $jerseyNumber, $record);
 
                         $record->update([
@@ -290,25 +326,56 @@ class TournamentRostersRelationManager extends RelationManager
                             'notes' => $this->normalizeOptionalString($data['notes'] ?? null),
                         ]);
 
-                        Notification::make()->success()->title('Data roster diperbarui')->send();
+                        Notification::make()->success()->title('Data pemain diperbarui')->send();
                         $this->refreshRelationTable();
                     }),
                 Action::make('removeRoster')
-                    ->label('Hapus dari roster')
+                    ->label('Keluarkan dari tim')
                     ->color('danger')
                     ->icon(Heroicon::OutlinedUserMinus)
                     ->iconButton()
-                    ->tooltip('Hapus dari roster')
+                    ->tooltip('Keluarkan dari tim')
                     ->requiresConfirmation()
+                    ->modalHeading(fn (TournamentRoster $record): string => 'Keluarkan ' . ($record->student?->name ?? 'pemain') . ' dari tim?')
+                    ->modalDescription('Data siswa tidak dihapus. Pemain hanya dikeluarkan dari daftar pemain tim ini.')
+                    ->modalSubmitActionLabel('Ya, keluarkan')
                     ->visible(fn (TournamentRoster $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id)
                     ->action(function (TournamentRoster $record): void {
                         $user = auth()->user();
                         abort_unless($user instanceof User && static::canManage(), 403);
                         abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
                         $record->delete();
-                        Notification::make()->success()->title('Siswa dihapus dari roster')->send();
+                        Notification::make()->success()->title('Pemain dikeluarkan dari tim')->send();
                         $this->refreshRelationTable();
                     }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('removeSelectedRosters')
+                        ->label('Keluarkan terpilih dari tim')
+                        ->icon(Heroicon::OutlinedUserMinus)
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Keluarkan pemain terpilih dari tim?')
+                        ->modalDescription('Data siswa tidak dihapus. Pemain hanya dikeluarkan dari daftar pemain tim ini.')
+                        ->modalSubmitActionLabel('Ya, keluarkan')
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::canManage())
+                        ->action(function (Collection $records): void {
+                            $user = auth()->user();
+                            $team = $this->getOwnerRecord();
+                            abort_unless($user instanceof User && static::canManage() && $team instanceof TournamentTeam, 403);
+
+                            $removed = $records
+                                ->filter(fn (TournamentRoster $record): bool => (string) $record->tenant_id === (string) $user->tenant_id
+                                    && (string) $record->tournament_team_id === (string) $team->id)
+                                ->each(fn (TournamentRoster $record): ?bool => $record->delete())
+                                ->count();
+
+                            Notification::make()->success()->title("{$removed} pemain dikeluarkan dari tim")->send();
+                            $this->refreshRelationTable();
+                        }),
+                ]),
             ]);
     }
 
@@ -319,7 +386,7 @@ class TournamentRostersRelationManager extends RelationManager
 
         if (! $editingRecord instanceof TournamentRoster) {
             $components[] = Select::make('student_id')
-                ->label('Siswa')
+                ->label('Pemain')
                 ->options(function (): array {
                     $user = auth()->user();
                     $team = $this->getOwnerRecord();
@@ -330,25 +397,31 @@ class TournamentRostersRelationManager extends RelationManager
 
                     return $this->eligibleStudentOptions($team, $user);
                 })
-                ->placeholder('Pilih siswa')
+                ->placeholder('Pilih pemain')
                 ->searchable()
                 ->preload()
-                ->noOptionsMessage('Tidak ada siswa tersedia untuk ditambahkan')
+                ->noOptionsMessage('Belum ada siswa yang memenuhi syarat untuk ditambahkan')
                 ->required()
                 ->validationMessages([
-                    'required' => 'Siswa wajib dipilih.',
+                    'required' => 'Pemain wajib dipilih.',
                 ]);
         }
 
         $components[] = TextInput::make('jersey_number')
             ->label('Nomor punggung (opsional)')
-            ->trim()
+            ->numeric()
+            ->step(1)
+            ->minValue(1)
+            ->maxValue(99)
+            ->regex('/^\d+$/')
             ->nullable()
-            ->maxLength(10)
             ->validationMessages([
-                'max' => 'Nomor punggung maksimal 10 karakter.',
+                'numeric' => 'Nomor punggung harus berupa angka.',
+                'regex' => 'Nomor punggung harus berupa angka bulat tanpa koma atau tanda minus.',
+                'min' => 'Nomor punggung minimal 1.',
+                'max' => 'Nomor punggung maksimal 99.',
             ])
-            ->helperText('Boleh dikosongkan. Gunakan tombol generate untuk mengisi nomor yang belum dipakai tim ini.')
+            ->helperText('Angka 1–99 dan tidak boleh sama dengan pemain lain di tim ini. Boleh dikosongkan; klik ikon kilau untuk mengisi nomor yang masih kosong.')
             ->suffixAction(
                 Action::make('generateJerseyNumber')
                     ->label('Generate')
@@ -372,7 +445,7 @@ class TournamentRostersRelationManager extends RelationManager
                     }),
             );
         $components[] = Select::make('position')
-            ->label('Posisi')
+            ->label('Posisi bermain (opsional)')
             ->options(FootballPosition::groupedOptions())
             ->placeholder('Pilih posisi bermain')
             ->searchable()
@@ -387,7 +460,7 @@ class TournamentRostersRelationManager extends RelationManager
                 'in' => 'Pilih posisi bermain yang valid dari daftar.',
             ]);
         $components[] = Textarea::make('notes')
-            ->label('Catatan')
+            ->label('Catatan (opsional)')
             ->trim()
             ->nullable()
             ->maxLength(1000)
@@ -489,6 +562,55 @@ class TournamentRostersRelationManager extends RelationManager
         return null;
     }
 
+    /** A jersey number is stored as a plain 1-99 integer string so "07" and "7" are the same number. */
+    private function normalizeJerseyNumber(mixed $value): ?string
+    {
+        $jerseyNumber = $this->normalizeOptionalString(is_int($value) || is_float($value) ? (string) (int) $value : $value);
+
+        return $jerseyNumber !== null && ctype_digit($jerseyNumber) ? (string) (int) $jerseyNumber : $jerseyNumber;
+    }
+
+    private function orderByJerseyNumber(Builder $query, string $direction): Builder
+    {
+        $direction = strtolower($direction) === 'desc' ? 'desc' : 'asc';
+
+        return $query
+            ->orderByRaw('jersey_number IS NULL')
+            ->orderByRaw("LENGTH(jersey_number) {$direction}")
+            ->orderBy('jersey_number', $direction);
+    }
+
+    private function issueFor(TournamentRoster $roster): ?string
+    {
+        $team = $this->getOwnerRecord();
+
+        return $team instanceof TournamentTeam
+            ? (TournamentTeamResource::readiness($team)['issues'][(string) $roster->getKey()] ?? null)
+            : null;
+    }
+
+    private function eligibilityHint(): ?string
+    {
+        $team = $this->getOwnerRecord();
+        $ageClass = $team instanceof TournamentTeam ? $team->resolvedAgeClass() : null;
+        $birthYear = TournamentTeamResource::eligibleBirthYear($ageClass);
+
+        return $birthYear === null
+            ? null
+            : "Yang bisa ditambahkan: siswa aktif yang sudah diterima dan lahir tahun {$birthYear} ({$ageClass->name}).";
+    }
+
+    /** @return array<string, string> */
+    private function eligibleStudentOptionsForCurrentTeam(): array
+    {
+        $user = auth()->user();
+        $team = $this->getOwnerRecord();
+
+        return $user instanceof User && $team instanceof TournamentTeam
+            ? $this->eligibleStudentOptions($team, $user)
+            : [];
+    }
+
     private function normalizeOptionalString(mixed $value): ?string
     {
         if (! is_string($value)) {
@@ -526,8 +648,15 @@ class TournamentRostersRelationManager extends RelationManager
             $this->resetPage();
         }
 
+        $team = $this->getOwnerRecord();
+
+        if ($team instanceof TournamentTeam) {
+            TournamentTeamResource::forgetReadiness($team);
+        }
+
         $this->flushCachedTableRecords();
         $this->forceRender();
+        $this->dispatch('tournament-roster-changed');
     }
 
     private static function canManage(): bool

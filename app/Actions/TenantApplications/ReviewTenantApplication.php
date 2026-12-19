@@ -5,20 +5,18 @@ namespace App\Actions\TenantApplications;
 use App\Models\LtsUser;
 use App\Models\PlatformUser;
 use App\Models\TenantApplication;
-use App\Notifications\TenantApplicationApprovedNotification;
-use App\Services\TenantSubdomainRegistry;
+use App\Services\TenantSlugRegistry;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 class ReviewTenantApplication
 {
     public function __construct(
         private readonly ProvisionTenantAccount $provisionTenantAccount,
-        private readonly TenantSubdomainRegistry $subdomains,
+        private readonly TenantSlugRegistry $slugs,
     ) {}
 
-    /** @param array{subdomain?: ?string, admin_name?: ?string, admin_email?: ?string} $provisionData */
+    /** @param array{slug?: ?string, admin_name?: ?string, admin_email?: ?string, admin_password?: ?string} $provisionData */
     public function review(
         TenantApplication $application,
         LtsUser | PlatformUser $reviewer,
@@ -44,26 +42,26 @@ class ReviewTenantApplication
                 throw ValidationException::withMessages(['status' => 'Pengajuan ini sudah pernah ditinjau.']);
             }
 
-            $subdomain = $lockedApplication->subdomain;
+            $slug = $lockedApplication->slug;
 
             if ($status === TenantApplication::STATUS_APPROVED) {
-                $candidateSubdomain = filled($provisionData['subdomain'] ?? null)
-                    ? $this->subdomains->normalize((string) $provisionData['subdomain'])
-                    : $this->subdomains->normalize((string) $lockedApplication->subdomain);
+                $candidateSlug = filled($provisionData['slug'] ?? null)
+                    ? $this->slugs->normalize((string) $provisionData['slug'])
+                    : $this->slugs->normalize((string) $lockedApplication->slug);
 
-                if (! $this->subdomains->isAvailableForProvisioning(
-                    $candidateSubdomain,
+                if (! $this->slugs->isAvailableForProvisioning(
+                    $candidateSlug,
                     exceptApplicationId: (string) $lockedApplication->getKey(),
                 )) {
-                    throw ValidationException::withMessages(['subdomain' => 'Subdomain tidak valid atau sudah digunakan tenant lain.']);
+                    throw ValidationException::withMessages(['slug' => 'Slug tidak valid atau sudah digunakan tenant lain.']);
                 }
 
-                $subdomain = $candidateSubdomain;
+                $slug = $candidateSlug;
             }
 
             $lockedApplication->forceFill([
                 'status' => $status,
-                'subdomain' => $subdomain,
+                'slug' => $slug,
                 'review_note' => $status === TenantApplication::STATUS_REJECTED ? trim((string) $note) : null,
                 'reviewed_by' => $reviewer instanceof LtsUser ? $reviewer->getKey() : null,
                 'reviewed_by_platform_user_id' => $reviewer instanceof PlatformUser ? $reviewer->getKey() : null,
@@ -78,13 +76,9 @@ class ReviewTenantApplication
                     ($this->provisionTenantAccount)($lockedApplication, [
                         'name' => $adminName !== '' ? $adminName : $lockedApplication->contact_name,
                         'email' => $adminEmail !== '' ? $adminEmail : $lockedApplication->email,
+                        'password' => (string) ($provisionData['admin_password'] ?? ''),
                     ]);
                 }
-
-                Notification::sendNow(
-                    Notification::route('mail', $lockedApplication->email),
-                    new TenantApplicationApprovedNotification($lockedApplication->contact_name, $lockedApplication->academy_name),
-                );
             }
 
             return $lockedApplication->refresh();

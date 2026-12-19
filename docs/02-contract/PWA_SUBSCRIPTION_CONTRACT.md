@@ -35,7 +35,6 @@ Pemeriksaan dilakukan di setiap request. Begitu pembayaran disetujui Platform, a
 Ada di `data.subscription` pada:
 
 - `POST /api/v1/auth/login`
-- `POST /api/v1/auth/passkeys/login`
 - `GET /api/v1/auth/me`
 - `GET /api/v1/pwa/me`
 

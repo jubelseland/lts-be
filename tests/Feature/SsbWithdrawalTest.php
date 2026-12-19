@@ -929,7 +929,7 @@ it('splits wallet transactions and payment settings into ordered Platform sideba
             $group->getLabel() => collect($group->getItems())->map(fn (NavigationItem $item): string => $item->getLabel())->all(),
         ]);
 
-    expect($groups->keys()->all())->toBe(['Dompet & Transaksi', 'Pengaturan Pembayaran', 'Operasional Platform'])
+    expect($groups->keys()->all())->toBe(['Kelola SSB', 'Dompet & Transaksi', 'Pengaturan Pembayaran', 'Operasional Platform'])
         ->and($groups['Dompet & Transaksi'])->toBe([
             'Rekonsiliasi Dompet',
             'Tagihan Siswa',

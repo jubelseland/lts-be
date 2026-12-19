@@ -1,9 +1,5 @@
 @php
-    $isTenantPortal = request()->routeIs('tenant-portal.*');
-    $platformOrigin = $isTenantPortal ? request()->getScheme() . '://' . config('tenancy.base_domain') : null;
-    $platformRoute = function (string $routeName) use ($isTenantPortal, $platformOrigin): string {
-        return $isTenantPortal ? $platformOrigin . route($routeName, [], false) : route($routeName);
-    };
+    $platformRoute = fn (string $routeName): string => route($routeName);
     $homePrefix = request()->routeIs('home') ? '' : $platformRoute('home');
     $links = [
         ['href' => $homePrefix . '#fitur', 'label' => 'Fitur'],

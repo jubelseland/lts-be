@@ -4,8 +4,8 @@ namespace App\Filament\Lts\Pages;
 
 use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionMatchStatus;
+use App\Enums\CompetitionRoundKind;
 use App\Enums\CompetitionStatus;
-use App\Enums\CompetitionType;
 use App\Models\CompetitionBracket as CompetitionBracketRecord;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionMatch as CompetitionMatchRecord;
@@ -17,6 +17,7 @@ use App\Services\CompetitionMatchService;
 use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
+use App\Support\CompetitionCategoryStepGuide;
 use App\Support\MatchResultFormSupport;
 use App\Support\TenantTimezone;
 use BackedEnum;
@@ -44,9 +45,9 @@ class CompetitionBracket extends Page
 {
     protected static ?string $slug = 'competition-bracket';
 
-    protected static ?string $navigationLabel = 'Bagan CUP';
+    protected static ?string $navigationLabel = 'Bagan Knockout';
 
-    protected static ?string $title = 'Bagan CUP';
+    protected static ?string $title = 'Bagan Knockout';
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-squares-2x2';
 
@@ -92,7 +93,7 @@ class CompetitionBracket extends Page
     {
         abort_unless(CompetitionCategory::query()
             ->whereKey($categoryId)
-            ->whereHas('competition', fn ($query) => $query->where('type', CompetitionType::Tournament->value))
+            ->withBracketFormat()
             ->exists(), 404);
 
         $this->categoryId = $categoryId;
@@ -102,31 +103,39 @@ class CompetitionBracket extends Page
     public function getViewData(): array
     {
         $categories = CompetitionCategory::query()
-            ->whereHas('competition', fn ($query) => $query->where('type', CompetitionType::Tournament->value))
+            ->withBracketFormat()
             ->with(['competition', 'ageGroup', 'bracket.template'])
             ->withCount(['entries as approved_entries_count' => fn ($query) => $query->approved()])
             ->orderBy('competition_id')->orderBy('sort_order')->get();
         $category = $categories->firstWhere('id', $this->categoryId);
         $bracket = $category?->bracket;
-        $rounds = $bracket?->ties()
+        $ties = $bracket?->ties()
             ->with(['round', 'homeEntry.tenant', 'awayEntry.tenant', 'winnerEntry', 'matches.result', 'matches.venue', 'matches.bracketTie.bracket'])
-            ->get()?->sortBy(fn ($tie): string => sprintf('%03d-%05d', $tie->round->sort_order, $tie->tie_number))
-            ->groupBy(fn ($tie): string => $tie->round->name) ?? collect();
+            ->get() ?? collect();
+        $thirdPlaceTie = $ties->first(fn ($tie): bool => $tie->round->kind === CompetitionRoundKind::Placement);
+        $rounds = $ties->filter(fn ($tie): bool => $tie->round->kind === CompetitionRoundKind::Knockout)
+            ->sortBy(fn ($tie): string => sprintf('%03d-%05d', $tie->round->sort_order, $tie->tie_number))
+            ->groupBy(fn ($tie): string => $tie->round->name);
         $openingPositions = $bracket?->ties()->whereHas('round', fn ($query) => $query->where('sort_order', 1))
             ->orderBy('tie_number')->get()->flatMap(fn ($tie): array => [$tie->home_entry_id, $tie->away_entry_id])->values()->all() ?? [];
 
-        $finalTie = $rounds->last()?->first();
-
         return [
+            'guideSteps' => $category === null ? [] : app(CompetitionCategoryStepGuide::class)->steps($category),
+            'guidePageUrl' => static::getUrl(panel: 'lts'),
+            'isTwoPhase' => $category?->format()?->hasTwoPhases() === true,
+            'firstPhaseName' => $category?->format()?->firstPhaseName() ?? 'liga',
+            'secondPhaseName' => $category?->format()?->secondPhaseName() ?? 'playoff',
+            'leaguePageUrl' => $category === null ? null : CompetitionLeague::getUrl(['category' => $category->getKey()], panel: 'lts'),
             'categories' => $categories,
             'selectedCategory' => $category,
             'bracket' => $bracket,
             'rounds' => $rounds,
+            'thirdPlaceTie' => $thirdPlaceTie,
             'tieProgress' => [
-                'total' => $rounds->sum(fn ($ties): int => $ties->count()),
-                'completed' => $rounds->sum(fn ($ties): int => $ties->whereNotNull('winner_entry_id')->count()),
+                'total' => $ties->count(),
+                'completed' => $ties->whereNotNull('winner_entry_id')->count(),
             ],
-            'champion' => $rounds->last()?->count() === 1 ? $finalTie?->winnerEntry : null,
+            'champion' => $category?->champion,
             'openingPositions' => $openingPositions,
             'entryNames' => $bracket?->category->entries()->approved()->get(['id', 'display_name'])
                 ->mapWithKeys(fn ($entry): array => [(string) $entry->getKey() => $entry->display_name])->all() ?? [],
@@ -145,7 +154,7 @@ class CompetitionBracket extends Page
     private function categoryOptions(): array
     {
         return CompetitionCategory::query()
-            ->whereHas('competition', fn ($query) => $query->where('type', CompetitionType::Tournament->value))
+            ->withBracketFormat()
             ->with(['competition', 'ageGroup'])
             ->orderBy('competition_id')->orderBy('sort_order')->get()
             ->mapWithKeys(fn (CompetitionCategory $category): array => [
@@ -213,7 +222,7 @@ class CompetitionBracket extends Page
             ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
             ->requiresConfirmation()
             ->modalHeading('Kunci susunan bagan?')
-            ->modalDescription('Setelah dikunci, tim tidak dapat dipindah.')
+            ->modalDescription('Setelah dikunci, tim tidak dapat dipindah dan bagan langsung tampil di halaman publik. Jadwal pertandingan bisa diisi setelah ini.')
             ->modalSubmitActionLabel('Ya, kunci bagan')
             ->action(fn () => $this->lock(app(CompetitionBracketService::class), app(CompetitionLifecycleService::class)));
     }
@@ -591,7 +600,7 @@ class CompetitionBracket extends Page
         }
 
         return CompetitionCategory::query()->whereKey($this->categoryId)
-            ->whereHas('competition', fn ($query) => $query->where('type', CompetitionType::Tournament->value))
+            ->withBracketFormat()
             ->firstOrFail();
     }
 

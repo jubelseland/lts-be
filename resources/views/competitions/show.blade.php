@@ -6,7 +6,16 @@
 
 @section('content')
     <x-marketing.header />
-    <main id="main-content" class="min-h-screen bg-[#F4F6FA] pb-20 pt-24 text-[#172033] sm:pt-28">
+    @if ($competition->status === \App\Enums\CompetitionStatus::Completed || $category?->isFinished())
+        @php
+            $championEntry = $category?->isFinished() ? $category->champion : null;
+        @endphp
+        <x-football.celebration
+            title="Kejuaraan selesai"
+            :subtitle="$championEntry ? 'Selamat kepada ' . ($championEntry->tournamentTeam?->name ?? $championEntry->display_name) : null"
+        />
+    @endif
+    <mainid="main-content" class="min-h-screen bg-[#F4F6FA] pb-20 pt-24 text-[#172033] sm:pt-28">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <nav class="mb-6 text-sm font-medium text-slate-500" aria-label="Breadcrumb">
                 <a href="{{ route('home') }}" class="hover:text-[#293B91]">Beranda</a>
@@ -51,23 +60,6 @@
 
             <nav class="mt-8 border-b border-slate-200" aria-label="Navigasi kompetisi">
                 <ul class="-mb-px flex gap-6 overflow-x-auto">
-                    @php
-                        $competitionTabs = [
-                            ['key' => 'overview', 'label' => 'Ringkasan', 'route' => 'public.competitions.show'],
-                            ['key' => 'matches', 'label' => 'Pertandingan', 'route' => 'public.competitions.matches'],
-                            ['key' => 'results', 'label' => 'Hasil', 'route' => 'public.competitions.results'],
-                            ['key' => 'top-scorers', 'label' => 'Top Skor', 'route' => 'public.competitions.top-scorers'],
-                            ['key' => 'teams', 'label' => 'Peserta', 'route' => 'public.competitions.teams'],
-                        ];
-
-                        if ($competition->type !== \App\Enums\CompetitionType::Friendly) {
-                            array_splice($competitionTabs, 3, 0, [[
-                                'key' => 'standings',
-                                'label' => 'Klasemen',
-                                'route' => 'public.competitions.standings',
-                            ]]);
-                        }
-                    @endphp
                     @foreach ($competitionTabs as $tab)
                         @php($tabUrl = route($tab['route'], ['competition' => $competition->slug]) . ($category ? '?' . http_build_query(['category' => $category->slug]) : ''))
                         <li>

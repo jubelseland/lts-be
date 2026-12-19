@@ -5,8 +5,8 @@ namespace App\Models;
 use App\Enums\PaymentFeePurpose;
 use App\Jobs\DeleteTenantLogo;
 use App\Models\Concerns\SyncsPhoneRegistry;
+use App\Models\Scopes\OperationalTenantScope;
 use App\Services\LtsZoneResolver;
-use App\Services\TenantSubdomainRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,7 +25,6 @@ class Tenant extends Model
     protected $fillable = [
         'name',
         'slug',
-        'subdomain',
         'academy_code',
         'owner_name',
         'founded_at',
@@ -48,6 +47,8 @@ class Tenant extends Model
         'phone',
         'email',
         'logo_path',
+        'external_url',
+        'is_landing_only',
         'status',
         'min_withdrawal_amount',
         'reserve_amount',
@@ -60,6 +61,7 @@ class Tenant extends Model
             'founded_at' => 'date:Y-m-d',
             'min_withdrawal_amount' => 'integer',
             'reserve_amount' => 'integer',
+            'is_landing_only' => 'boolean',
         ];
     }
 
@@ -67,13 +69,13 @@ class Tenant extends Model
 
     protected static function booted(): void
     {
-        static::creating(function (Tenant $tenant): void {
-            if (blank($tenant->subdomain)) {
-                $tenant->subdomain = app(TenantSubdomainRegistry::class)->suggest((string) ($tenant->slug ?: $tenant->name));
-            }
-        });
+        static::addGlobalScope(new OperationalTenantScope);
 
         static::created(function (Tenant $tenant): void {
+            if ($tenant->is_landing_only) {
+                return;
+            }
+
             if (Schema::hasTable('payment_methods') && Schema::hasTable('platform_payment_methods')) {
                 PlatformPaymentMethod::syncTenant((string) $tenant->id);
             }
@@ -101,6 +103,16 @@ class Tenant extends Model
                 )->afterCommit();
             }
         });
+    }
+
+    /**
+     * Every tenant including showcase-only SSBs, for the landing page and its CMS only.
+     *
+     * @return Builder<Tenant>
+     */
+    public static function withLandingOnly(): Builder
+    {
+        return static::query()->withoutGlobalScope(OperationalTenantScope::class);
     }
 
     public function users(): HasMany

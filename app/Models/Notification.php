@@ -74,8 +74,17 @@ class Notification extends Model
      */
     public function isDeliverableByPush(): bool
     {
-        return $this->unread()
+        return ! $this->isPushSuppressed()
+            && $this->unread()
             && $this->created_at->gte(now()->subMinutes((int) config('services.firebase.push_max_age_minutes')));
+    }
+
+    /**
+     * Routine system housekeeping stays in the bell and history, but never wakes a device.
+     */
+    public function isPushSuppressed(): bool
+    {
+        return is_array($this->data) && ($this->data['push'] ?? true) === false;
     }
 
     public function getStatusAttribute(): string

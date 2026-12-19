@@ -39,6 +39,8 @@ class PublicStudentRegistrationService
                 ]);
             }
 
+            $this->assertNotAlreadyRegistered($tenant, $data);
+
             $email = EmailNormalizer::normalize($data['email'] ?? null);
             $account = $this->createStudentAccount($tenant, $data, $studentRole);
 
@@ -60,18 +62,47 @@ class PublicStudentRegistrationService
 
             app(SsbWorkflowNotificationService::class)->studentRegistrationSubmitted((string) $student->getKey());
 
-            $student->guardians()->create([
-                'tenant_id' => $tenant->getKey(),
-                'name' => trim($data['guardian_name']),
-                'relation' => $data['guardian_relation'],
-                'phone' => trim($data['guardian_phone']),
-                'email' => $email,
-                'is_primary_contact' => true,
-                'is_emergency_contact' => true,
-            ]);
+            try {
+                $student->guardians()->create([
+                    'tenant_id' => $tenant->getKey(),
+                    'name' => trim($data['guardian_name']),
+                    'relation' => $data['guardian_relation'],
+                    'phone' => trim($data['guardian_phone']),
+                    'email' => $email,
+                    'is_primary_contact' => true,
+                    'is_emergency_contact' => true,
+                ]);
+            } catch (ValidationException $exception) {
+                if (! array_key_exists('phone', $exception->errors())) {
+                    throw $exception;
+                }
+
+                throw ValidationException::withMessages([
+                    'guardian_phone' => 'Nomor WhatsApp ini tidak dapat dipakai untuk pendaftaran karena sudah terdaftar pada data lain. Gunakan nomor lain atau hubungi akademi.',
+                ]);
+            }
 
             return $student->load('guardians');
         });
+    }
+
+    /**
+     * @param  array{name: string, birth_date: string}  $data
+     */
+    private function assertNotAlreadyRegistered(Tenant $tenant, array $data): void
+    {
+        $alreadyRegistered = Student::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['name']))])
+            ->whereDate('birth_date', $data['birth_date'])
+            ->whereIn('registration_status', ['submitted', 'under_review', 'accepted', 'waitlisted'])
+            ->exists();
+
+        if ($alreadyRegistered) {
+            throw ValidationException::withMessages([
+                'name' => 'Calon siswa dengan nama dan tanggal lahir yang sama sudah terdaftar di akademi ini.',
+            ]);
+        }
     }
 
     /**
@@ -82,9 +113,9 @@ class PublicStudentRegistrationService
         $birthDate = Carbon::parse($data['birth_date']);
 
         for ($attempt = 0; $attempt < 20; $attempt++) {
-            $username = $this->usernameGenerator->generateFromBirthDate(
+            $username = $this->usernameGenerator->generate(
                 (string) $tenant->getKey(),
-                $birthDate,
+                $data['name'],
             );
 
             try {

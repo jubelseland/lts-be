@@ -6,7 +6,7 @@ use App\Models\TenantApplication;
 use App\Rules\ValidTenantApplicationPhoneNumber;
 use App\Services\PhoneNumberNormalizer;
 use App\Services\SubscriptionService;
-use App\Services\TenantSubdomainRegistry;
+use App\Services\TenantSlugRegistry;
 use App\Support\EmailNormalizer;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -25,21 +25,21 @@ class StoreTenantApplicationRequest extends FormRequest
     {
         return [
             'academy_name' => ['required', 'string', 'max:150'],
-            'subdomain' => [
+            'slug' => [
                 'required',
                 'string',
                 'max:63',
                 'regex:/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/',
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! app(TenantSubdomainRegistry::class)->isAvailable((string) $value)) {
-                        $fail('Subdomain tidak tersedia. Silakan pilih nama lain.');
+                    if (! app(TenantSlugRegistry::class)->isAvailable((string) $value)) {
+                        $fail('Alamat halaman tidak tersedia. Silakan pilih nama lain.');
                     }
                 },
             ],
             'contact_name' => ['required', 'string', 'max:150'],
             'email' => [
                 'required',
-                'email',
+                config('app.validate_email_dns') ? 'email:rfc,dns' : 'email:rfc',
                 'max:150',
                 Rule::unique('tenant_applications', 'email')
                     ->where(fn (Builder $query): Builder => $query->whereIn('status', [
@@ -70,7 +70,7 @@ class StoreTenantApplicationRequest extends FormRequest
         $this->merge([
             'email' => EmailNormalizer::normalize($this->input('email')),
             'phone' => trim((string) $this->input('phone', '')),
-            'subdomain' => app(TenantSubdomainRegistry::class)->normalize((string) $this->input('subdomain', '')),
+            'slug' => app(TenantSlugRegistry::class)->normalize((string) $this->input('slug', '')),
         ]);
     }
 
@@ -78,6 +78,7 @@ class StoreTenantApplicationRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'email.email' => 'Email tidak valid atau domainnya tidak dapat menerima email. Periksa penulisannya (contoh: nama@gmail.com).',
             'phone.required' => 'Nomor WhatsApp wajib diisi.',
             'phone.max' => 'Nomor WhatsApp maksimal 20 karakter.',
             'subscription_plan_id.required' => 'Pilih paket langganan.',

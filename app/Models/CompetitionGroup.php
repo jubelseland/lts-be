@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CompetitionCategoryFormat;
 use App\Enums\CompetitionStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +33,10 @@ class CompetitionGroup extends Model
     protected static function booted(): void
     {
         static::saving(function (CompetitionGroup $group): void {
+            if ($group->category->format() === CompetitionCategoryFormat::LeaguePlayoff) {
+                throw ValidationException::withMessages(['group' => 'Liga lalu playoff tidak memakai grup. Untuk grup lalu knockout, buat kompetisi berjenis CUP.']);
+            }
+
             if (! in_array($group->category->competition->status, [CompetitionStatus::Draft, CompetitionStatus::Registration], true)) {
                 throw ValidationException::withMessages(['group' => 'Struktur grup tidak dapat diubah setelah kompetisi dimulai.']);
             }

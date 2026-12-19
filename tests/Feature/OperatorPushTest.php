@@ -1,13 +1,18 @@
 <?php
 
 use App\Jobs\SendOperatorPush;
+use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\OperatorPushToken;
 use App\Models\PlatformUser;
+use App\Models\Tenant;
 use App\Services\FirebaseMessagingService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\LtsTenantImpersonationService;
 use App\Services\PlatformWorkflowNotificationService;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Bus;
 use Kreait\Firebase\Exception\Messaging\NotFound;
 
@@ -104,6 +109,7 @@ test('the push names nobody and points at the panel page', function (): void {
     expect($sent['fid'])->toBe('browser-fid-1')
         ->and($sent['panel'])->toBe('platform')
         ->and($sent['destination'])->toBe('/platform/tenant-applications')
+        ->and($sent['open_url'])->toBe(route('platform.notifications.open', ['notification' => $notificationId], absolute: false))
         ->and(json_encode($sent))->not->toContain('SSB Rahasia')
         ->and($token->fresh()->last_sent_at)->not->toBeNull();
 });
@@ -156,7 +162,10 @@ test('the Platform and LTS toolbars offer push with their own endpoint', functio
 
     app(LtsAuthorizationSynchronizer::class)->sync();
 
-    $this->actingAs(LtsUser::factory()->create(['is_active' => true]), 'lts')
+    $ltsUser = LtsUser::factory()->create(['is_active' => true]);
+    $ltsUser->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+
+    $this->actingAs($ltsUser, 'lts')
         ->followingRedirects()
         ->get('/lts')
         ->assertOk()
@@ -165,7 +174,75 @@ test('the Platform and LTS toolbars offer push with their own endpoint', functio
 });
 
 test('an operator viewing an SSB is not offered that SSB push', function (): void {
+    $this->actingAs(subscriptionAdmin((string) Tenant::factory()->create()->getKey()));
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
     session([LtsTenantImpersonationService::SESSION_KEY => ['operator_id' => 'x']]);
 
     expect(view('filament.ssb.page-toolbar')->render())->not->toContain('ssb-firebase-web-config');
+});
+
+test('the link an operator push carries marks the notification read and lands on its page', function (string $guard, string $model): void {
+    $operator = $model::factory()->create(['is_active' => true]);
+    app(LtsAuthorizationSynchronizer::class)->sync();
+    Notification::make()
+        ->title('Perlu ditinjau')
+        ->actions([Action::make('open')->url('/' . $guard . '/somewhere')])
+        ->sendToDatabase($operator);
+    $notification = $operator->notifications()->sole();
+
+    expect($notification->unread())->toBeTrue();
+
+    $this->actingAs($operator, $guard)
+        ->get(route($guard . '.notifications.open', ['notification' => $notification->getKey()], absolute: false))
+        ->assertRedirect('/' . $guard . '/somewhere');
+
+    expect($notification->refresh()->unread())->toBeFalse();
+})->with([
+    'platform' => ['platform', PlatformUser::class],
+    'lts' => ['lts', LtsUser::class],
+]);
+
+test('an operator cannot open another operator notification and a stored external link is never followed', function (): void {
+    $owner = PlatformUser::factory()->create();
+    $other = PlatformUser::factory()->create();
+    Notification::make()
+        ->title('Rahasia')
+        ->actions([Action::make('open')->url('https://evil.example/phish')])
+        ->sendToDatabase($owner);
+    $notification = $owner->notifications()->sole();
+    $url = route('platform.notifications.open', ['notification' => $notification->getKey()], absolute: false);
+
+    $this->actingAs($other, 'platform')->get($url)->assertNotFound();
+    expect($notification->refresh()->unread())->toBeTrue();
+
+    $this->actingAs($owner, 'platform')->get($url)->assertRedirect('/platform');
+    expect($notification->refresh()->unread())->toBeFalse();
+});
+
+test('registering an operator browser remembers it and any sign out releases only that browser', function (string $guard, string $model): void {
+    $operator = $model::factory()->create(['is_active' => true]);
+    $phone = $operator->pushTokens()->create(['firebase_installation_id' => 'fid-phone']);
+
+    $this->actingAs($operator, $guard)->postJson('/' . $guard . '/push-tokens', ['fid' => 'fid-laptop'])->assertOk();
+
+    expect(session('operator_push_fid'))->toBe('fid-laptop');
+
+    $laptop = $operator->pushTokens()->where('firebase_installation_id', 'fid-laptop')->sole();
+
+    $this->post(route('filament.' . $guard . '.auth.logout'));
+
+    expect($laptop->refresh()->is_active)->toBeFalse()
+        ->and($phone->refresh()->is_active)->toBeTrue();
+})->with([
+    'platform' => ['platform', PlatformUser::class],
+    'lts' => ['lts', LtsUser::class],
+]);
+
+test('signing out an operator without a remembered browser changes no registration', function (): void {
+    $operator = PlatformUser::factory()->create();
+    $token = $operator->pushTokens()->create(['firebase_installation_id' => 'fid-other']);
+
+    $this->actingAs($operator, 'platform')->post(route('filament.platform.auth.logout'));
+
+    expect($token->refresh()->is_active)->toBeTrue();
 });

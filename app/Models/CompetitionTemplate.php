@@ -31,6 +31,23 @@ class CompetitionTemplate extends Model
         ];
     }
 
+    /**
+     * The active template for a match format, preferring the built-in templates over custom ones.
+     */
+    public static function activeForFormat(CompetitionTemplateFormat $format): ?self
+    {
+        $builtInKeys = [self::CUP_SINGLE_MATCH, self::CUP_HOME_AWAY, self::LEAGUE_SINGLE_ROUND, self::LEAGUE_HOME_AWAY];
+
+        $templates = self::query()
+            ->where('format', $format->value)
+            ->where('is_active', true)
+            ->orderBy('created_at')
+            ->get();
+
+        return $templates->first(fn (self $template): bool => in_array($template->key, $builtInKeys, true))
+            ?? $templates->first();
+    }
+
     /** @return HasMany<CompetitionCategory, $this> */
     public function categories(): HasMany
     {

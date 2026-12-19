@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
             PaymentMethodSeeder::class,
             LtsAuthorizationSeeder::class,
             CompetitionTemplateSeeder::class,
+            BinaBanuaSsbSeeder::class,
         ]);
 
         if (! app()->environment(['local', 'testing'])) {
@@ -45,7 +46,7 @@ class DatabaseSeeder extends Seeder
         if (app()->environment('local')) {
             $this->call([
                 LtsCmsDemoContentSeeder::class,
-                CompetitionDemoSeeder::class,
+                CompetitionFormatScenarioSeeder::class,
             ]);
         }
     }

@@ -108,11 +108,13 @@ final class SendOperatorPush implements ShouldQueue
     {
         $category = (string) ($notification->data['viewData']['category'] ?? 'default');
         $destination = $notification->data['actions'][0]['url'] ?? null;
+        $guard = $operator instanceof LtsUser ? 'lts' : 'platform';
 
         return [
             'notification_id' => (string) $notification->getKey(),
             'type' => 'operator_' . $category,
-            'panel' => $operator instanceof LtsUser ? 'lts' : 'platform',
+            'panel' => $guard,
+            'open_url' => route($guard . '.notifications.open', ['notification' => $notification->getKey()], absolute: false),
             'title' => Str::limit(strip_tags((string) ($notification->data['title'] ?? 'Notifikasi')), 80),
             'body' => match ($category) {
                 'payment' => 'Ada pembaruan pembayaran yang perlu diperiksa.',

@@ -61,6 +61,8 @@ class FirebaseMessagingService
             if ($destination !== null) {
                 $data['destination'] = $destination;
             }
+
+            $data['open_url'] = route('notifications.open', ['notification' => $notification->getKey()], absolute: false);
         }
 
         if (filled($registration->firebase_installation_id)) {
@@ -245,6 +247,10 @@ class FirebaseMessagingService
             return 'Ada pembaruan terkait tagihan langganan.';
         }
 
+        if (str_starts_with($notification->type, 'competition_match_')) {
+            return 'Ada pembaruan jadwal atau hasil pertandingan.';
+        }
+
         if (str_starts_with($notification->type, 'competition_')) {
             return 'Ada pembaruan terkait pendaftaran kompetisi.';
         }
@@ -253,6 +259,21 @@ class FirebaseMessagingService
             return 'Ada pendaftar siswa baru yang menunggu ditinjau.';
         }
 
-        return Str::limit((string) ($notification->message_id ?? 'Anda memiliki notifikasi baru.'), 160);
+        $plainMessage = $this->plainText((string) $notification->message_id);
+
+        return Str::limit($plainMessage !== '' ? $plainMessage : 'Anda memiliki notifikasi baru.', 160);
+    }
+
+    /**
+     * Rich-text content such as announcements is stored as HTML, but a push body must be plain text.
+     */
+    private function plainText(string $html): string
+    {
+        $spaced = preg_replace('/<\s*(br|\/p|\/div|\/li|\/h[1-6]|\/blockquote|\/tr)\b[^>]*>/i', ' ', $html) ?? $html;
+
+        return Str::of(html_entity_decode(strip_tags($spaced), ENT_QUOTES | ENT_HTML5, 'UTF-8'))
+            ->replace("\u{00A0}", ' ')
+            ->squish()
+            ->toString();
     }
 }

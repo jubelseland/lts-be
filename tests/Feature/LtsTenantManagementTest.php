@@ -33,12 +33,11 @@ function createLtsTenantManager(string $roleKey = 'superadmin'): LtsUser
     return $user;
 }
 
-function createTenantWithSuperAdmin(string $name, string $subdomain, string $status = 'active', bool $withAdmin = true): array
+function createTenantWithSuperAdmin(string $name, string $slug, string $status = 'active', bool $withAdmin = true): array
 {
     $tenant = Tenant::factory()->create([
         'name' => $name,
-        'slug' => $subdomain,
-        'subdomain' => $subdomain,
+        'slug' => $slug,
         'status' => $status,
     ]);
 
@@ -55,7 +54,7 @@ function createTenantWithSuperAdmin(string $name, string $subdomain, string $sta
 
     $admin = User::factory()->create([
         'tenant_id' => $tenant->getKey(),
-        'email' => "admin@{$subdomain}.test",
+        'email' => "admin@{$slug}.test",
         'is_active' => true,
     ]);
     $admin->roles()->sync([$adminRole->getKey()]);
@@ -165,7 +164,7 @@ test('LTS admin can manage SSB Super Admin accounts, reset passwords, and impers
         ->test(EditTenant::class, ['record' => $tenant->getKey()])
         ->fillForm([
             'name' => 'SSB Nusantara Utama',
-            'subdomain' => 'nusantara',
+            'slug' => 'nusantara',
             'status' => 'active',
         ])
         ->call('save')
@@ -276,7 +275,7 @@ test('LTS admin can create an SSB directly and delete empty SSBs while operation
         ->fillForm([
             'name' => 'SSB Rajawali Timur',
             'short_name' => 'Rajawali',
-            'subdomain' => 'rajawali-timur',
+            'slug' => 'rajawali-timur',
             'status' => 'active',
             'email' => 'kontak@rajawali.test',
             'phone' => '081234567890',
@@ -289,7 +288,7 @@ test('LTS admin can create an SSB directly and delete empty SSBs while operation
         ->call('create')
         ->assertHasNoFormErrors();
 
-    $createdTenant = Tenant::query()->where('subdomain', 'rajawali-timur')->firstOrFail();
+    $createdTenant = Tenant::query()->where('slug', 'rajawali-timur')->firstOrFail();
     $createdAdmin = User::query()->where('email', 'admin@rajawali.test')->firstOrFail();
 
     expect($createdTenant->name)->toBe('SSB Rajawali Timur')

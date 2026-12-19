@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Models\User;
 use Closure;
-use DateTimeInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -18,11 +17,6 @@ final class UsernameGenerator
     public function generate(string $tenantId, string $name, ?Closure $suffixGenerator = null): string
     {
         return $this->generateFromBase($tenantId, $this->baseFromName($name), $suffixGenerator);
-    }
-
-    public function generateFromBirthDate(string $tenantId, DateTimeInterface $birthDate, ?Closure $suffixGenerator = null): string
-    {
-        return $this->generateFromBase($tenantId, $birthDate->format('dmy'), $suffixGenerator);
     }
 
     private function generateFromBase(string $tenantId, string $base, ?Closure $suffixGenerator = null): string

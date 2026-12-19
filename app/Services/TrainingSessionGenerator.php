@@ -11,6 +11,7 @@ use App\Repositories\Contracts\TrainingScheduleTemplateRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 class TrainingSessionGenerator
 {
@@ -23,19 +24,34 @@ class TrainingSessionGenerator
 
     public function generateForTenant(string $tenantId): int
     {
-        $created = 0;
-        $templates = $this->templates->activeForTenant($tenantId);
+        $created = collect();
 
-        foreach ($templates as $template) {
-            $created += $this->generateForTemplate($template);
+        foreach ($this->templates->activeForTenant($tenantId) as $template) {
+            $created = $created->concat($this->createSessionsForTemplate($template));
         }
 
-        return $created;
+        $this->notifications->notifyTrainingSessionBatch($created, 'generated');
+
+        return $created->count();
     }
 
     public function generateForTemplate(TrainingScheduleTemplate $template): int
     {
-        $created = 0;
+        $created = $this->createSessionsForTemplate($template);
+
+        $this->notifications->notifyTrainingSessionBatch($created, 'generated');
+
+        return $created->count();
+    }
+
+    /**
+     * Creates the sessions without notifying anyone; callers send one summary for the whole batch.
+     *
+     * @return Collection<int, TrainingSession>
+     */
+    private function createSessionsForTemplate(TrainingScheduleTemplate $template): Collection
+    {
+        $created = collect();
         $from = $template->starts_on->toDateString();
         $to = $template->ends_on->toDateString();
 
@@ -45,8 +61,10 @@ class TrainingSessionGenerator
         }
 
         foreach ($this->dates($from, $to) as $date) {
-            if ($this->generateSlot($template, $date)) {
-                $created++;
+            $session = $this->generateSlot($template, $date);
+
+            if ($session instanceof TrainingSession) {
+                $created->push($session);
             }
         }
 
@@ -69,16 +87,27 @@ class TrainingSessionGenerator
         $this->notifications->notifyTrainingSessionChange($session, $action);
     }
 
-    private function generateSlot(TrainingScheduleTemplate $template, string $date): bool
+    /**
+     * @param  Collection<int, TrainingSession>  $sessions
+     * @param  'cancelled'  $action
+     */
+    public function notifyBatchChange(Collection $sessions, string $action, ?string $reason = null): void
+    {
+        $sessions->each(fn (TrainingSession $session): mixed => event(new TrainingScheduleChanged($session, $action)));
+
+        $this->notifications->notifyTrainingSessionBatch($sessions, $action, $reason);
+    }
+
+    private function generateSlot(TrainingScheduleTemplate $template, string $date): ?TrainingSession
     {
         $carbon = CarbonImmutable::parse($date);
 
         if (! $template->coversDate($carbon) || $carbon->dayOfWeekIso !== (int) $template->day_of_week) {
-            return false;
+            return null;
         }
 
         if ($this->calendar->blocksTraining((string) $template->tenant_id, $date)) {
-            return false;
+            return null;
         }
 
         if ($this->sessions->findCustomForOwnerAndDate(
@@ -87,11 +116,11 @@ class TrainingSessionGenerator
             $template->tournament_team_id,
             $date,
         ) !== null) {
-            return false;
+            return null;
         }
 
         if ($this->sessions->findByTemplateAndDate((string) $template->id, $date) !== null) {
-            return false;
+            return null;
         }
 
         $session = $this->sessions->create([
@@ -109,9 +138,9 @@ class TrainingSessionGenerator
             'training_focus_description' => $template->training_focus_description,
             'status' => TrainingSession::STATUS_SCHEDULED,
         ]);
-        $this->notifyChange($session, 'extra');
+        event(new TrainingScheduleChanged($session, 'extra'));
 
-        return true;
+        return $session;
     }
 
     /** @return list<string> */

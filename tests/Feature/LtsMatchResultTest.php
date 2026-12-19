@@ -345,6 +345,7 @@ it('ignores cancelled matches when completing a competition', function (): void 
         $actor
     );
     app(CompetitionMatchService::class)->cancel($cancelled, 'Pertandingan dibatalkan.', $actor);
+    CompetitionCategory::query()->whereKey($category->getKey())->update(['finished_at' => now()]);
 
     expect(app(CompetitionLifecycleService::class)->transition($category->competition, CompetitionStatus::Completed)->status)
         ->toBe(CompetitionStatus::Completed);

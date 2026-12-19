@@ -1,5 +1,34 @@
 <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.85fr)] lg:gap-8">
     <div class="space-y-7">
+        @if ($category->isFinished())
+            @php
+                $podium = array_filter([
+                    ['medal' => '🥇', 'label' => 'Juara', 'entry' => $category->champion],
+                    ['medal' => '🥈', 'label' => 'Runner-up', 'entry' => $category->runnerUp],
+                    ['medal' => '🥉', 'label' => 'Juara 3', 'entry' => $category->thirdPlace],
+                ], fn (array $place): bool => $place['entry'] !== null);
+            @endphp
+            <section class="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-5 sm:p-7" aria-labelledby="competition-podium-heading">
+                <h2 id="competition-podium-heading" class="text-xl font-extrabold tracking-tight text-[#172033] sm:text-2xl">Juara {{ $category->name }}</h2>
+                <ol class="mt-4 grid gap-3 sm:grid-cols-3">
+                    @foreach ($podium as $place)
+                        <li class="rounded-2xl border border-slate-200/80 bg-white p-4">
+                            <span class="text-2xl" aria-hidden="true">{{ $place['medal'] }}</span>
+                            <span class="mt-1 block text-xs font-bold uppercase tracking-wide text-slate-500">{{ $place['label'] }}</span>
+                            <span class="mt-1 block text-base font-extrabold text-[#172033]">{{ $place['entry']->tournamentTeam?->name ?? $place['entry']->display_name }}</span>
+                            <span class="block text-sm text-slate-600">{{ $place['entry']->tenant?->name }}</span>
+                        </li>
+                    @endforeach
+                </ol>
+            </section>
+        @endif
+
+        @if ($category->format()?->hasTwoPhases())
+            <p class="rounded-2xl border border-slate-200/80 bg-white px-5 py-3 text-sm font-bold text-[#293B91]">
+                Fase saat ini: {{ $category->isFinished() ? 'Selesai' : ucfirst($category->isFirstPhaseClosed() ? $category->format()->secondPhaseName() : $category->format()->firstPhaseName()) }}
+            </p>
+        @endif
+
         @php($descriptionHtml = $competition->renderedDescription())
         @if ($descriptionHtml !== null)
             <section class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7" aria-labelledby="competition-about-heading">

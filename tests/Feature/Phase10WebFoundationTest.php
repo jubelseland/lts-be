@@ -96,7 +96,7 @@ test('platform panel uses a separate PlatformUser guard', function (): void {
 
     $this->actingAs($this->admin)
         ->get('/platform')
-        ->assertRedirect('/login-redirect');
+        ->assertRedirect('/app/login');
 });
 
 test('tenant login accepts email only', function (): void {

@@ -34,6 +34,7 @@ use Filament\Pages\PageConfiguration;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Panel;
 use Filament\Schemas\Components\Actions as SchemaActions;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -438,7 +439,7 @@ class TenantProfile extends EditTenantProfile
                             ->icon(Heroicon::OutlinedClock)
                             ->schema([
                                 Section::make('Lokasi Absensi')
-                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi Official, pelatih, dan siswa, maksimal 10 titik.')
+                                    ->description('Kelola titik lokasi yang diperbolehkan untuk absensi Official, pelatih, dan siswa, maksimal 10 titik. Titik Lokasi 1 juga menjadi lokasi utama SSB di halaman detail SSB.')
                                     ->icon(Heroicon::OutlinedMap)
                                     ->iconSize(IconSize::Small)
                                     ->headerActions([
@@ -739,6 +740,10 @@ class TenantProfile extends EditTenantProfile
 
         if ($isPrimary) {
             $schema = [
+                Callout::make('Titik Lokasi 1 adalah lokasi utama SSB')
+                    ->description('Alamat dan titik peta pada Titik Lokasi 1 dijadikan lokasi utama SSB Anda dan ditampilkan pada peta di halaman detail SSB (portal publik). Titik Lokasi 1 tetap berlaku sebagai lokasi absensi, sama seperti titik lokasi lainnya.')
+                    ->info()
+                    ->columnSpanFull(),
                 $schema[1]->columnSpanFull(),
                 $schema[0],
                 TextInput::make($fields['province'])

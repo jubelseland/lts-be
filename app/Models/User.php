@@ -22,15 +22,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use LogicException;
-use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
-use Spatie\LaravelPasskeys\Models\Concerns\InteractsWithPasskeys;
 
-class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys, HasTenants
+class User extends Authenticatable implements FilamentUser, HasName, HasTenants
 {
     use HasApiTokens;
     use HasFactory;
     use HasUuids;
-    use InteractsWithPasskeys;
     use Notifiable;
 
     protected $fillable = ['tenant_id', 'username', 'email', 'password', 'is_active', 'last_login_at'];
@@ -38,21 +35,6 @@ class User extends Authenticatable implements FilamentUser, HasName, HasPasskeys
     protected $hidden = ['password', 'remember_token'];
 
     protected $casts = ['last_login_at' => 'datetime', 'is_active' => 'boolean', 'password' => 'hashed'];
-
-    public function getPassKeyName(): string
-    {
-        return $this->email ?? $this->username ?? (string) $this->id;
-    }
-
-    public function getPassKeyId(): string
-    {
-        return (string) $this->id;
-    }
-
-    public function getPassKeyDisplayName(): string
-    {
-        return $this->getFilamentName();
-    }
 
     protected static function booted(): void
     {

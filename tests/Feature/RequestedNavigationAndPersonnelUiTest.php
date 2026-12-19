@@ -123,7 +123,7 @@ test('personnel and academic resources use the requested labels', function (): v
         ->and(TournamentTeamResource::shouldRegisterNavigation())->toBeFalse()
         ->and(TournamentResource::isDiscovered())->toBeFalse()
         ->and(TournamentMatchResource::isDiscovered())->toBeFalse()
-        ->and(TournamentTeamResource::isDiscovered())->toBeFalse();
+        ->and(TournamentTeamResource::isDiscovered())->toBeTrue();
 });
 
 test('sidebar places the public home link above the academy profile', function (): void {
@@ -620,7 +620,8 @@ test('short guide covers the current navigation flow and page context', function
         ->toContain("'id' => 'ssb-tour-personel'")
         ->toContain("'id' => 'ssb-tour-siswa'")
         ->toContain("'id' => 'ssb-tour-latihan'")
-        ->toContain("'id' => 'ssb-tour-turnamen'")
+        ->toContain("'id' => 'ssb-tour-kompetisi'")
+        ->not->toContain("'id' => 'ssb-tour-turnamen'")
         ->toContain("'id' => 'ssb-tour-rapor-prestasi'")
         ->toContain("'id' => 'ssb-tour-keuangan'")
         ->toContain("'id' => 'ssb-tour-dompet-digital'")

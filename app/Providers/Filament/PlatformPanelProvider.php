@@ -115,6 +115,7 @@ class PlatformPanelProvider extends PanelProvider
                 NavigationGroup::make('Langganan SaaS')->icon(Heroicon::OutlinedCube),
                 NavigationGroup::make('Dompet & Transaksi')->icon(Heroicon::OutlinedWallet),
                 NavigationGroup::make('Pengaturan Pembayaran')->icon(Heroicon::OutlinedAdjustmentsHorizontal),
+                NavigationGroup::make('CMS')->icon(Heroicon::OutlinedMegaphone),
                 NavigationGroup::make('Operasional Platform')->icon(Heroicon::OutlinedCog6Tooth),
             ])
             ->middleware([

@@ -2,6 +2,16 @@ import gsap from 'gsap'
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+const isLowEndDevice = () => (navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2
+
+const confettiScale = () => {
+    if (isLowEndDevice()) {
+        return 0.2
+    }
+
+    return window.innerWidth < 640 ? 0.28 : 0.4
+}
+
 const PHI = (1 + Math.sqrt(5)) / 2
 
 const normalize = ([x, y, z]) => {
@@ -97,7 +107,7 @@ async function mountBall(canvas, reduceMotion) {
         return
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isLowEndDevice() ? 1 : 1.5))
     renderer.setSize(canvas.clientWidth || 64, canvas.clientHeight || 64, false)
 
     const scene = new THREE.Scene()
@@ -114,7 +124,7 @@ async function mountBall(canvas, reduceMotion) {
         },
     })
 
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), material)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
     ball.rotation.set(0.35, 0.5, 0.1)
     scene.add(ball)
 
@@ -133,43 +143,58 @@ async function mountBall(canvas, reduceMotion) {
     gsap.from(ball.scale, { x: 0, y: 0, z: 0, duration: 0.9, ease: 'back.out(1.8)' })
     gsap.to(ball.position, { y: 0.07, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 })
 
+    const frameStep = isLowEndDevice() ? 2 : 1
+    let frame = 0
+
     gsap.ticker.add((time, delta) => {
-        if (!visible || document.hidden) {
+        if (!visible || document.hidden || frame++ % frameStep !== 0) {
             return
         }
 
-        ball.rotation.y += delta * 0.0011
-        ball.rotation.x += delta * 0.0003
+        ball.rotation.y += delta * 0.0011 * frameStep
+        ball.rotation.x += delta * 0.0003 * frameStep
         render()
     })
 }
 
 const CONFETTI_COLORS = ['#293B91', '#E11D48', '#FACC15', '#10B981', '#38BDF8', '#F97316', '#ffffff']
 
+/**
+ * Confetti berjalan lewat Web Animations API: satu animasi transform/opacity per keping
+ * yang dijalankan compositor, tanpa pekerjaan JavaScript per frame.
+ */
 function burst(container, origin, count) {
-    for (let index = 0; index < count; index++) {
+    const pieces = Math.max(1, Math.round(count * confettiScale()))
+
+    for (let index = 0; index < pieces; index++) {
         const piece = document.createElement('span')
         const size = 6 + Math.random() * 8
         const shape = Math.random()
         const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)]
 
-        piece.style.cssText = `position:absolute;left:${origin.x}px;top:${origin.y}px;width:${shape > 0.7 ? size * 0.5 : size}px;height:${shape > 0.85 ? size * 2.4 : size}px;background:${color};border-radius:${shape > 0.55 && shape <= 0.7 ? '50%' : '2px'};box-shadow:0 0 0 1px rgba(0,0,0,.06);will-change:transform,opacity;`
+        piece.style.cssText = `position:absolute;left:${origin.x}px;top:${origin.y}px;width:${shape > 0.7 ? size * 0.5 : size}px;height:${shape > 0.85 ? size * 2.4 : size}px;background:${color};border-radius:${shape > 0.55 && shape <= 0.7 ? '50%' : '2px'};`
         container.appendChild(piece)
 
         const angle = -Math.PI * (0.12 + Math.random() * 0.76)
         const speed = 260 + Math.random() * 520
-        const duration = 1.9 + Math.random() * 1.3
+        const duration = 1900 + Math.random() * 1300
         const dx = Math.cos(angle) * speed
         const rise = Math.sin(angle) * speed * 0.9
         const fall = window.innerHeight * (0.5 + Math.random() * 0.5)
-        const timeline = gsap.timeline()
+        const spin = (Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 720)
+        const at = (x, y, turn) => `translate3d(${x}px, ${y}px, 0) rotate(${turn}deg)`
 
-        timeline
-            .to(piece, { x: dx, duration, ease: 'power1.out' }, 0)
-            .to(piece, { y: rise, duration: duration * 0.38, ease: 'power2.out' }, 0)
-            .to(piece, { y: rise + fall, duration: duration * 0.62, ease: 'power1.in' }, duration * 0.38)
-            .to(piece, { rotation: (Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 720), rotationX: 360 * Math.random(), duration, ease: 'none' }, 0)
-            .to(piece, { opacity: 0, duration: duration * 0.25, ease: 'power1.in' }, duration * 0.75)
+        const animation = piece.animate(
+            [
+                { offset: 0, transform: at(0, 0, 0), opacity: 1, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
+                { offset: 0.38, transform: at(dx * 0.62, rise, spin * 0.38), easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
+                { offset: 0.75, opacity: 1, easing: 'ease-in' },
+                { offset: 1, transform: at(dx, rise + fall, spin), opacity: 0 },
+            ],
+            { duration, fill: 'forwards' },
+        )
+
+        animation.onfinish = () => piece.remove()
     }
 }
 

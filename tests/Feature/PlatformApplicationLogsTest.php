@@ -27,7 +27,7 @@ test('every active platform user can open the application logs page', function (
     $this->actingAs($platformUser, 'platform')
         ->get('/platform/application-logs')
         ->assertOk()
-        ->assertSee('Application Logs');
+        ->assertSee('Log Aplikasi');
 });
 
 test('active platform users can search and filter sanitized log entries', function (): void {
@@ -44,9 +44,14 @@ test('active platform users can search and filter sanitized log entries', functi
         '',
     ]));
 
-    $this->actingAs($platformUser, 'platform')
-        ->get('/platform/application-logs?level=ERROR&search=payment')
-        ->assertOk()
+    $this->actingAs($platformUser, 'platform');
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::test(ApplicationLogs::class)
+        ->assertSee('Payment callback failed')
+        ->assertSee('User signed in')
+        ->set('activeTab', 'error')
+        ->searchTable('payment')
         ->assertSee('Payment callback failed')
         ->assertSee('ERROR')
         ->assertSee('Payment / BTN')
@@ -67,12 +72,9 @@ test('active platform users can open sanitized log details and copy them', funct
     Filament::setCurrentPanel(Filament::getPanel('platform'));
 
     Livewire::test(ApplicationLogs::class)
-        ->call('openDetails', $filename, 0)
-        ->assertSee('Salin log')
-        ->assertSee('Request failed')
-        ->assertSee('[REDACTED]')
-        ->assertDontSee('secret-value')
-        ->assertSee('fixture.php:25');
+        ->mountTableAction('view', 0)
+        ->assertMountedActionModalSee(['Salin log asli', 'Request failed', '[REDACTED]', 'fixture.php:25'])
+        ->assertMountedActionModalDontSee('secret-value');
 });
 
 test('log search is line-streamed, latest-first, paginated, and refuses paths outside retention', function (): void {
@@ -114,9 +116,13 @@ test('date range filters exclude records outside the selected dates', function (
     file_put_contents($this->applicationLogsPath . '/laravel-' . now()->subDay()->toDateString() . '.log', "[{$yesterday}] production.ERROR: yesterday-only\n");
     file_put_contents($this->applicationLogsPath . '/laravel-' . now()->toDateString() . '.log', "[{$today}] production.ERROR: today-only\n");
 
-    $this->actingAs($platformUser, 'platform')
-        ->get('/platform/application-logs?from=' . now()->toDateString() . '&to=' . now()->toDateString())
-        ->assertOk()
+    $this->actingAs($platformUser, 'platform');
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::test(ApplicationLogs::class)
+        ->assertSee('today-only')
+        ->assertSee('yesterday-only')
+        ->filterTable('date', ['from' => now()->toDateString(), 'until' => now()->toDateString()])
         ->assertSee('today-only')
         ->assertDontSee('yesterday-only');
 });
