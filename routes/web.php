@@ -22,6 +22,7 @@ use App\Http\Controllers\LtsTenantImpersonationStartController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OperatorNotificationOpenController;
 use App\Http\Controllers\OperatorPushTokenController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
@@ -77,6 +78,7 @@ Route::get('/competitions', [PublicCompetitionController::class, 'index'])->name
 Route::get('/competitions/{competition:slug}/matches', [PublicCompetitionController::class, 'matches'])->name('public.competitions.matches');
 Route::get('/competitions/{competition:slug}/results', [PublicCompetitionController::class, 'results'])->name('public.competitions.results');
 Route::get('/competitions/{competition:slug}/standings', [PublicCompetitionController::class, 'standings'])->name('public.competitions.standings');
+Route::get('/competitions/{competition:slug}/bracket', [PublicCompetitionController::class, 'bracket'])->name('public.competitions.bracket');
 Route::get('/competitions/{competition:slug}/top-scorers', [PublicCompetitionController::class, 'topScorers'])->name('public.competitions.top-scorers');
 Route::get('/competitions/{competition:slug}/teams', [PublicCompetitionController::class, 'teams'])->name('public.competitions.teams');
 Route::get('/competitions/{competition:slug}', [PublicCompetitionController::class, 'show'])->name('public.competitions.show');
@@ -160,6 +162,7 @@ foreach (['lts', 'platform'] as $operatorGuard) {
     Route::middleware(['auth:' . $operatorGuard, 'throttle:30,1'])->group(function () use ($operatorGuard): void {
         Route::post($operatorGuard . '/push-tokens', [OperatorPushTokenController::class, 'store'])->name($operatorGuard . '.push-tokens.store');
         Route::delete($operatorGuard . '/push-tokens/{registration}', [OperatorPushTokenController::class, 'destroy'])->name($operatorGuard . '.push-tokens.destroy');
+        Route::get($operatorGuard . '/notifications/{notification}/open', OperatorNotificationOpenController::class)->name($operatorGuard . '.notifications.open');
     });
 }
 

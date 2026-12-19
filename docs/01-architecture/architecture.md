@@ -27,13 +27,13 @@ Route mengarah ke controller API v1; endpoint PWA dikelompokkan dalam concern pe
 
 ## 4. Data, file, dan bahasa
 
-Sebagian besar tabel domain ber-UUID dan memiliki `tenant_id`. `permissions` global; `platform_users` tidak tenant-scoped. `passkeys` menggunakan ID numerik sesuai paket. Konstraint unik kritis ada pada membership/attendance/order/SKU di migrasi. Migrasi bertahap dapat menghapus kolom yang tampak pada migrasi awal; lihat [ERD keadaan akhir](ERD_LIGA-TOP-SKOR.md).
+Sebagian besar tabel domain ber-UUID dan memiliki `tenant_id`. `permissions` global; `platform_users` tidak tenant-scoped. Konstraint unik kritis ada pada membership/attendance/order/SKU di migrasi. Migrasi bertahap dapat menghapus kolom yang tampak pada migrasi awal; lihat [ERD keadaan akhir](ERD_LIGA-TOP-SKOR.md).
 
 Object storage S3-compatible dipakai untuk foto, dokumen siswa, file raport/prestasi, selfie, banner, gambar produk, dan lampiran. Database menyimpan path; URL dibentuk sesuai visibility. Konten yang dilokalkan disimpan sebagai JSON `id`/`en` pada sejumlah model; jangan menyimpulkan semua tabel bilingual.
 
 ## 5. Integrasi dan batas
 
-PWA client mengakses API Sanctum; panel Filament menggunakan session. Login password, reset password, dan passkey berada di modul auth. Firebase push dan token perangkat berada di domain notifikasi. BTN VA memakai client outbound SNAP, lifecycle account/operation, dan event/inquiry ledger; callback inbound tetap fail-closed tanpa autentikator bank yang tersedia, sehingga implementasi lokal tidak membuktikan kesiapan live. Tidak ada service REST terpisah untuk CRUD panel, registrasi publik, atau pengiriman marketplace. Modul rujukan kesehatan lama masih menyisakan model/resource, tetapi migrasi akhir menghapus `injury_referrals`; status ini perlu dibaca sebagai keterbatasan implementasi, bukan alur aktif.
+PWA client mengakses API Sanctum; panel Filament menggunakan session. Login password dan reset password berada di modul auth. Firebase push dan token perangkat berada di domain notifikasi. BTN VA memakai client outbound SNAP, lifecycle account/operation, dan event/inquiry ledger; callback inbound tetap fail-closed tanpa autentikator bank yang tersedia, sehingga implementasi lokal tidak membuktikan kesiapan live. Tidak ada service REST terpisah untuk CRUD panel, registrasi publik, atau pengiriman marketplace. Modul rujukan kesehatan lama masih menyisakan model/resource, tetapi migrasi akhir menghapus `injury_referrals`; status ini perlu dibaca sebagai keterbatasan implementasi, bukan alur aktif.
 
 Lihat [PRD](../00-product/PRD_LIGA-TOP-SKOR.md), [kontrak API](../02-contract/API_CONTRACT_LIGA-TOP-SKOR.md), dan [handoff kalender](../calendar-modul/HANDOFF_KALENDER.md).
 ## 6. Pekerjaan terjadwal dan konsekuensinya

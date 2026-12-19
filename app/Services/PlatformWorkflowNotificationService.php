@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Filament\Platform\Pages\WalletReconciliation;
 use App\Filament\Platform\Resources\SsbWithdrawals\SsbWithdrawalResource;
 use App\Filament\Platform\Resources\StudentPaymentVerifications\StudentPaymentVerificationResource;
 use App\Filament\Platform\Resources\SubscriptionInvoices\SubscriptionInvoiceResource;
 use App\Filament\Platform\Resources\TenantApplications\TenantApplicationResource;
+use App\Models\BtnPaymentEvent;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PlatformUser;
 use App\Models\SsbWithdrawal;
@@ -15,6 +17,7 @@ use App\Support\RupiahFormatter;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Tells every active Platform admin about work waiting on the Platform dashboard.
@@ -58,6 +61,37 @@ class PlatformWorkflowNotificationService
                 StudentPaymentVerificationResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
                 category: 'payment',
             );
+        });
+    }
+
+    /**
+     * The bank confirmed a payment that could not be posted to a bill, so the money is paid but nobody's ledger shows it.
+     *
+     * A failure here must never undo how the bank callback was handled.
+     */
+    public function btnPaymentNeedsReconciliation(string $eventId): void
+    {
+        DB::afterCommit(function () use ($eventId): void {
+            try {
+                $event = BtnPaymentEvent::query()->find($eventId);
+
+                if (! $event) {
+                    return;
+                }
+
+                $this->send(
+                    'Pembayaran bank perlu direkonsiliasi',
+                    implode(' · ', array_filter([
+                        $event->paid_amount !== null ? RupiahFormatter::format((int) round((float) $event->paid_amount)) : 'Nominal tidak terbaca',
+                        'VA ' . substr((string) $event->virtual_account_no, -4),
+                        str_replace('_', ' ', (string) ($event->error_code ?? $event->reconciliation_status)),
+                    ])),
+                    WalletReconciliation::getUrl(isAbsolute: false, panel: 'platform'),
+                    category: 'payment',
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         });
     }
 

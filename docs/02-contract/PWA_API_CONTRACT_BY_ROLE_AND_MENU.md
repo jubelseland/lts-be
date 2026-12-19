@@ -9,8 +9,6 @@
 | Fungsi | Method | Path |
 |---|---|---|
 | Login password / reset | POST | `/auth/login`, `/auth/forgot-password`, `/auth/reset-password` |
-| Login passkey | POST | `/auth/passkeys/login/options`, `/auth/passkeys/login` |
-| Kelola passkey | POST/GET/DELETE | `/auth/passkeys/register/options`, `/auth/passkeys/register`, `/auth/passkeys`, `/auth/passkeys/{id}` |
 | Sesi akun | GET/POST | `/auth/me`, `/auth/logout`, `/pwa/me` |
 | Profil Akademi dan kontak | GET | `/pwa/ssb-profile`, `/pwa/admin-contacts` |
 | Banner | GET | `/pwa/home/banners`, `/pwa/home/banners/{banner}` |

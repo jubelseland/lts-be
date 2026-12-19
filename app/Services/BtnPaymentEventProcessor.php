@@ -172,6 +172,7 @@ class BtnPaymentEventProcessor
             }
 
             $payment = $this->settlementAdapter->settle($lockedEvent, $bill, $attempt, $amountCents);
+            app(SsbWorkflowNotificationService::class)->studentBillPaidByBank((string) $payment->getKey());
             $account->forceFill(['status' => BtnVirtualAccountStatus::Inactive])->save();
             $lockedEvent->forceFill([
                 'finance_payment_id' => $payment->getKey(),
@@ -256,6 +257,7 @@ class BtnPaymentEventProcessor
 
             $event = BtnPaymentEvent::query()->where('event_key', $eventKey)->lockForUpdate()->firstOrFail();
             if ($event->notification_fingerprint !== $fingerprint) {
+                $alreadyConflicting = $event->processing_status === BtnPaymentEventProcessingStatus::ConflictingDuplicate->value;
                 $metadata = $event->safe_callback_metadata ?? [];
                 $event->forceFill([
                     'processing_status' => BtnPaymentEventProcessingStatus::ConflictingDuplicate->value,
@@ -263,6 +265,10 @@ class BtnPaymentEventProcessor
                     'error_code' => 'payment_request_id_payload_conflict',
                     'safe_callback_metadata' => [...$metadata, 'conflicting_notification_fingerprint' => $fingerprint],
                 ])->save();
+
+                if (! $alreadyConflicting) {
+                    app(PlatformWorkflowNotificationService::class)->btnPaymentNeedsReconciliation((string) $event->getKey());
+                }
             } elseif ($inserted === 0) {
                 $metadata = $event->safe_callback_metadata ?? [];
                 $metadata['duplicate_notification_count'] = ((int) ($metadata['duplicate_notification_count'] ?? 0)) + 1;
@@ -275,11 +281,17 @@ class BtnPaymentEventProcessor
 
     private function requireReconciliation(BtnPaymentEvent $event, string $reason): BtnPaymentEvent
     {
+        $alreadyHeld = $event->processing_status === BtnPaymentEventProcessingStatus::ReconciliationRequired->value;
+
         $event->forceFill([
             'processing_status' => BtnPaymentEventProcessingStatus::ReconciliationRequired->value,
             'reconciliation_status' => $reason,
             'error_code' => $reason,
         ])->save();
+
+        if (! $alreadyHeld) {
+            app(PlatformWorkflowNotificationService::class)->btnPaymentNeedsReconciliation((string) $event->getKey());
+        }
 
         return $event;
     }

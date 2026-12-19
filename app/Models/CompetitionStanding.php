@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  * @property int $goal_difference
  * @property int $points
  * @property bool $is_tied
+ * @property int|null $tie_group
+ * @property bool $decided_by_draw
  */
 class CompetitionStanding extends Model
 {
@@ -41,6 +43,8 @@ class CompetitionStanding extends Model
             'goal_difference' => 'integer',
             'points' => 'integer',
             'is_tied' => 'boolean',
+            'tie_group' => 'integer',
+            'decided_by_draw' => 'boolean',
             'rebuilt_at' => 'immutable_datetime',
         ];
     }

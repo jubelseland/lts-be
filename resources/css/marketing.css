@@ -649,3 +649,144 @@ footer .landing-wordmark {
         transform: scaleX(1);
     }
 }
+
+@keyframes celebration-fall {
+    0% {
+        transform: translate3d(0, -12vh, 0) rotate(0deg);
+        opacity: 1;
+    }
+
+    85% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate3d(var(--celebration-drift), 110vh, 0) rotate(var(--celebration-spin));
+        opacity: 0;
+    }
+}
+
+@keyframes celebration-ball {
+    0% {
+        transform: translate3d(0, -14vh, 0) rotate(0deg);
+        opacity: 1;
+        animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+    }
+
+    38% {
+        transform: translate3d(calc(var(--celebration-drift) * 0.4), 88vh, 0) rotate(260deg);
+        animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+    }
+
+    55% {
+        transform: translate3d(calc(var(--celebration-drift) * 0.65), 52vh, 0) rotate(420deg);
+        animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+    }
+
+    70% {
+        transform: translate3d(calc(var(--celebration-drift) * 0.85), 88vh, 0) rotate(560deg);
+        animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+    }
+
+    82% {
+        transform: translate3d(calc(var(--celebration-drift) * 0.95), 74vh, 0) rotate(640deg);
+        animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+    }
+
+    92% {
+        transform: translate3d(var(--celebration-drift), 88vh, 0) rotate(700deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate3d(calc(var(--celebration-drift) * 1.1), 88vh, 0) rotate(740deg);
+        opacity: 0;
+    }
+}
+
+@keyframes celebration-spotlight {
+    0% {
+        transform: rotate(calc(var(--celebration-sweep) * -1));
+        opacity: 0;
+    }
+
+    12% {
+        opacity: 1;
+    }
+
+    50% {
+        transform: rotate(var(--celebration-sweep));
+    }
+
+    85% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: rotate(calc(var(--celebration-sweep) * -0.4));
+        opacity: 0;
+    }
+}
+
+@keyframes celebration-banner {
+    0% {
+        transform: translate3d(0, -24px, 0) scale(0.92);
+        opacity: 0;
+    }
+
+    10%,
+    85% {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate3d(0, -12px, 0) scale(0.98);
+        opacity: 0;
+    }
+}
+
+.celebration-piece {
+    position: absolute;
+    top: 0;
+    will-change: transform, opacity;
+    animation: celebration-fall var(--celebration-duration) var(--celebration-delay) cubic-bezier(0.3, 0.1, 0.6, 1) both;
+}
+
+.celebration-ball {
+    position: absolute;
+    top: 0;
+    width: 46px;
+    height: 46px;
+    will-change: transform, opacity;
+    animation: celebration-ball 7.5s var(--celebration-delay) linear both;
+}
+
+.celebration-spotlight {
+    position: absolute;
+    top: -6vh;
+    width: 30vw;
+    height: 110vh;
+    margin-left: -15vw;
+    will-change: transform, opacity;
+    transform-origin: 50% 0;
+    background: linear-gradient(to bottom, rgb(255 236 170 / 0.38), rgb(255 236 170 / 0.08) 65%, transparent);
+    clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+    animation: celebration-spotlight 9s ease-in-out both;
+}
+
+.celebration-banner {
+    animation: celebration-banner 7s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .celebration-piece,
+    .celebration-ball,
+    .celebration-spotlight {
+        display: none;
+    }
+
+    .celebration-banner {
+        animation: none;
+    }
+}

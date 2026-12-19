@@ -148,8 +148,11 @@ class CompetitionGroupService
         return DB::transaction(function () use ($category, $groupCount, $shuffle): Collection {
             [$competition, $lockedCategory] = $this->lockCategoryContext($category);
 
-            if ((string) $competition->getRawOriginal('type') !== CompetitionType::League->value) {
-                throw ValidationException::withMessages(['competition' => 'Pembagian grup otomatis hanya tersedia untuk kompetisi Liga.']);
+            $type = (string) $competition->getRawOriginal('type');
+
+            if ($type !== CompetitionType::League->value
+                && ! ($type === CompetitionType::Tournament->value && $lockedCategory->uses_group_stage)) {
+                throw ValidationException::withMessages(['competition' => 'Pembagian grup otomatis hanya tersedia untuk kompetisi Liga atau CUP dengan fase grup.']);
             }
 
             $this->ensureRegistration($competition);

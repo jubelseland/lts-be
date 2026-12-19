@@ -27,7 +27,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class SsbDatabaseNotifications extends BaseDatabaseNotifications
@@ -511,52 +510,6 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $value = $value instanceof Htmlable ? $value->toHtml() : (string) ($value ?? '');
 
         return trim(strip_tags($value));
-    }
-
-    private function financePaymentNotificationUrl(SsbNotification $notification): ?string
-    {
-        if ($notification->type !== 'finance_payment_attempt_created') {
-            return null;
-        }
-
-        $attempt = $this->notificationSource($notification, FinancePaymentAttempt::class, 'payment_attempt_id', ['financeBill']);
-        $routeName = 'filament.ssb.resources.finance-payment-attempts.index';
-
-        if (! $attempt instanceof FinancePaymentAttempt || ! Route::has($routeName)) {
-            return null;
-        }
-
-        return route($routeName, ['search' => $attempt->getKey()]);
-    }
-
-    private function trainingSessionNotificationUrl(SsbNotification $notification): ?string
-    {
-        $session = null;
-
-        if ($notification->type === 'coach_check_in' || $notification->type === 'coach_check_out') {
-            $entry = $this->notificationSource($notification, CoachAttendanceEntry::class, 'coach_attendance_id', ['trainingSession.squad']);
-            $session = $entry?->trainingSession;
-        }
-
-        if ($session === null && (str_starts_with($notification->type, 'training_schedule_') || $notification->source_type === TrainingSession::class)) {
-            $session = $this->notificationSource($notification, TrainingSession::class, 'training_session_id', ['squad']);
-        }
-
-        if (! $session instanceof TrainingSession || ! Route::has('filament.ssb.resources.training-sessions.index')) {
-            return null;
-        }
-
-        $query = [
-            'notification_session_id' => (string) $session->getKey(),
-            'notification_date' => $session->session_date?->toDateString(),
-        ];
-
-        if ($session->squad !== null) {
-            $query['notification_age_class_id'] = (string) $session->squad->age_class_id;
-            $query['notification_squad_id'] = (string) $session->squad->getKey();
-        }
-
-        return route('filament.ssb.resources.training-sessions.index') . '?' . http_build_query($query);
     }
 
     private function notificationStatus(SsbNotification $notification): string

@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Students\Tables;
 
 use App\Actions\Student\ReviewStudentRegistration;
+use App\Exceptions\ApiException;
 use App\Filament\App\Resources\Students\StudentResource;
 use App\Models\Student;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Support\StudentAge;
 use App\Support\StudentLoginCredentials;
 use App\Support\StudentPhotoStorage;
 use App\Support\StudentValueLabel;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -22,7 +24,12 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\AbstractCursorPaginator;
+use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Js;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 class StudentsTable
@@ -227,14 +234,10 @@ class StudentsTable
                         abort_unless(static::can('student.activate', $record), 403);
                         $record->update(['player_status' => 'active']);
 
-                        $credentials = StudentLoginCredentials::for($record);
-
                         Notification::make()
                             ->success()
                             ->title('Pemain diaktifkan')
-                            ->body($credentials === null
-                                ? 'Siswa belum memiliki akun login.'
-                                : 'Username: ' . $credentials['username'] . ' | Kata sandi: ' . ($credentials['password'] ?? 'sudah diubah'))
+                            ->body(StudentLoginCredentials::summary($record))
                             ->persistent()
                             ->send();
 
@@ -292,6 +295,44 @@ class StudentsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('reviewRegistrations')
+                        ->label('Review pendaftaran terpilih')
+                        ->icon(Heroicon::OutlinedMagnifyingGlass)
+                        ->color('info')
+                        ->action(function (Collection $records, Component $livewire): void {
+                            static::applyBulkRegistrationDecision($records, 'review', $livewire);
+                        })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkDecision($record, 'review'),
+                        ))
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::canBulk('student.registration.review')),
+                    BulkAction::make('acceptRegistrations')
+                        ->label('Terima pendaftaran terpilih')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records, Component $livewire): void {
+                            static::applyBulkRegistrationDecision($records, 'accept', $livewire);
+                        })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkDecision($record, 'accept'),
+                        ))
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::canBulk('student.registration.accept')),
+                    BulkAction::make('rejectRegistrations')
+                        ->label('Tolak pendaftaran terpilih')
+                        ->icon(Heroicon::OutlinedXCircle)
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->action(function (Collection $records, Component $livewire): void {
+                            static::applyBulkRegistrationDecision($records, 'reject', $livewire);
+                        })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkDecision($record, 'reject'),
+                        ))
+                        ->deselectRecordsAfterCompletion()
+                        ->visible(fn (): bool => static::canBulk('student.registration.reject')),
                     BulkAction::make('activateStudents')
                         ->label('Aktifkan pemain terpilih')
                         ->icon(Heroicon::OutlinedPlayCircle)
@@ -299,6 +340,9 @@ class StudentsTable
                         ->action(function (Collection $records, Component $livewire): void {
                             static::applyBulkPlayerStatus($records, 'active', $livewire);
                         })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkPlayerStatus($record, 'active'),
+                        ))
                         ->deselectRecordsAfterCompletion()
                         ->visible(fn (): bool => static::canBulk('student.activate')),
                     BulkAction::make('deactivateStudents')
@@ -309,6 +353,9 @@ class StudentsTable
                         ->action(function (Collection $records, Component $livewire): void {
                             static::applyBulkPlayerStatus($records, 'inactive', $livewire);
                         })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkPlayerStatus($record, 'inactive'),
+                        ))
                         ->deselectRecordsAfterCompletion()
                         ->visible(fn (): bool => static::canBulk('student.set_inactive')),
                     BulkAction::make('alumniStudents')
@@ -318,6 +365,9 @@ class StudentsTable
                         ->action(function (Collection $records, Component $livewire): void {
                             static::applyBulkPlayerStatus($records, 'alumni', $livewire);
                         })
+                        ->extraAttributes(static::selectionVisibilityAttributes(
+                            fn (Student $record): bool => static::isEligibleForBulkPlayerStatus($record, 'alumni'),
+                        ))
                         ->deselectRecordsAfterCompletion()
                         ->visible(fn (): bool => static::canBulk('student.set_alumni')),
                     BulkAction::make('deleteStudents')
@@ -358,21 +408,20 @@ class StudentsTable
         abort_unless($permission !== null && static::canBulk($permission), 403);
 
         $students = static::selectedStudents($records);
-        $eligibleStudents = $students->filter(function (Student $record) use ($status, $permission): bool {
-            $isEligible = match ($status) {
-                'active' => $record->registration_status === 'accepted' && $record->player_status !== 'active',
-                'inactive' => $record->player_status === 'active',
-                'alumni' => in_array($record->player_status, ['active', 'inactive'], true),
-                default => false,
-            };
-
-            return $isEligible && static::can($permission, $record);
-        });
+        $eligibleStudents = $students->filter(
+            fn (Student $record): bool => static::isEligibleForBulkPlayerStatus($record, $status)
+                && static::can($permission, $record),
+        );
         $processed = 0;
+        $credentialLines = [];
 
         foreach ($eligibleStudents as $student) {
             $student->update(['player_status' => $status]);
             $processed++;
+
+            if ($status === 'active') {
+                $credentialLines[] = $student->name . ' — ' . StudentLoginCredentials::summary($student);
+            }
         }
         $verb = [
             'active' => 'Mengaktifkan',
@@ -380,7 +429,85 @@ class StudentsTable
             'alumni' => 'Menetapkan alumni untuk',
         ][$status];
 
+        static::sendBulkResult($verb, $processed, $students->count(), $livewire, $credentialLines);
+    }
+
+    private static function isEligibleForBulkPlayerStatus(Student $record, string $status): bool
+    {
+        return match ($status) {
+            'active' => $record->registration_status === 'accepted' && $record->player_status !== 'active',
+            'inactive' => $record->player_status === 'active',
+            'alumni' => in_array($record->player_status, ['active', 'inactive'], true),
+            default => false,
+        };
+    }
+
+    private static function isEligibleForBulkDecision(Student $record, string $decision): bool
+    {
+        return match ($decision) {
+            'review' => $record->registration_status === 'submitted',
+            'accept', 'reject' => in_array($record->registration_status, ['submitted', 'under_review'], true),
+            default => false,
+        };
+    }
+
+    private static function applyBulkRegistrationDecision(Collection $records, string $decision, Component $livewire): void
+    {
+        $permission = match ($decision) {
+            'review' => 'student.registration.review',
+            'accept' => 'student.registration.accept',
+            'reject' => 'student.registration.reject',
+            default => null,
+        };
+        $user = auth()->user();
+
+        abort_unless($permission !== null && $user instanceof User && static::canBulk($permission), 403);
+
+        $students = static::selectedStudents($records);
+        $processed = 0;
+
+        foreach ($students as $student) {
+            if (! static::isEligibleForBulkDecision($student, $decision) || ! static::can($permission, $student)) {
+                continue;
+            }
+
+            try {
+                app(ReviewStudentRegistration::class)($student, $user, $decision);
+                $processed++;
+            } catch (ApiException | ValidationException) {
+                continue;
+            }
+        }
+
+        $verb = [
+            'review' => 'Mereview',
+            'accept' => 'Menerima',
+            'reject' => 'Menolak',
+        ][$decision];
+
         static::sendBulkResult($verb, $processed, $students->count(), $livewire);
+    }
+
+    /**
+     * @param  Closure(Student): bool  $isEligible
+     * @return Closure(Component): array<string, string>
+     */
+    private static function selectionVisibilityAttributes(Closure $isEligible): Closure
+    {
+        return function (Component $livewire) use ($isEligible): array {
+            $tableRecords = $livewire->getTableRecords();
+            $currentRecords = $tableRecords instanceof AbstractPaginator || $tableRecords instanceof AbstractCursorPaginator
+                ? $tableRecords->getCollection()
+                : collect($tableRecords);
+            $eligibleKeys = $currentRecords
+                ->filter(fn (mixed $record): bool => $record instanceof Student && $isEligible($record))
+                ->map(fn (Student $record): string => (string) $record->getKey())
+                ->values();
+
+            return [
+                'x-show' => 'isTrackingDeselectedRecords || ' . Js::from($eligibleKeys) . '.some((key) => isRecordSelected(key))',
+            ];
+        };
     }
 
     private static function deleteBulkStudents(Collection $records, Component $livewire): void
@@ -416,14 +543,25 @@ class StudentsTable
         $notification->warning()->send();
     }
 
-    private static function sendBulkResult(string $verb, int $processed, int $total, Component $livewire): void
+    /** @param  list<string>  $detailLines */
+    private static function sendBulkResult(string $verb, int $processed, int $total, Component $livewire, array $detailLines = []): void
     {
         $skipped = max($total - $processed, 0);
+        $bodyLines = array_map(e(...), $detailLines);
+
+        if ($skipped > 0) {
+            $bodyLines[] = e("{$skipped} siswa dilewati karena status atau izin tidak sesuai.");
+        }
+
         $notification = Notification::make()
             ->title("{$verb} {$processed} dari {$total} siswa")
-            ->body($skipped > 0 ? "{$skipped} siswa dilewati karena status atau izin tidak sesuai." : null);
+            ->body($bodyLines === [] ? null : new HtmlString(implode('<br>', $bodyLines)));
 
         if ($processed > 0) {
+            if ($detailLines !== []) {
+                $notification->persistent();
+            }
+
             $notification->success()->send();
             $livewire->dispatch('student-summary-updated');
 

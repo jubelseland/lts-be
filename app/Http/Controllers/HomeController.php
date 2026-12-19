@@ -6,6 +6,7 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Enums\CmsPublicationStatus;
 use App\Models\Banner;
 use App\Models\EcosystemPartner;
+use App\Models\FeaturedSsb;
 use App\Models\NewsArticle;
 use App\Models\Student;
 use App\Models\Tenant;
@@ -13,6 +14,7 @@ use App\Models\TenantCmsProfile;
 use App\Models\User;
 use App\Services\TenantReviewService;
 use App\Services\TenantSsbPageData;
+use App\Support\TenantInitials;
 use App\Support\TenantLogoStorage;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -151,7 +153,7 @@ class HomeController extends Controller
             ],
         ];
 
-        $ssbList = $defaultSsbList;
+        $ssbList = $this->markFeatured($defaultSsbList, []);
         $cities = array_map(
             static fn (string $name): array => ['code' => '', 'name' => $name],
             $defaultCities,
@@ -171,10 +173,15 @@ class HomeController extends Controller
             $databaseSsbList = Cache::remember('landing:database-ssb-list:v1', 60, fn (): array => $this->databaseSsbList());
 
             if ($databaseSsbList !== []) {
-                $ssbList = [$defaultSsbList[0], ...$databaseSsbList];
+                $featuredTenantIds = FeaturedSsb::landingTenantIds();
+                $ssbList = $featuredTenantIds === []
+                    ? $this->markFeatured($this->withBinaBanuaFirst($databaseSsbList, $defaultSsbList[0]), [])
+                    : $this->markFeatured($databaseSsbList, $featuredTenantIds);
             }
         } catch (Throwable) {
         }
+
+        $ssbLimit = FeaturedSsb::LANDING_LIMIT;
 
         $banners = Banner::query()
             ->visible()
@@ -201,7 +208,7 @@ class HomeController extends Controller
             ->orderBy('created_at')
             ->get();
 
-        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'cities', 'banners', 'newsArticles', 'ecosystemPartners'));
+        return view('landing', compact('images', 'studentCount', 'academyCount', 'ssbList', 'ssbLimit', 'cities', 'banners', 'newsArticles', 'ecosystemPartners'));
     }
 
     /**
@@ -865,7 +872,7 @@ class HomeController extends Controller
     /** @return list<array<string, mixed>> */
     private function databaseSsbList(): array
     {
-        $tenants = Tenant::query()
+        $tenants = Tenant::withLandingOnly()
             ->where('status', 'active')
             ->with('location')
             ->with(['cmsProfile', 'settings'])
@@ -900,6 +907,7 @@ class HomeController extends Controller
                 'id' => (string) $tenant->getKey(),
                 'slug' => $tenant->slug,
                 'portal_url' => route('ssb.detail', ['slug' => $tenant->slug]),
+                'external_url' => filled($tenant->external_url) ? $tenant->external_url : null,
                 'name' => $tenant->name,
                 'regency_code' => filled($tenant->main_regency_code) ? trim((string) $tenant->main_regency_code) : null,
                 'city' => filled($tenant->main_regency_code) && filled($tenant->main_city)
@@ -928,14 +936,49 @@ class HomeController extends Controller
                 'trial_duration_days' => $trialEnabled ? $profile->trial_duration_days : null,
                 'features' => ['Program Pembinaan', 'Jadwal Latihan', 'Profil Akademi'],
                 'image' => asset('images/landing/sec3.webp'),
-                'logo' => TenantLogoStorage::url($tenant->logo_path) ?: asset('images/landing/bb-logo.webp'),
+                'logo' => TenantLogoStorage::url($tenant->logo_path) ?: null,
+                'initials' => TenantInitials::from($tenant->name),
                 'verified' => true,
             ];
         })->all();
 
-        return array_values(array_filter(
-            $databaseSsbList,
-            fn (array $ssb): bool => $ssb['slug'] !== 'bina-banua',
-        ));
+        return $databaseSsbList;
+    }
+
+    /**
+     * Bina Banua leads the automatic list: the registered tenant when it exists, otherwise the built-in showcase card.
+     *
+     * @param  array<int, array<string, mixed>>  $databaseSsbList
+     * @param  array<string, mixed>  $showcase
+     * @return list<array<string, mixed>>
+     */
+    private function withBinaBanuaFirst(array $databaseSsbList, array $showcase): array
+    {
+        $isBinaBanua = fn (array $ssb): bool => $ssb['slug'] === 'bina-banua';
+        $registered = array_values(array_filter($databaseSsbList, $isBinaBanua));
+        $others = array_values(array_filter($databaseSsbList, fn (array $ssb): bool => ! $isBinaBanua($ssb)));
+
+        return [$registered[0] ?? $showcase, ...$others];
+    }
+
+    /**
+     * Flags the curated SSBs and puts them first in curation order; the rest keep their order.
+     *
+     * @param  array<int, array<string, mixed>>  $ssbList
+     * @param  list<string>  $featuredTenantIds
+     * @return list<array<string, mixed>>
+     */
+    private function markFeatured(array $ssbList, array $featuredTenantIds): array
+    {
+        $position = array_flip($featuredTenantIds);
+
+        $marked = array_map(
+            fn (array $ssb): array => [...$ssb, 'is_featured' => isset($position[(string) $ssb['id']])],
+            array_values($ssbList),
+        );
+
+        usort($marked, fn (array $a, array $b): int => ($position[(string) $a['id']] ?? PHP_INT_MAX) <=> ($position[(string) $b['id']] ?? PHP_INT_MAX));
+
+        return $marked;
     }
 }

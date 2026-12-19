@@ -26,7 +26,7 @@ class CompetitionLifecycleService
             if ($record->type === CompetitionType::Tournament && $target === CompetitionStatus::Registration
                 && (! $record->categories()->where('is_active', true)->exists()
                     || $record->categories()->where('is_active', true)->where(fn ($query) => $query->whereNull('competition_template_id')->orWhereNull('team_limit'))->exists())) {
-                throw ValidationException::withMessages(['status' => 'Sebelum membuka pendaftaran CUP, tambahkan kelompok usia dan tentukan template serta batas tim untuk setiap kelompok usia aktif.']);
+                throw ValidationException::withMessages(['status' => 'Sebelum membuka pendaftaran CUP, tambahkan kelompok usia dan tentukan format pertandingan serta batas tim untuk setiap kelompok usia aktif.']);
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
@@ -39,11 +39,20 @@ class CompetitionLifecycleService
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
                 && $record->type === CompetitionType::Tournament
-                && $record->categories()->where('is_active', true)
+                && $record->categories()->where('is_active', true)->where('uses_group_stage', false)
                     ->whereHas('entries', fn ($query) => $query->approved(), '>=', 2)
                     ->whereDoesntHave('bracket', fn ($query) => $query->where('status', CompetitionBracketStatus::Locked->value))
                     ->exists()) {
                 throw ValidationException::withMessages(['status' => 'Kunci bagan CUP setiap kelompok usia aktif yang memiliki minimal dua tim disetujui sebelum kompetisi dimulai.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
+                && $record->type === CompetitionType::Tournament
+                && $record->categories()->where('is_active', true)->where('uses_group_stage', true)
+                    ->whereHas('entries', fn ($query) => $query->approved(), '>=', 2)
+                    ->whereDoesntHave('groups')
+                    ->exists()) {
+                throw ValidationException::withMessages(['status' => 'Buat grup dan tempatkan semua tim ke grup untuk setiap kelompok usia dengan fase grup sebelum kompetisi dimulai.']);
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
@@ -61,11 +70,35 @@ class CompetitionLifecycleService
                 throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat diselesaikan selama masih ada pertandingan aktif tanpa hasil resmi terkonfirmasi.']);
             }
 
+            if ($record->status === CompetitionStatus::Active && $target === CompetitionStatus::Completed) {
+                $this->ensureEveryAgeGroupHasChampion($record);
+            }
+
             $record->status = $target;
             $record->authorizeLifecycleTransition();
             $record->save();
 
             return $record;
         });
+    }
+
+    private function ensureEveryAgeGroupHasChampion(Competition $competition): void
+    {
+        if (! in_array($competition->type, [CompetitionType::League, CompetitionType::Tournament], true)) {
+            return;
+        }
+
+        $unfinishedNames = $competition->categories()
+            ->where('is_active', true)
+            ->whereNull('finished_at')
+            ->whereHas('entries', fn ($query) => $query->approved(), '>=', 2)
+            ->orderBy('sort_order')
+            ->pluck('name');
+
+        if ($unfinishedNames->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'status' => 'Tetapkan juara setiap kelompok usia sebelum menyelesaikan kompetisi: ' . $unfinishedNames->implode(', ') . '.',
+            ]);
+        }
     }
 }

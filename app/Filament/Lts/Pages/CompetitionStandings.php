@@ -10,9 +10,12 @@ use App\Models\CompetitionCategory;
 use App\Models\CompetitionGroup;
 use App\Models\CompetitionStanding;
 use App\Models\LtsUser;
+use App\Services\CompetitionStandingOverrideService;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -26,7 +29,9 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use UnitEnum;
@@ -154,14 +159,110 @@ class CompetitionStandings extends Page implements HasTable
                     }),
                 TextColumn::make('points')->label('Poin')->sortable()->alignCenter()->badge()->color('primary')->weight(FontWeight::Bold),
                 TextColumn::make('is_tied')->label('Keterangan')->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Masih seri' : '')
-                    ->color('warning')->placeholder('—'),
+                    ->state(fn (CompetitionStanding $record): ?string => match (true) {
+                        $record->is_tied => 'Masih seri',
+                        $record->decided_by_draw => 'Diundi',
+                        default => null,
+                    })
+                    ->color(fn (CompetitionStanding $record): string => $record->decided_by_draw ? 'info' : 'warning')
+                    ->placeholder('—'),
+            ])
+            ->recordActions([
+                $this->decideTieAction(),
+                $this->clearTieDecisionAction(),
             ])
             ->defaultSort('rank')
             ->striped()
             ->paginated(false)
             ->emptyStateHeading(fn (): string => $this->emptyStateHeading())
             ->emptyStateDescription('Klasemen dihitung otomatis dari hasil resmi pertandingan yang sudah dikonfirmasi.');
+    }
+
+    private function decideTieAction(): Action
+    {
+        return Action::make('decideTie')
+            ->label('Putuskan urutan')
+            ->icon(Heroicon::OutlinedScale)
+            ->color('warning')
+            ->visible(fn (CompetitionStanding $record): bool => $record->is_tied && $this->canDecideTie($record))
+            ->modalHeading('Urutan hasil undian')
+            ->modalDescription('Tim-tim ini punya nilai sama persis di semua kriteria. Isi urutan sesuai hasil undian yang disaksikan perwakilan tim.')
+            ->modalSubmitActionLabel('Simpan urutan')
+            ->fillForm(fn (CompetitionStanding $record): array => $this->tiedRows($record)
+                ->values()
+                ->mapWithKeys(fn (CompetitionStanding $row, int $index): array => ['position_' . ($index + 1) => (string) $row->competition_entry_id])
+                ->all())
+            ->schema(fn (CompetitionStanding $record): array => $this->tiedRows($record)
+                ->values()
+                ->map(fn (CompetitionStanding $row, int $index): Select => Select::make('position_' . ($index + 1))
+                    ->label('Peringkat ' . ($index + 1))
+                    ->options($this->tiedRows($record)->mapWithKeys(fn (CompetitionStanding $tied): array => [
+                        (string) $tied->competition_entry_id => $tied->entry->participantLabel(),
+                    ])->all())
+                    ->required())
+                ->all())
+            ->action(function (array $data, CompetitionStanding $record): void {
+                $orderedEntryIds = collect($data)->sortKeys()->values()->map(fn (mixed $id): string => (string) $id)->all();
+
+                try {
+                    app(CompetitionStandingOverrideService::class)->decide($record, $orderedEntryIds, $this->actor());
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Urutan belum bisa disimpan')
+                        ->body(collect($exception->errors())->flatten()->first())->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title('Urutan disimpan')->send();
+            });
+    }
+
+    private function clearTieDecisionAction(): Action
+    {
+        return Action::make('clearTieDecision')
+            ->label('Batalkan urutan undian')
+            ->icon(Heroicon::OutlinedArrowUturnLeft)
+            ->color('danger')
+            ->visible(fn (CompetitionStanding $record): bool => $record->decided_by_draw && $this->canDecideTie($record))
+            ->requiresConfirmation()
+            ->modalHeading('Batalkan urutan undian?')
+            ->modalDescription('Tim-tim ini akan kembali tampil "Masih seri" sampai urutan baru diisi.')
+            ->action(function (CompetitionStanding $record): void {
+                try {
+                    app(CompetitionStandingOverrideService::class)->clear($record, $this->actor());
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Urutan belum bisa dibatalkan')
+                        ->body(collect($exception->errors())->flatten()->first())->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title('Urutan undian dibatalkan')->send();
+            });
+    }
+
+    private function canDecideTie(CompetitionStanding $record): bool
+    {
+        $actor = Filament::auth()->user();
+
+        return $actor instanceof LtsUser
+            && $actor->is_active
+            && $actor->hasPermission('competitions.manage')
+            && ! $record->category->isFinished();
+    }
+
+    /** @return Collection<int, CompetitionStanding> */
+    private function tiedRows(CompetitionStanding $record): Collection
+    {
+        return app(CompetitionStandingOverrideService::class)->tiedGroupRows($record);
+    }
+
+    private function actor(): LtsUser
+    {
+        $actor = Filament::auth()->user();
+        abort_unless($actor instanceof LtsUser, 403);
+
+        return $actor;
     }
 
     /**
@@ -266,7 +367,7 @@ class CompetitionStandings extends Page implements HasTable
             return CompetitionStanding::query()->whereRaw('1 = 0');
         }
 
-        $query = CompetitionStanding::query()->with(['entry.tenant', 'entry.tournamentTeam'])
+        $query = CompetitionStanding::query()->with(['entry.tenant', 'entry.tournamentTeam', 'category'])
             ->where('competition_category_id', $category->getKey());
 
         if ($category->groups()->exists()) {

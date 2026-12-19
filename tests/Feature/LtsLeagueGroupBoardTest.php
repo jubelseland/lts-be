@@ -200,7 +200,7 @@ test('league schedule generation and group removal confirm through Filament moda
     $livewire->mountAction('generateSchedule')
         ->assertActionMounted('generateSchedule');
 
-    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('tidak dapat digenerate ulang');
+    expect($livewire->instance()->getMountedAction()->getModalDescription())->toContain('tidak dapat dibuat ulang');
 
     expect($category->matches()->count())->toBe(0);
 

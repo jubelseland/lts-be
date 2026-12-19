@@ -27,7 +27,7 @@ Satu konteks dapat dipilih otomatis. Jika ada lebih dari satu, request domain ha
 
 ## Login dan batas kanal
 
-API login password mencari email, username, atau NISN Student terhubung. Passkey punya endpoint login/register sendiri. Sanctum bearer token dipakai setelah autentikasi. Panel Platform dan tenant memakai mekanisme login web Filament. Tidak ada login Guardian dan tidak ada REST public registration. Detail route ada di [PWA API Contract](../02-contract/PWA_API_CONTRACT_BY_ROLE_AND_MENU.md).
+API login password mencari email, username, atau NISN Student terhubung. Sanctum bearer token dipakai setelah autentikasi. Panel Platform dan tenant memakai mekanisme login web Filament. Tidak ada login Guardian dan tidak ada REST public registration. Detail route ada di [PWA API Contract](../02-contract/PWA_API_CONTRACT_BY_ROLE_AND_MENU.md).
 ## Cakupan aksi per aktor
 
 | Domain | Student | Coach | Employee/official | Admin tenant |

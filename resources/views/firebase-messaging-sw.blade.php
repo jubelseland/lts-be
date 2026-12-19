@@ -76,7 +76,7 @@
     self.addEventListener('notificationclick', (event) => {
         event.notification.close();
 
-        const destination = event.notification.data?.destination;
+        const destination = event.notification.data?.open_url ?? event.notification.data?.destination;
 
         if (!destination) {
             return;

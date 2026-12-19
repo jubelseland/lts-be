@@ -194,7 +194,12 @@ class AvailableCompetitions extends Page implements HasTable
                             ->validationMessages([
                                 'required' => 'Pilih Tim Kompetisi sebelum mengirim pendaftaran.',
                             ])
-                            ->helperText('Jika daftar tim kosong, atur kelompok usia Tim Kompetisi dan isi roster siswa terlebih dahulu. Jika hanya ada satu tim yang cocok, tim tersebut dipilih otomatis.'),
+                            ->noOptionsMessage('Belum ada tim yang cocok')
+                            ->helperText(fn (Get $get): string => blank($get('competition_category_id'))
+                                ? 'Pilih kategori kompetisi dulu, lalu pilih tim yang kelompok usianya sama.'
+                                : (self::teamOptions($get('competition_category_id')) === []
+                                    ? 'Belum ada tim dengan pemain untuk kelompok usia kategori ini. Buka menu Tim Kompetisi, buat tim untuk kelompok usia tersebut, lalu tambahkan pemainnya.'
+                                    : 'Hanya tim yang kelompok usianya sama dan sudah punya pemain yang tampil di sini. Jika hanya ada satu tim yang cocok, tim tersebut dipilih otomatis.')),
                         Placeholder::make('static_qris_preview')
                             ->hiddenLabel()
                             ->content(fn (Get $get): HtmlString => self::qrisPreviewHtml(self::selectedCategoryFee($get('competition_category_id'))))
@@ -376,10 +381,11 @@ class AvailableCompetitions extends Page implements HasTable
                     ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('age', $age));
             })
             ->whereHas('rosters')
+            ->withCount('rosters')
             ->orderBy('name')
             ->get()
             ->mapWithKeys(fn (TournamentTeam $team): array => [
-                $team->getKey() => $team->name . ' · ' . ($team->resolvedAgeClass()?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur'),
+                $team->getKey() => $team->name . ' · ' . ($team->resolvedAgeClass()?->name ?? $team->squad?->name ?? 'Kelompok usia belum diatur') . ' · ' . $team->rosters_count . ' pemain',
             ])
             ->all();
     }

@@ -13,6 +13,9 @@ use Illuminate\Http\Request;
  */
 final class OperatorPushTokenController extends Controller
 {
+    /** The session remembers which browser registered, so any logout can release exactly that one. */
+    public const string SESSION_KEY = 'operator_push_fid';
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -30,6 +33,7 @@ final class OperatorPushTokenController extends Controller
             ->delete();
 
         $token->fill(['is_active' => true, 'last_used_at' => now(), 'last_error_code' => null])->save();
+        $request->session()->put(self::SESSION_KEY, $data['fid']);
 
         return response()->json(['success' => true, 'requires_firebase_refresh' => $requiresFirebaseRefresh]);
     }

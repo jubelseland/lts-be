@@ -19,7 +19,7 @@ use Livewire\Livewire;
 function approveSubscriptionApplication(TenantApplication $application): ?TenantSubscription
 {
     Notification::fake();
-    app(ReviewTenantApplication::class)->review($application, tenantApplicationSuperAdmin(), TenantApplication::STATUS_APPROVED);
+    app(ReviewTenantApplication::class)->review($application, tenantApplicationSuperAdmin(), TenantApplication::STATUS_APPROVED, provisionData: ['admin_password' => 'KataSandiAwal1']);
 
     return $application->refresh()->tenant->subscription;
 }

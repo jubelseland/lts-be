@@ -21,7 +21,7 @@
 
                     @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage') && ! $groups->contains(fn ($g): bool => $g->groupEntries->where('entry.status', \App\Enums\CompetitionEntryStatus::Approved)->count() < 2) && $unassignedApprovedEntries->isEmpty())
                         <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
-                            Generate jadwal otomatis
+                            Buat jadwal otomatis
                         </x-filament::button>
                     @endif
                 </div>
@@ -29,7 +29,17 @@
 
             @if ($selectedCategory)
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-gray-100 pt-4 text-sm dark:border-gray-800">
-                    <span class="rounded-lg bg-gray-100 px-3 py-1.5 font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ $selectedCategory->competitionTemplate?->name ?? 'Template belum dipilih' }}</span>
+                    <span class="rounded-lg bg-gray-100 px-3 py-1.5 font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ $scheduleFormatLabel ?? 'Format pertandingan belum dipilih' }}</span>
+                    @if ($isTwoPhase)
+                        <span @class([
+                            'rounded-lg px-3 py-1.5 font-semibold',
+                            'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $selectedCategory->isFirstPhaseClosed(),
+                            'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300' => ! $selectedCategory->isFirstPhaseClosed(),
+                        ])>{{ $selectedCategory->isFirstPhaseClosed() ? 'Fase ' . $firstPhaseName . ' ditutup · ' . $secondPhaseName : 'Fase ' . $firstPhaseName . ' berjalan' }}</span>
+                    @endif
+                    @if ($quotaSummary)
+                        <span class="rounded-lg bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">Lolos: {{ $quotaSummary }}</span>
+                    @endif
                     <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $approvedCount }} tim disetujui</span>
                     <span class="rounded-lg bg-gray-100 px-3 py-1.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ $groups->count() }} grup</span>
                     @if ($matchCount > 0)
@@ -38,6 +48,9 @@
                         <span class="rounded-lg bg-amber-50 px-3 py-1.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Jadwal belum dibuat</span>
                     @endif
                 </div>
+                @if ($scheduleBlocker)
+                    <p class="mt-3 text-sm text-amber-700 dark:text-amber-300">Jadwal belum bisa dibuat: {{ $scheduleBlocker }}</p>
+                @endif
             @elseif ($categories->isNotEmpty())
                 <div class="mt-5 space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
                     <div>
@@ -68,6 +81,10 @@
             @endif
         </x-filament::section>
 
+        @if ($selectedCategory)
+            @include('filament.lts.components.category-step-guide', ['steps' => $guideSteps, 'pageUrl' => $guidePageUrl])
+        @endif
+
         @if ($categories->isEmpty())
             <x-filament::section
                 icon="heroicon-o-trophy"
@@ -78,6 +95,21 @@
             <header class="space-y-1">
                 <h2 class="text-xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $selectedCategory->competition->name }} · {{ $selectedCategory->ageGroup->name }}</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal dibuat dari tim yang disetujui. Klasemen dihitung otomatis setelah hasil pertandingan dikonfirmasi.</p>
+                <div class="flex flex-wrap items-center gap-3 pt-2">
+                    {{ $this->closePhaseAction }}
+                    {{ $this->reopenPhaseAction }}
+                    {{ $this->decideBestRankedAction }}
+                    {{ $this->clearBestRankedDecisionAction }}
+                    {{ $this->finishLeagueAction }}
+                    {{ $this->finishLeagueManuallyAction }}
+                    {{ $this->reopenLeagueAction }}
+                    @if ($finishBlocker)
+                        <p class="text-sm text-amber-700 dark:text-amber-300">{{ $finishBlocker }}</p>
+                    @endif
+                    @if ($structureWarning && $structureWarning !== $finishBlocker)
+                        <p class="text-sm text-amber-700 dark:text-amber-300">{{ $structureWarning }}</p>
+                    @endif
+                </div>
             </header>
 
             @unless ($hasLeagueTemplate)
@@ -161,7 +193,7 @@
 
                             @if ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
                                 <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
-                                    Generate jadwal otomatis
+                                    Buat jadwal otomatis
                                 </x-filament::button>
                             @endif
                         </div>

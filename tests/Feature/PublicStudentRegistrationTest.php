@@ -2,16 +2,21 @@
 
 use App\Enums\CmsPublicationStatus;
 use App\Filament\App\Widgets\SsbOperationsSnapshot;
+use App\Jobs\DispatchNotificationPushes;
+use App\Jobs\SendNotificationPush;
 use App\Models\Notification;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
+use App\Models\UserPushToken;
 use App\Queries\TenantDashboardQuery;
 use App\Services\TenantSsbPageData;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -325,4 +330,46 @@ test('student registration reports a phone number already claimed by another ide
         ->assertSessionHasErrors('guardian_phone');
 
     expect(Student::query()->where('tenant_id', $tenant->getKey())->count())->toBe(1);
+});
+
+test('a public registration reaches the admin devices as a push', function (): void {
+    config()->set('services.firebase.enabled', true);
+    Queue::fake();
+    $tenant = createOpenStudentRegistrationTenant();
+    $admin = subscriptionAdmin($tenant->getKey());
+    $device = UserPushToken::factory()->create(['tenant_id' => $tenant->getKey(), 'user_id' => $admin->getKey(), 'is_active' => true]);
+
+    $this->post(route('ssb.registration.store', ['slug' => $tenant->slug]), validStudentRegistrationPayload())
+        ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
+
+    $notification = Notification::query()->where('user_id', $admin->getKey())->where('type', 'student_registration_submitted')->firstOrFail();
+
+    Queue::assertPushed(DispatchNotificationPushes::class, fn (DispatchNotificationPushes $job): bool => $job->notificationId === $notification->getKey());
+
+    (new DispatchNotificationPushes($notification->getKey()))->handle();
+
+    Queue::assertPushed(
+        SendNotificationPush::class,
+        fn (SendNotificationPush $job): bool => $job->notificationId === $notification->getKey() && $job->registrationId === $device->getKey(),
+    );
+    expect($notification->source_id)->toBe((string) Student::query()->where('tenant_id', $tenant->getKey())->value('id'));
+});
+
+test('a public registration also reaches staff who may review registrations but not unrelated staff', function (): void {
+    $tenant = createOpenStudentRegistrationTenant();
+    $admin = subscriptionAdmin($tenant->getKey());
+    $reviewerRole = Role::factory()->create(['tenant_id' => $tenant->getKey(), 'code' => 'registrar', 'is_system' => false]);
+    $reviewerRole->permissions()->attach(Permission::factory()->create(['code' => 'student.registration.review'])->getKey());
+    $reviewer = User::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $reviewer->roles()->attach($reviewerRole->getKey());
+    $otherRole = Role::factory()->create(['tenant_id' => $tenant->getKey(), 'code' => 'cashier', 'is_system' => false]);
+    $other = User::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $other->roles()->attach($otherRole->getKey());
+
+    $this->post(route('ssb.registration.store', ['slug' => $tenant->slug]), validStudentRegistrationPayload())
+        ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
+
+    foreach ([[$admin, 1], [$reviewer, 1], [$other, 0]] as [$user, $expected]) {
+        expect(Notification::query()->where('user_id', $user->getKey())->where('type', 'student_registration_submitted')->count())->toBe($expected);
+    }
 });

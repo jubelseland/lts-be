@@ -49,7 +49,7 @@ class CompetitionRound extends Model
                 throw ValidationException::withMessages(['expected_participants' => 'Jumlah peserta yang diharapkan minimal dua.']);
             }
 
-            if (! in_array($round->category()->with('competition')->firstOrFail()->competition->status, [CompetitionStatus::Draft, CompetitionStatus::Registration], true)) {
+            if (! $round->definitionIsEditable()) {
                 throw ValidationException::withMessages(['round' => 'Definisi babak tidak dapat diubah setelah kompetisi dimulai.']);
             }
 
@@ -69,6 +69,14 @@ class CompetitionRound extends Model
     public function matches(): HasMany
     {
         return $this->hasMany(CompetitionMatch::class, 'competition_round_id');
+    }
+
+    private function definitionIsEditable(): bool
+    {
+        $category = $this->category()->with('competition')->firstOrFail();
+
+        return in_array($category->competition->status, [CompetitionStatus::Draft, CompetitionStatus::Registration], true)
+            || ($category->knockout_qualifier_count !== null && $category->isFirstPhaseClosed());
     }
 
     private function assertMatchSourceOrderRemainsValid(): void
@@ -104,7 +112,7 @@ class CompetitionRound extends Model
             throw ValidationException::withMessages(['round' => 'Babak yang sudah digunakan pertandingan tidak dapat dihapus.']);
         }
 
-        if (! in_array($this->category()->with('competition')->firstOrFail()->competition->status, [CompetitionStatus::Draft, CompetitionStatus::Registration], true)) {
+        if (! $this->definitionIsEditable()) {
             throw ValidationException::withMessages(['round' => 'Definisi babak tidak dapat dihapus setelah kompetisi dimulai.']);
         }
 

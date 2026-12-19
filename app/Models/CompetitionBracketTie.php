@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CompetitionBracketSourceOutcome;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ class CompetitionBracketTie extends Model
     protected $fillable = [
         'competition_bracket_id', 'competition_round_id', 'tie_number', 'sort_order',
         'home_entry_id', 'away_entry_id', 'home_source_tie_id', 'away_source_tie_id',
-        'winner_entry_id', 'home_bye', 'away_bye', 'resolved_at',
+        'winner_entry_id', 'home_bye', 'away_bye', 'resolved_at', 'home_source_outcome', 'away_source_outcome',
     ];
 
     protected function casts(): array
@@ -27,6 +28,8 @@ class CompetitionBracketTie extends Model
             'home_bye' => 'boolean',
             'away_bye' => 'boolean',
             'resolved_at' => 'immutable_datetime',
+            'home_source_outcome' => CompetitionBracketSourceOutcome::class,
+            'away_source_outcome' => CompetitionBracketSourceOutcome::class,
         ];
     }
 

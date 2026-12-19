@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ImportKind;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
 use App\Models\EmployeeLeaveRequest;
@@ -74,10 +75,24 @@ class NotificationDestinationResolver
             str_starts_with($notification->type, 'subscription_') => 'filament.ssb.pages.paket',
             str_starts_with($notification->type, 'student_registration_') => 'filament.ssb.resources.students.index',
             str_starts_with($notification->type, 'competition_') => 'filament.ssb.resources.pendaftaran-kompetisi.index',
+            str_starts_with($notification->type, 'ssb_withdrawal_') => 'filament.ssb.resources.ssb-wallet-entries.index',
+            in_array($notification->type, ['import_completed', 'import_failed'], true) => $this->importRouteName($notification),
             default => null,
         };
 
         return $routeName !== null ? $this->indexUrl($routeName, $this->sourceSearchTerm($notification)) : null;
+    }
+
+    private function importRouteName(Notification $notification): ?string
+    {
+        $kind = is_array($notification->data) ? ImportKind::tryFrom((string) ($notification->data['kind'] ?? '')) : null;
+
+        return match ($kind) {
+            ImportKind::Student => 'filament.ssb.resources.students.index',
+            ImportKind::Employee => 'filament.ssb.resources.employees.index',
+            ImportKind::GlobalSquadStudent => 'filament.ssb.resources.squads.index',
+            null => null,
+        };
     }
 
     private function financePaymentNotificationUrl(Notification $notification): ?string

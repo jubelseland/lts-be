@@ -59,14 +59,6 @@ class AuthService
         ApiAccess::assert($user, true);
     }
 
-    /** @return array{token: string, user: User} */
-    public function loginWithPasskey(User $user): array
-    {
-        $this->assertMayLogin($user);
-
-        return $this->issueApiToken($user);
-    }
-
     /** @return array{user: User} */
     public function me(User $user): array
     {

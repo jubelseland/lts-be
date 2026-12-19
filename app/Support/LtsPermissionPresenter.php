@@ -51,6 +51,7 @@ class LtsPermissionPresenter
         'cms.pages.manage' => 'Kelola halaman',
         'cms.banners.manage' => 'Kelola banner',
         'cms.ecosystem-partners.manage' => 'Kelola mitra ekosistem',
+        'cms.featured-ssbs.manage' => 'Kelola SSB pilihan landing',
         'competition-finance.view' => 'Lihat keuangan kompetisi',
         'competition-finance.manage' => 'Kelola keuangan kompetisi',
         'lts-users.view' => 'Lihat pengguna LTS',

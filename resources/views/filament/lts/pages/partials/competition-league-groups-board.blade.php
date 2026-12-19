@@ -75,7 +75,7 @@
                     wire:loading.attr="disabled"
                     :disabled="$hasIncompleteGroup || $unassignedApprovedEntries->isNotEmpty()"
                 >
-                    Generate jadwal otomatis
+                    Buat jadwal otomatis
                 </x-filament::button>
             @endif
         </div>

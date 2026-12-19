@@ -13,7 +13,7 @@ class NotificationObserver implements ShouldHandleEventsAfterCommit
      */
     public function created(Notification $notification): void
     {
-        if (! config('services.firebase.enabled')) {
+        if (! config('services.firebase.enabled') || $notification->isPushSuppressed()) {
             return;
         }
 

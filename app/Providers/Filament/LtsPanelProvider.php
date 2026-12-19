@@ -10,6 +10,7 @@ use App\Filament\Lts\Pages\FriendlyMatches;
 use App\Filament\Lts\Pages\Overview;
 use App\Filament\Lts\Resources\Cms\Banners\BannerResource;
 use App\Filament\Lts\Resources\Cms\EcosystemPartners\EcosystemPartnerResource;
+use App\Filament\Lts\Resources\Cms\FeaturedSsbs\FeaturedSsbResource;
 use App\Filament\Lts\Resources\Cms\NewsArticles\NewsArticleResource;
 use App\Filament\Lts\Resources\Cms\NewsCategories\NewsCategoryResource;
 use App\Filament\Lts\Resources\Cms\Pages\PageResource;
@@ -175,6 +176,7 @@ class LtsPanelProvider extends PanelProvider
                 BannerResource::class,
                 PageResource::class,
                 EcosystemPartnerResource::class,
+                FeaturedSsbResource::class,
                 TenantResource::class,
                 TenantApplicationResource::class,
             ])

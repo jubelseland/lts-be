@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\ApiException;
 use App\Models\CalendarEvent;
-use App\Models\TrainingSession;
 use App\Models\User;
 use App\Repositories\Contracts\CalendarEventRepositoryInterface;
 use App\Repositories\Contracts\TrainingSessionRepositoryInterface;
@@ -85,13 +84,19 @@ class CalendarEventService
             return;
         }
 
-        $this->sessions->cancelScheduledInRange(
-            (string) $event->tenant_id,
-            $event->start_date->toDateString(),
-            $event->end_date->toDateString(),
-            null,
-            'Dilewati karena ' . $event->title,
-        )->each(fn (TrainingSession $session) => $this->generator->notifyChange($session, 'cancelled'));
+        $reason = 'Dilewati karena ' . $event->title;
+
+        $this->generator->notifyBatchChange(
+            $this->sessions->cancelScheduledInRange(
+                (string) $event->tenant_id,
+                $event->start_date->toDateString(),
+                $event->end_date->toDateString(),
+                null,
+                $reason,
+            ),
+            'cancelled',
+            $reason,
+        );
     }
 
     private function ensureTenant(User $user): void

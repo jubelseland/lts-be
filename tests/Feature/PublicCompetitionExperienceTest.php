@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 
 function publicExperienceCompetition(string $name, CompetitionStatus $status = CompetitionStatus::Active): Competition
 {
-    $competition = Competition::factory()->create(['name' => $name]);
+    $competition = Competition::factory()->create(['name' => $name, 'type' => CompetitionType::League]);
     DB::table('competitions')->where('id', $competition->getKey())->update(['status' => $status->value]);
 
     return $competition->refresh();
@@ -412,4 +412,30 @@ test('public competition detail renders sanitized rich-editor description and hi
         ->assertOk()
         ->assertDontSee('Tentang kompetisi')
         ->assertDontSee('&lt;p&gt;', false);
+});
+
+test('public standings mark teams ordered by a draw', function (): void {
+    $competition = publicExperienceCompetition('Draw Standings Competition');
+    $category = publicExperienceCategory($competition, 'Open', 'open');
+    $entry = publicExperienceApprovedEntry($category, 'Drawn Entry');
+    publicExperienceStanding($category, $entry, 11);
+    DB::table('competition_standings')->where('competition_entry_id', $entry->getKey())->update(['decided_by_draw' => true, 'tie_group' => 1]);
+
+    $this->get('/competitions/' . $competition->slug . '/standings?category=' . $category->slug)
+        ->assertOk()
+        ->assertSee('Diundi')
+        ->assertSee('urutan tim dengan nilai sama persis ditentukan lewat undian')
+        ->assertDontSee('Setara');
+});
+
+test('public standings without a draw show no draw note', function (): void {
+    $competition = publicExperienceCompetition('No Draw Standings Competition');
+    $category = publicExperienceCategory($competition, 'Open', 'open');
+    $entry = publicExperienceApprovedEntry($category, 'Plain Entry');
+    publicExperienceStanding($category, $entry, 11);
+
+    $this->get('/competitions/' . $competition->slug . '/standings?category=' . $category->slug)
+        ->assertOk()
+        ->assertSee('Plain Entry')
+        ->assertDontSee('Diundi');
 });

@@ -38,6 +38,17 @@ final class StudentLoginCredentials
         ];
     }
 
+    public static function summary(Student $student): string
+    {
+        $credentials = self::for($student);
+
+        if ($credentials === null) {
+            return 'Belum memiliki akun login';
+        }
+
+        return 'Username: ' . $credentials['username'] . ' | Kata sandi: ' . ($credentials['password'] ?? 'sudah diubah');
+    }
+
     public static function passwordLabel(Student $student): string
     {
         $credentials = self::for($student);

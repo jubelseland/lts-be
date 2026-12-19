@@ -552,7 +552,7 @@ test('locking and reopening the bracket asks for confirmation through a Filament
         ->assertActionMounted('lockBracket')
         ->assertNotNotified();
 
-    expect($page->instance()->getMountedAction()->getModalDescription())->toBe('Setelah dikunci, tim tidak dapat dipindah.');
+    expect($page->instance()->getMountedAction()->getModalDescription())->toBe('Setelah dikunci, tim tidak dapat dipindah dan bagan langsung tampil di halaman publik. Jadwal pertandingan bisa diisi setelah ini.');
 
     expect(CompetitionBracket::query()->where('competition_category_id', $category->getKey())->value('status'))->toBe(CompetitionBracketStatus::Generated);
 
