@@ -74,7 +74,7 @@ class NotificationDestinationResolver
             $notification->type === 'announcement' => 'filament.ssb.resources.announcements.index',
             str_starts_with($notification->type, 'subscription_') => 'filament.ssb.pages.paket',
             str_starts_with($notification->type, 'student_registration_') => 'filament.ssb.resources.students.index',
-            $notification->type === 'competition_registration_opened' => 'filament.ssb.pages.kompetisi-tersedia',
+            in_array($notification->type, ['competition_registration_opened', 'competition_category_opened'], true) => 'filament.ssb.pages.kompetisi-tersedia',
             str_starts_with($notification->type, 'competition_') => 'filament.ssb.resources.pendaftaran-kompetisi.index',
             str_starts_with($notification->type, 'ssb_withdrawal_') => 'filament.ssb.resources.ssb-wallet-entries.index',
             in_array($notification->type, ['import_completed', 'import_failed'], true) => $this->importRouteName($notification),

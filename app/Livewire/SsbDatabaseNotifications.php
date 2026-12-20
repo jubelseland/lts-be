@@ -546,6 +546,7 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             str_starts_with($notification->type, 'competition_payment_') => 'payment',
             str_starts_with($notification->type, 'competition_match_') => 'match',
             $notification->type === 'competition_registration_opened',
+            $notification->type === 'competition_category_opened',
             str_starts_with($notification->type, 'competition_roster_'),
             str_starts_with($notification->type, 'competition_entry_'),
             str_starts_with($notification->type, 'student_registration_') => 'entry',
