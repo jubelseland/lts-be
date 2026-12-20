@@ -6,6 +6,7 @@ use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
+use App\Jobs\AnnounceOpenCompetitionRegistration;
 use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,6 +78,12 @@ class CompetitionLifecycleService
             $record->status = $target;
             $record->authorizeLifecycleTransition();
             $record->save();
+
+            if ($target === CompetitionStatus::Registration) {
+                AnnounceOpenCompetitionRegistration::dispatch((string) $record->getKey())->afterCommit();
+            } else {
+                app(SsbWorkflowNotificationService::class)->competitionStatusChanged((string) $record->getKey());
+            }
 
             return $record;
         });

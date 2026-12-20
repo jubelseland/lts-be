@@ -150,6 +150,8 @@ class CompetitionPhaseService
                 'group_phase_closed_by_lts_user_id' => $actor->getKey(),
             ]);
 
+            app(SsbWorkflowNotificationService::class)->competitionEntriesQualified($orderedEntryIds);
+
             return $this->brackets->generateSeeded($locked->refresh(), $orderedEntryIds, $actor, $groupByEntryId);
         }, 3);
     }

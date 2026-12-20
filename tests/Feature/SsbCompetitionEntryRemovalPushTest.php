@@ -4,6 +4,7 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Jobs\DispatchNotificationPushes;
+use App\Jobs\SendNotificationPush;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -14,8 +15,10 @@ use App\Models\LtsUser;
 use App\Models\Notification;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
+use App\Models\UserPushToken;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\LtsAuthorizationSynchronizer;
+use App\Services\SsbWorkflowNotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
@@ -151,3 +154,26 @@ function removalEntryIn(CompetitionCategory $category, Tenant $tenant, string $n
 
     return $entry->refresh();
 }
+
+test('an LTS decision on an entry is pushed to the registered browser of the SSB admin', function (CompetitionEntryStatus $status, string $type): void {
+    $entry = removalEntry($this->tenant, CompetitionStatus::Registration, $status);
+    $browser = UserPushToken::factory()->create([
+        'tenant_id' => $this->tenant->getKey(),
+        'user_id' => $this->admin->getKey(),
+        'token' => null,
+        'firebase_installation_id' => 'fid-ssb',
+        'client_type' => UserPushToken::CLIENT_FILAMENT,
+        'is_active' => true,
+    ]);
+
+    app(SsbWorkflowNotificationService::class)->competitionEntryReviewed((string) $entry->getKey());
+
+    $notification = Notification::query()->where('user_id', $this->admin->getKey())->where('type', $type)->sole();
+    (new DispatchNotificationPushes((string) $notification->getKey()))->handle();
+
+    Queue::assertPushed(SendNotificationPush::class, fn (SendNotificationPush $job): bool => $job->notificationId === $notification->getKey()
+        && $job->registrationId === $browser->getKey());
+})->with([
+    'approved' => [CompetitionEntryStatus::Approved, 'competition_entry_approved'],
+    'rejected' => [CompetitionEntryStatus::Rejected, 'competition_entry_rejected'],
+]);

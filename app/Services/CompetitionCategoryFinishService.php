@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  */
 class CompetitionCategoryFinishService
 {
+    private const array PODIUM_COLUMNS = ['champion_entry_id', 'runner_up_entry_id', 'third_place_entry_id'];
+
     private const CLEARED = [
         'champion_entry_id' => null,
         'runner_up_entry_id' => null,
@@ -280,10 +282,23 @@ class CompetitionCategoryFinishService
         return (string) $tie->bracket()->value('competition_category_id');
     }
 
-    /** @param array<string, mixed> $attributes */
+    /**
+     * The podium is written again after every final or placement result, so an SSB hears only about a place that is new.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
     private function updateCategory(string $categoryId, array $attributes): void
     {
+        $previous = CompetitionCategory::query()->whereKey($categoryId)->first(self::PODIUM_COLUMNS);
         CompetitionCategory::query()->whereKey($categoryId)->update($attributes);
+
+        foreach (self::PODIUM_COLUMNS as $index => $column) {
+            $entryId = $attributes[$column] ?? null;
+
+            if ($entryId !== null && (string) $entryId !== (string) $previous?->getAttribute($column)) {
+                app(SsbWorkflowNotificationService::class)->competitionPodiumDecided((string) $entryId, $index + 1);
+            }
+        }
     }
 
     private function authorize(LtsUser $actor): void
