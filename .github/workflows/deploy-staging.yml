@@ -70,22 +70,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up PHP 8.3.37
+      - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
-          php-version: 8.3.37
+          php-version: '8.3'
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo_pgsql, redis, soap, xml, zip
           coverage: none
           tools: composer:v2
 
-      - name: Validate target PHP runtime
-        run: php -v | tee /tmp/php-version.txt && grep -F 'PHP 8.3.37' /tmp/php-version.txt
+      - name: Validate target PHP series
+        run: php -v | tee /tmp/php-version.txt && grep -F 'PHP 8.3.' /tmp/php-version.txt
 
       - name: Cache Composer dependencies
         uses: actions/cache@v5
         with:
           path: vendor
-          key: composer-${{ runner.os }}-php-8.3.37-${{ hashFiles('composer.lock') }}
+          key: composer-${{ runner.os }}-php-8.3-${{ hashFiles('composer.lock') }}
 
       - name: Validate Composer lock
         run: composer validate --no-check-publish
