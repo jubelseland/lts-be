@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Services\PaymentFeeCalculator;
 use App\Services\PaymentFeePolicyResolver;
 use App\Services\PaymentFeePolicyService;
+use App\Services\PlatformWorkflowNotificationService;
 use App\Services\SsbWalletLedger;
 use App\Services\StudentBillPaymentVerifier;
 use App\Support\RupiahFormatter;
@@ -177,6 +178,36 @@ it('notifies Platform admins, who verify the proof', function (): void {
         ->and($data['body'])->toContain($this->tenant->name)
         ->and($data['viewData']['category'])->toBe('payment')
         ->and($data['actions'][0]['url'])->toStartWith('/platform/');
+});
+
+it('opens the Platform notification on the payments table searched by the invoice, also after the review', function (): void {
+    $platformAdmin = PlatformUser::factory()->create();
+    [, $bill, $attempt] = qrisPendingAttempt($this, $this->tenant);
+    $bill->update(['invoice_number' => 'INV/2026/12/015']);
+    [, , $otherAttempt] = qrisPendingAttempt($this, $this->tenant);
+    $platformAdmin->notifications()->delete();
+    app(PlatformWorkflowNotificationService::class)->studentProofSubmitted((string) $attempt->getKey());
+
+    $notification = $platformAdmin->notifications()->sole();
+    $url = $notification->data['actions'][0]['url'];
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    expect($notification->data['body'])->toContain('INV/2026/12/015')
+        ->and(parse_url($url, PHP_URL_PATH))->toBe('/platform/student-payment-verifications')
+        ->and($query)->toBe(['search' => 'INV/2026/12/015']);
+
+    $this->actingAs($platformAdmin, 'platform');
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+    $this->get(route('platform.notifications.open', ['notification' => $notification->getKey()]))->assertRedirect($url);
+
+    foreach (['pending', 'paid'] as $status) {
+        FinancePaymentAttempt::query()->whereKey($attempt->getKey())->update(['status' => $status]);
+
+        Livewire::withQueryParams($query)
+            ->test(ListStudentPaymentVerifications::class)
+            ->assertCanSeeTableRecords([$attempt])
+            ->assertCanNotSeeTableRecords([$otherAttempt]);
+    }
 });
 
 it('allows only one pending proof per bill', function (): void {
