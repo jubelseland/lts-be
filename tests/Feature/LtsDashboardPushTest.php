@@ -234,9 +234,10 @@ test('a push is delivered by our worker before Firebase can drop it for a visibl
         ->toContain('if (panelClients.some(isVisible)) {');
 });
 
-test('signing out of one panel keeps the browser registration another panel still uses', function (): void {
+test('signing out leaves the Firebase registration of the browser alone, so the next sign-in can use it', function (): void {
     expect(file_get_contents(resource_path('js/filament-firebase-messaging.js')))
-        ->toContain('if (messaging && initialized && !isUsedByAnotherPanel()) {');
+        ->not->toContain('ssb-sidebar-logout-form')
+        ->not->toContain('ssbUnregisterFilamentPush');
 });
 
 test('a browser subscription made with another VAPID key is replaced before registering', function (): void {

@@ -9,7 +9,6 @@ import {
 } from 'firebase/messaging'
 
 const enableButton = document.querySelector('[data-ssb-push-enable]')
-const logoutForm = document.querySelector('.ssb-sidebar-logout-form')
 const runtimeConfigElement = document.getElementById('ssb-firebase-web-config')
 let runtimeConfig = {}
 
@@ -35,8 +34,7 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.removeUrl)
 
 const panel = runtimeConfig.panel ?? 'ssb'
-const fidStorageKeyFor = (panelName) => panelName + '-filament-firebase-installation-id'
-const fidStorageKey = fidStorageKeyFor(panel)
+const fidStorageKey = panel + '-filament-firebase-installation-id'
 let justEnabled = false
 const notificationAudioUrl = '/audio/notifikasi.mp3'
 const notificationAudio = new Audio(notificationAudioUrl)
@@ -390,6 +388,10 @@ const uploadFid = async (fid) => {
     }
 }
 
+/**
+ * Only for a registration that is made again right after. Signing out leaves Firebase alone, because the server already
+ * stops the pushes: the page is gone before this finishes, and Firebase then keeps a registration it has deleted.
+ */
 const waitForFirebaseUnregistration = async () => {
     pendingUnregister = {}
     const unregistered = new Promise((resolve) => {
@@ -553,30 +555,6 @@ const initialize = async () => {
     }
 }
 
-/**
- * SSB, LTS and Platform share one Firebase registration per browser, so the last panel to sign out removes it.
- */
-const isUsedByAnotherPanel = () => ['ssb', 'lts', 'platform']
-    .some((panelName) => panelName !== panel && window.localStorage.getItem(fidStorageKeyFor(panelName)) !== null)
-
-window.ssbUnregisterFilamentPush = async () => {
-    const storedFid = window.localStorage.getItem(fidStorageKey)
-
-    if (messaging && initialized && !isUsedByAnotherPanel()) {
-        try {
-            await waitForFirebaseUnregistration()
-        } catch (error) {
-            console.warn('Firebase Messaging unregister failed.', error)
-        }
-    }
-
-    if (storedFid) {
-        await removeFid(storedFid)
-    }
-
-    removeStoredFid()
-}
-
 initialize().catch((error) => {
     console.error('Firebase Messaging initialization failed.', error)
 })
@@ -603,23 +581,5 @@ if (enableButton) {
         } finally {
             enableButton.disabled = false
         }
-    })
-}
-
-if (logoutForm) {
-    logoutForm.addEventListener('submit', async (event) => {
-        if (logoutForm.dataset.pushLogoutSubmitting === 'true') {
-            return
-        }
-
-        event.preventDefault()
-        logoutForm.dataset.pushLogoutSubmitting = 'true'
-
-        await Promise.race([
-            window.ssbUnregisterFilamentPush(),
-            new Promise((resolve) => window.setTimeout(resolve, 800)),
-        ])
-
-        HTMLFormElement.prototype.submit.call(logoutForm)
     })
 }

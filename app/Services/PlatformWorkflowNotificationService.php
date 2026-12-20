@@ -57,8 +57,8 @@ class PlatformWorkflowNotificationService
 
             $this->send(
                 'Bukti tagihan siswa menunggu verifikasi',
-                implode(' · ', array_filter([$bill->student?->name, $bill->tenant?->name, RupiahFormatter::format((int) $attempt->grossAmount())])),
-                StudentPaymentVerificationResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                implode(' · ', array_filter([$bill->student?->name, $bill->tenant?->name, $bill->invoice_number, RupiahFormatter::format((int) $attempt->grossAmount())])),
+                StudentPaymentVerificationResource::getUrl('index', filled($bill->invoice_number) ? ['search' => $bill->invoice_number] : ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
                 category: 'payment',
             );
         });
