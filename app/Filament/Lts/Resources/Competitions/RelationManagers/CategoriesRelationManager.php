@@ -8,6 +8,7 @@ use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
 use App\Enums\StandingsTieBreaker;
 use App\Filament\Lts\Pages\CompetitionBracket as CompetitionBracketPage;
+use App\Jobs\AnnounceOpenCompetitionRegistration;
 use App\Models\Competition;
 use App\Models\CompetitionAgeGroup;
 use App\Models\CompetitionCategory;
@@ -457,6 +458,7 @@ class CategoriesRelationManager extends RelationManager
                     $firstCategory = DB::transaction(function () use ($owner, $orderedAgeGroups, $sharedAttributes, $baseSortOrder): CompetitionCategory {
                         /** @var CompetitionCategory|null $first */
                         $first = null;
+                        $categoryIds = [];
 
                         foreach ($orderedAgeGroups as $index => $ageGroup) {
                             $alreadyExists = CompetitionCategory::query()
@@ -478,6 +480,7 @@ class CategoriesRelationManager extends RelationManager
                                 'sort_order' => $baseSortOrder + $index,
                             ]);
                             $category->save();
+                            $categoryIds[] = (string) $category->getKey();
 
                             $first ??= $category;
                         }
@@ -486,6 +489,10 @@ class CategoriesRelationManager extends RelationManager
                             throw ValidationException::withMessages([
                                 'competition_age_group_ids' => 'Pilih minimal satu kelompok usia.',
                             ]);
+                        }
+
+                        if ($owner->status === CompetitionStatus::Registration) {
+                            AnnounceOpenCompetitionRegistration::dispatch((string) $owner->getKey(), $categoryIds)->afterCommit();
                         }
 
                         return $first;

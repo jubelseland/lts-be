@@ -163,6 +163,23 @@ class SsbWorkflowNotificationService
     }
 
     /**
+     * LTS added age categories to a competition that already takes registrations.
+     */
+    public function competitionCategoriesAdded(Competition $competition, string $categoryNames, string $tenantId): void
+    {
+        $context = $competition->name . ' · ' . $categoryNames;
+
+        $this->notifications->createForUsers(
+            $this->notifications->admins($tenantId),
+            'competition_category_opened',
+            ['id' => 'Ada kompetisi yang bisa diikuti', 'en' => 'A competition is open to you'],
+            ['id' => $context . ' sudah bisa diikuti. Daftarkan tim Anda.', 'en' => $context . ' is open. Register your team.'],
+            ['competition_id' => (string) $competition->getKey(), 'status' => 'registration', 'subject_name' => $competition->name],
+            $competition,
+        );
+    }
+
+    /**
      * LTS rejected or withdrew one player, so the team fields fewer players than the SSB registered.
      */
     public function competitionRosterRemoved(string $rosterId): void

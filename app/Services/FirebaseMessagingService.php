@@ -259,7 +259,7 @@ class FirebaseMessagingService
             return 'Ada pembaruan terkait tagihan kompetisi.';
         }
 
-        if (in_array($notification->type, ['competition_registration_opened', 'competition_started', 'competition_cancelled', 'competition_entry_qualified', 'competition_entry_podium'], true)) {
+        if (in_array($notification->type, ['competition_registration_opened', 'competition_category_opened', 'competition_started', 'competition_cancelled', 'competition_entry_qualified', 'competition_entry_podium'], true)) {
             return 'Ada kabar terbaru tentang kompetisi.';
         }
 

@@ -5,9 +5,12 @@ use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionStatus;
 use App\Enums\SubscriptionFeature;
+use App\Filament\Lts\Resources\Competitions\Pages\EditCompetition;
+use App\Filament\Lts\Resources\Competitions\RelationManagers\CategoriesRelationManager;
 use App\Jobs\AnnounceOpenCompetitionRegistration;
 use App\Jobs\DispatchNotificationPushes;
 use App\Models\Competition;
+use App\Models\CompetitionAgeGroup;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionMatch;
@@ -27,9 +30,11 @@ use App\Services\FirebaseMessagingService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\MatchResultService;
 use App\Services\NotificationDestinationResolver;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 /*
  * LTS decides these things in its own dashboard. The SSBs they affect are told once each, and nobody else is.
@@ -150,6 +155,49 @@ test('open registration is announced only to SSBs that can register', function (
     expect($notification->title_id)->toBe('Pendaftaran kompetisi dibuka')
         ->and(app(NotificationDestinationResolver::class)->forFilament($notification))->toContain('/app/kompetisi-tersedia')
         ->and(Notification::query()->whereIn('user_id', [$suspended->getKey(), $otherZone->getKey(), $withoutModuleAdmin->getKey()])->count())->toBe(0);
+});
+
+test('categories added to an open competition are announced to the SSBs in one notification', function (CompetitionStatus $status, int $announcements): void {
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    $league = setCompetitionStatus(Competition::factory()->create(['name' => 'Liga Surabaya', 'type' => 'league']), $status);
+    $ageGroups = collect([10, 11])->map(fn (int $age): string => CompetitionAgeGroup::factory()->create(['age' => $age, 'name' => 'U' . $age, 'is_active' => true])->getKey());
+
+    Livewire::actingAs($this->lts, 'lts')
+        ->test(CategoriesRelationManager::class, ['ownerRecord' => $league, 'pageClass' => EditCompetition::class])
+        ->callTableAction('create', data: ['competition_age_group_ids' => $ageGroups->all(), 'match_format' => 'league_single_round'])
+        ->assertHasNoTableActionErrors();
+
+    expect($league->categories()->count())->toBe(2);
+    Queue::assertPushed(AnnounceOpenCompetitionRegistration::class, $announcements);
+
+    Queue::pushed(AnnounceOpenCompetitionRegistration::class)->each(fn (AnnounceOpenCompetitionRegistration $job) => app()->call([$job, 'handle']));
+
+    expect(Notification::query()->count())->toBe($announcements * 2);
+
+    if ($announcements === 0) {
+        return;
+    }
+
+    foreach ([$this->admin, $this->bystander] as $ssbAdmin) {
+        $notification = updatesNotification($ssbAdmin, 'competition_category_opened');
+
+        expect($notification->title_id)->toBe('Ada kompetisi yang bisa diikuti')
+            ->and($notification->message_id)->toContain('Liga Surabaya · U10, U11')
+            ->and(app(NotificationDestinationResolver::class)->forFilament($notification))->toContain('/app/kompetisi-tersedia');
+        Queue::assertPushed(DispatchNotificationPushes::class, fn (DispatchNotificationPushes $job): bool => $job->notificationId === $notification->getKey());
+    }
+})->with([
+    'registration is open' => [CompetitionStatus::Registration, 1],
+    'still a draft' => [CompetitionStatus::Draft, 0],
+    'already running' => [CompetitionStatus::Active, 0],
+]);
+
+test('a competition without an open category is not announced', function (): void {
+    $this->category->update(['is_active' => false]);
+
+    app()->call([new AnnounceOpenCompetitionRegistration((string) $this->competition->getKey()), 'handle']);
+
+    expect(Notification::query()->count())->toBe(0);
 });
 
 test('the announcement is dropped when registration closed before the queue ran', function (): void {
