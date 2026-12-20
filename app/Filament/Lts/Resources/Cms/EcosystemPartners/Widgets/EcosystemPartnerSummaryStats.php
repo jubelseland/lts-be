@@ -9,16 +9,16 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class EcosystemPartnerSummaryStats extends CmsSummaryStats
 {
-    protected ?string $heading = 'Ringkasan mitra ekosistem';
+    protected ?string $heading = 'Ringkasan sponsor';
 
-    protected ?string $description = 'Jumlah mitra pada strip ekosistem menurut periode tayangnya saat ini.';
+    protected ?string $description = 'Jumlah sponsor pada strip sponsor menurut periode tayangnya saat ini.';
 
     /** @return array<Stat> */
     protected function getStats(): array
     {
         return [
-            Stat::make('Total mitra', $this->formatCount(EcosystemPartner::query()->count()))
-                ->description('Seluruh mitra ekosistem')
+            Stat::make('Total sponsor', $this->formatCount(EcosystemPartner::query()->count()))
+                ->description('Seluruh sponsor')
                 ->icon('heroicon-o-building-storefront')
                 ->color('primary'),
             Stat::make('Tayang sekarang', $this->formatCount(EcosystemPartner::query()->withDisplayWindowStatus(DisplayWindowStatus::Live)->count()))

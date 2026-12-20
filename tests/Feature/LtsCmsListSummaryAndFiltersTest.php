@@ -124,10 +124,14 @@ test('ecosystem partner list shows summary stats and filters by status', functio
     $inactive = cmsRecord(EcosystemPartner::class, ['is_active' => false]);
 
     Livewire::test(EcosystemPartnerSummaryStats::class)
-        ->assertSee('Total mitra')
+        ->assertSee('Ringkasan sponsor')
+        ->assertSee('Total sponsor')
+        ->assertDontSee('mitra')
         ->assertSee('Tayang sekarang');
 
     Livewire::test(ListEcosystemPartners::class)
+        ->assertSee('Buat Sponsor')
+        ->assertDontSee('Mitra')
         ->assertSeeLivewire(EcosystemPartnerSummaryStats::class)
         ->filterTable('display_window_status', 'inactive')
         ->assertCanSeeTableRecords([$inactive])
@@ -146,5 +150,5 @@ test('cms list filters are always visible and apply immediately', function (stri
     'berita' => ListNewsArticles::class,
     'halaman' => ListPages::class,
     'banner' => ListBanners::class,
-    'mitra ekosistem' => ListEcosystemPartners::class,
+    'sponsor' => ListEcosystemPartners::class,
 ]);
