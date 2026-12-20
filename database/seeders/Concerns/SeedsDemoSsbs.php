@@ -13,6 +13,7 @@ use App\Models\Tournament;
 use App\Models\TournamentRoster;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Support\DemoSeedingGuard;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -56,6 +57,7 @@ trait SeedsDemoSsbs
         }
 
         $adminPermissionIds = Permission::query()->pluck('id')->all();
+        $adminPassword = Hash::make(DemoSeedingGuard::password('ssb_admin_password'));
 
         $result = [];
 
@@ -77,7 +79,7 @@ trait SeedsDemoSsbs
             $adminRole->permissions()->sync($adminPermissionIds);
             $assignedBy = User::query()->firstOrCreate(
                 ['tenant_id' => $tenant->getKey(), 'email' => 'admin@' . $ssb['slug'] . '.test'],
-                ['password' => Hash::make('password'), 'is_active' => true],
+                ['password' => $adminPassword, 'is_active' => true],
             );
             $assignedBy->forceFill(['is_active' => true])->save();
             $assignedBy->roles()->syncWithoutDetaching([$adminRole->getKey()]);

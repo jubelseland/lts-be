@@ -12,6 +12,7 @@ use App\Models\LtsUser;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionRosterService;
+use App\Support\DemoSeedingGuard;
 use Database\Seeders\Concerns\RegistersApprovedDemoEntries;
 use Database\Seeders\Concerns\SeedsDemoSsbs;
 use Illuminate\Database\Seeder;
@@ -30,9 +31,7 @@ class CompetitionDemoSeeder extends Seeder
         CompetitionLifecycleService $competitionLifecycle,
         CompetitionRosterService $rosterService,
     ): void {
-        if (! app()->environment('local')) {
-            throw new RuntimeException('Competition demo data may only be seeded in the local environment.');
-        }
+        DemoSeedingGuard::assertAllowed('The competition demo seeder', ['local']);
 
         $this->call(CompetitionTemplateSeeder::class);
 

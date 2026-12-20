@@ -10,6 +10,7 @@ use App\Models\NewsArticle;
 use App\Models\NewsArticleView;
 use App\Models\NewsCategory;
 use App\Models\Page;
+use App\Support\DemoSeedingGuard;
 use App\Support\ImageOptimizer;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\File;
@@ -19,9 +20,7 @@ class LtsCmsDemoContentSeeder extends Seeder
 {
     public function run(): void
     {
-        if (! app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('The LTS CMS demo seeder may only run in local or testing environments.');
-        }
+        DemoSeedingGuard::assertAllowed('The LTS CMS demo seeder');
 
         $categories = $this->seedCategories();
 
