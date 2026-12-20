@@ -2,7 +2,6 @@ import { getApps, initializeApp } from 'firebase/app'
 import {
     getMessaging,
     isSupported,
-    onMessage,
     onRegistered,
     onUnregistered,
     register,
@@ -36,7 +35,8 @@ const isConfigured = runtimeConfig.enabled === true
     && Boolean(runtimeConfig.removeUrl)
 
 const panel = runtimeConfig.panel ?? 'ssb'
-const fidStorageKey = panel + '-filament-firebase-installation-id'
+const fidStorageKeyFor = (panelName) => panelName + '-filament-firebase-installation-id'
+const fidStorageKey = fidStorageKeyFor(panel)
 let justEnabled = false
 const notificationAudioUrl = '/audio/notifikasi.mp3'
 const notificationAudio = new Audio(notificationAudioUrl)
@@ -205,9 +205,6 @@ const refreshDatabaseNotifications = () => {
     }
 }
 
-const notificationChannel = 'BroadcastChannel' in window
-    ? new BroadcastChannel('ssb-firebase-notifications')
-    : null
 const handledNotificationIds = new Set()
 
 const handleNotificationData = (data, { playSound = false } = {}) => {
@@ -227,6 +224,10 @@ const handleNotificationData = (data, { playSound = false } = {}) => {
 
     if (playSound) {
         void playNotificationSound()
+    }
+
+    if ((data.panel ?? 'ssb') !== panel) {
+        return
     }
 
     refreshDatabaseNotifications()
@@ -261,21 +262,6 @@ const handleNotificationData = (data, { playSound = false } = {}) => {
 
     notification.send()
 }
-
-const broadcastNotificationData = (data) => {
-    notificationChannel?.postMessage({
-        type: 'ssb-firebase-notification',
-        data,
-    })
-}
-
-notificationChannel && (notificationChannel.onmessage = (event) => {
-    if (event.data?.type !== 'ssb-firebase-notification') {
-        return
-    }
-
-    handleNotificationData(event.data.data ?? {})
-})
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
@@ -440,6 +426,30 @@ const recoverFirebaseRegistration = async () => {
     }
 }
 
+const subscriptionKey = (subscription) => {
+    const key = subscription.options?.applicationServerKey
+
+    return key
+        ? btoa(String.fromCharCode(...new Uint8Array(key))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+        : null
+}
+
+/**
+ * Firebase reuses whatever push subscription the browser already has. One made with the VAPID key of a previous
+ * Firebase project is accepted at registration, but every push to it is refused, so it has to be replaced.
+ */
+const dropOutdatedSubscription = async (serviceWorkerRegistration) => {
+    const subscription = await serviceWorkerRegistration.pushManager.getSubscription()
+    const key = subscription ? subscriptionKey(subscription) : null
+
+    if (key === null || key === runtimeConfig.vapidKey) {
+        return
+    }
+
+    await waitForFirebaseUnregistration()
+    await subscription.unsubscribe()
+}
+
 const initializeMessaging = async () => {
     const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig)
     messaging ??= getMessaging(app)
@@ -461,13 +471,6 @@ const initializeMessaging = async () => {
                 pendingUnregister?.resolve()
                 pendingUnregister = null
             })
-        })
-
-        onMessage(messaging, (message) => {
-            const data = message.data ?? {}
-
-            broadcastNotificationData(data)
-            handleNotificationData(data, { playSound: true })
         })
 
         initialized = true
@@ -510,6 +513,7 @@ const registerFid = async (requestPermission = false) => {
 
     const serviceWorkerRegistration = await initializeMessaging()
 
+    await dropOutdatedSubscription(serviceWorkerRegistration)
     await register(messaging, {
         vapidKey: runtimeConfig.vapidKey,
         serviceWorkerRegistration,
@@ -549,10 +553,16 @@ const initialize = async () => {
     }
 }
 
+/**
+ * SSB, LTS and Platform share one Firebase registration per browser, so the last panel to sign out removes it.
+ */
+const isUsedByAnotherPanel = () => ['ssb', 'lts', 'platform']
+    .some((panelName) => panelName !== panel && window.localStorage.getItem(fidStorageKeyFor(panelName)) !== null)
+
 window.ssbUnregisterFilamentPush = async () => {
     const storedFid = window.localStorage.getItem(fidStorageKey)
 
-    if (messaging && initialized) {
+    if (messaging && initialized && !isUsedByAnotherPanel()) {
         try {
             await waitForFirebaseUnregistration()
         } catch (error) {

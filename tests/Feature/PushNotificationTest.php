@@ -696,7 +696,7 @@ test('firebase messaging service worker uses the same public runtime config', fu
         ->assertOk()
         ->assertHeader('Content-Type', 'application/javascript; charset=UTF-8')
         ->assertSee('runtime-project', false)
-        ->assertSee("const soundClient = candidates.find((client) => client.visibilityState === 'visible') ?? candidates[0];", false)
+        ->assertSee('const soundClient = panelClients.find(isVisible) ?? dashboardClients.find(isVisible) ?? panelClients[0];', false)
         ->assertSee('playSound: client === soundClient', false)
         ->assertSee('silent: false', false)
         ->assertDontSee('renotify: true', false)

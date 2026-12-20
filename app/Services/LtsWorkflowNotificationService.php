@@ -13,6 +13,7 @@ use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
 use App\Models\TenantApplication;
 use App\Support\RupiahFormatter;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class LtsWorkflowNotificationService
     public function entrySubmitted(string $entryId, ?LtsUser $actor = null): void
     {
         DB::afterCommit(function () use ($entryId, $actor): void {
-            $entry = CompetitionEntry::query()->with(['category.competition', 'tenant', 'tournamentTeam'])->find($entryId);
+            $entry = CompetitionEntry::query()->with(['category.competition', 'tenant', 'tournamentTeam', 'invoice'])->find($entryId);
 
             if (! $entry) {
                 return;
@@ -42,7 +43,7 @@ class LtsWorkflowNotificationService
                 'entries.manage',
                 'Pendaftaran baru menunggu peninjauan',
                 $body,
-                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], isAbsolute: false, panel: 'lts'),
+                $this->entriesUrl($entry->invoice->invoice_number ?? $entry->display_name),
                 $actor,
                 category: 'entry',
                 status: 'warning',
@@ -118,7 +119,7 @@ class LtsWorkflowNotificationService
                 'entries.manage',
                 'Tagihan pendaftaran telah lunas',
                 $body,
-                CompetitionEntryResource::getUrl('edit', ['record' => $entry->getKey()], isAbsolute: false, panel: 'lts'),
+                $this->entriesUrl($invoice->invoice_number),
                 $actor,
                 category: 'payment',
                 status: 'success',
@@ -169,7 +170,9 @@ class LtsWorkflowNotificationService
                     $entry->participantLabel(),
                     RupiahFormatter::format((int) $payment->amount),
                 ]),
-                CompetitionInvoiceResource::getUrl('view', ['record' => $invoice->getKey()], isAbsolute: false, panel: 'lts'),
+                fn (LtsUser $recipient): string => $recipient->hasAnyPermission('entries.view', 'entries.manage')
+                    ? $this->entriesUrl($invoice->invoice_number)
+                    : CompetitionInvoiceResource::getUrl('view', ['record' => $invoice->getKey()], isAbsolute: false, panel: 'lts'),
                 null,
                 category: 'payment',
                 status: 'warning',
@@ -177,7 +180,14 @@ class LtsWorkflowNotificationService
         });
     }
 
-    private function sendToPermission(string $permission, string $title, string $body, string $url, ?LtsUser $actor, string $category, string $status): void
+    /** The entries table, already searched down to the row the notification is about. */
+    private function entriesUrl(string $search): string
+    {
+        return CompetitionEntryResource::getUrl('index', ['search' => $search], isAbsolute: false, panel: 'lts');
+    }
+
+    /** @param  string|Closure(LtsUser): string  $url  A closure when the page depends on what the recipient may open. */
+    private function sendToPermission(string $permission, string $title, string $body, string | Closure $url, ?LtsUser $actor, string $category, string $status): void
     {
         foreach ($this->recipients->forPermission($permission, $actor ? (string) $actor->getKey() : null) as $recipient) {
             Notification::make()
@@ -188,7 +198,7 @@ class LtsWorkflowNotificationService
                 ->actions([
                     Action::make('open')
                         ->label('Buka')
-                        ->url($url)
+                        ->url($url instanceof Closure ? $url($recipient) : $url)
                         ->button(),
                 ])
                 ->sendToDatabase($recipient);
