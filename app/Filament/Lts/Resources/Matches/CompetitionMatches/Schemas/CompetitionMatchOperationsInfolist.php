@@ -7,6 +7,7 @@ use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
 use App\Models\MatchResult;
 use App\Services\MatchEventScoreProjection;
+use App\Support\TenantTimezone;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -25,9 +26,9 @@ class CompetitionMatchOperationsInfolist
                     TextEntry::make('homeEntry.participant_label')->label('Kandang · Tim - SSB')->state(fn (CompetitionMatch $record): ?string => $record->homeEntry?->participantLabel())->placeholder('Peserta belum ditentukan'),
                     TextEntry::make('awayEntry.participant_label')->label('Tandang · Tim - SSB')->state(fn (CompetitionMatch $record): ?string => $record->awayEntry?->participantLabel())->placeholder('Peserta belum ditentukan'),
                     TextEntry::make('status')->label('Status')->badge(),
-                    TextEntry::make('kickoff_at')->label('Jadwal')->dateTime('d M Y H:i')->placeholder('Belum dijadwalkan'),
-                    TextEntry::make('actual_started_at')->label('Waktu mulai aktual')->dateTime('d M Y H:i')->placeholder('Belum dimulai'),
-                    TextEntry::make('actual_ended_at')->label('Waktu selesai aktual')->dateTime('d M Y H:i')->placeholder('Belum selesai'),
+                    TextEntry::make('kickoff_at')->label('Jadwal (WIB)')->dateTime('d M Y H:i', TenantTimezone::DEFAULT)->placeholder('Belum dijadwalkan'),
+                    TextEntry::make('actual_started_at')->label('Waktu mulai aktual (WIB)')->dateTime('d M Y H:i', TenantTimezone::DEFAULT)->placeholder('Belum dimulai'),
+                    TextEntry::make('actual_ended_at')->label('Waktu selesai aktual (WIB)')->dateTime('d M Y H:i', TenantTimezone::DEFAULT)->placeholder('Belum selesai'),
                     TextEntry::make('provisional_score')
                         ->label('Skor sementara')
                         ->state(function (CompetitionMatch $record, MatchEventScoreProjection $projection): string {

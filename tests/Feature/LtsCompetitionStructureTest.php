@@ -3,7 +3,6 @@
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionRoundKind;
 use App\Enums\CompetitionStatus;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -17,10 +16,11 @@ use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionRoundService;
 use App\Services\LtsAuthorizationSynchronizer;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-test('approved entries can be assigned once to a category group within its capacity', function (): void {
+test('approved entries can be assigned once to a category group which has no capacity limit', function (): void {
     $competition = structureCompetition(CompetitionStatus::Registration);
     $category = CompetitionCategory::factory()->for($competition)->create();
     $actor = structureUser('competitions.manage');
@@ -29,10 +29,13 @@ test('approved entries can be assigned once to a category group within its capac
     $entry = structureApprovedEntry($category, 'North A');
 
     $assignment = $groups->assign($group, $entry, 1, $actor);
+    $second = $groups->assign($group, structureApprovedEntry($category, 'North B'), null, $actor);
 
     expect($assignment->entry->is($entry))->toBeTrue()
         ->and($assignment->seed_number)->toBe(1)
-        ->and(fn () => $groups->assign($group, structureApprovedEntry($category, 'North B'), null, $actor))
+        ->and($group->fresh()->max_entries)->toBeNull()
+        ->and($second->competition_group_id)->toBe($group->getKey())
+        ->and(fn () => $groups->assign($group, $entry, null, $actor))
         ->toThrow(ValidationException::class);
 });
 
@@ -175,15 +178,14 @@ test('groups and rounds are registered only in the LTS panel', function (): void
     $this->get('/app/groups')->assertNotFound();
 });
 
-test('competition admin can manage groups and rounds in LTS', function (): void {
+test('competition admin can manage groups in LTS while rounds have no LTS screen', function (): void {
     app(LtsAuthorizationSynchronizer::class)->sync();
     $manager = LtsUser::factory()->create();
     $manager->roles()->attach(LtsRole::query()->where('key', 'competition-admin')->firstOrFail()->getKey());
 
     $this->actingAs($manager, 'lts')->get('/lts/groups')->assertOk();
-    $this->get('/lts/rounds')->assertOk();
+    $this->get('/lts/rounds')->assertNotFound();
     $this->get('/lts/groups/create')->assertNotFound();
-    $this->get('/lts/rounds/create')->assertNotFound();
 
     $competition = structureCompetition(CompetitionStatus::Registration);
     $category = CompetitionCategory::factory()->for($competition)->create();
@@ -200,12 +202,12 @@ test('competition viewer can view structure but cannot create it', function (): 
     $this->get('/lts/groups/create')->assertNotFound();
 });
 
-test('match operator has view-only access and super admin can manage structure', function (): void {
+test('match operator has view-only access to groups and super admin can manage structure', function (): void {
     app(LtsAuthorizationSynchronizer::class)->sync();
     $operator = LtsUser::factory()->create();
     $operator->roles()->attach(LtsRole::query()->where('key', 'match-operator')->firstOrFail()->getKey());
-    $this->actingAs($operator, 'lts')->get('/lts/rounds')->assertOk();
-    $this->get('/lts/rounds/create')->assertNotFound();
+    $this->actingAs($operator, 'lts')->get('/lts/groups')->assertOk();
+    $this->get('/lts/groups/create')->assertNotFound();
 
     app(LtsAuthorizationSynchronizer::class)->sync();
     $superAdmin = LtsUser::factory()->create();
@@ -230,7 +232,8 @@ function structureCompetition(CompetitionStatus $status): Competition
     $competition = Competition::factory()->create();
 
     if ($status !== CompetitionStatus::Draft) {
-        $competition = app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+        DB::table('competitions')->where('id', $competition->getKey())->update(['status' => $status->value]);
+        $competition->refresh();
     }
 
     return $competition;
@@ -239,7 +242,7 @@ function structureCompetition(CompetitionStatus $status): Competition
 function structureApprovedEntry(CompetitionCategory $category, string $name): CompetitionEntry
 {
     $entryService = app(CompetitionEntryLifecycleService::class);
-    $entry = $entryService->createDraft($category->competition, $category, Club::factory()->create(), $name);
+    $entry = competitionEntryDraft($category->competition, $category, $name);
     $entryService->submit($entry);
     $entryService->startReview($entry);
 

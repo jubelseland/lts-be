@@ -69,6 +69,24 @@ class Notification extends Model
         return $this->read_at === null;
     }
 
+    /**
+     * A push delayed by a queue backlog or an outage is noise, so it is only sent while the notification is recent and unread.
+     */
+    public function isDeliverableByPush(): bool
+    {
+        return ! $this->isPushSuppressed()
+            && $this->unread()
+            && $this->created_at->gte(now()->subMinutes((int) config('services.firebase.push_max_age_minutes')));
+    }
+
+    /**
+     * Routine system housekeeping stays in the bell and history, but never wakes a device.
+     */
+    public function isPushSuppressed(): bool
+    {
+        return is_array($this->data) && ($this->data['push'] ?? true) === false;
+    }
+
     public function getStatusAttribute(): string
     {
         return $this->unread() ? self::STATUS_UNREAD : self::STATUS_READ;

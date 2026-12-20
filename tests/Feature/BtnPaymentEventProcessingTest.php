@@ -23,8 +23,11 @@ use App\Models\CanonicalIdentity;
 use App\Models\FinanceBill;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
+use App\Models\Notification;
 use App\Models\PaymentMethod;
+use App\Models\PlatformDatabaseNotification;
 use App\Models\PlatformSetting;
+use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
@@ -562,6 +565,90 @@ it('limits synthetic verified notification construction to the test environment'
     } finally {
         app()->detectEnvironment(fn (): string => 'testing');
     }
+});
+
+it('tells the student and the SSB finance staff when the bank settles a virtual account payment', function (): void {
+    $fixture = btnPaymentEventFixture();
+    $admin = subscriptionAdmin((string) $fixture['tenant']->id);
+    $outsider = subscriptionAdmin((string) Tenant::factory()->create()->id);
+
+    app(BtnPaymentEventProcessor::class)->process($fixture['notification']);
+
+    $studentNotification = Notification::query()->where('user_id', $fixture['user']->id)->where('type', 'finance_payment_settled')->firstOrFail();
+    $adminNotification = Notification::query()->where('user_id', $admin->id)->where('type', 'finance_payment_received')->firstOrFail();
+
+    expect($studentNotification->source_id)->toBe($fixture['bill']->id)
+        ->and($adminNotification->source_id)->toBe($fixture['bill']->id)
+        ->and($adminNotification->data['subject_name'])->toBe('Test BTN Student')
+        ->and($adminNotification->message_id)->toContain('Test BTN Student')
+        ->and(Notification::query()->where('user_id', $outsider->id)->count())->toBe(0);
+});
+
+it('stays silent when the bank callback is held for reconciliation', function (): void {
+    $fixture = btnPaymentEventFixture();
+    $admin = subscriptionAdmin((string) $fixture['tenant']->id);
+
+    app(BtnPaymentEventProcessor::class)->process(btnPaymentEventNotification($fixture, ['paidAmount' => '999.99']));
+
+    expect(Notification::query()->whereIn('user_id', [$admin->id, $fixture['user']->id])->count())->toBe(0);
+});
+
+it('tells every active Platform operator when a bank payment is held for reconciliation', function (): void {
+    $fixture = btnPaymentEventFixture();
+    $operator = PlatformUser::factory()->create();
+    $inactive = PlatformUser::factory()->create(['is_active' => false]);
+
+    $event = app(BtnPaymentEventProcessor::class)->process(btnPaymentEventNotification($fixture, ['paidAmount' => '999.99']));
+
+    $notification = $operator->notifications()->sole();
+
+    expect($event->processing_status)->toBe(BtnPaymentEventProcessingStatus::ReconciliationRequired->value)
+        ->and($notification->data['title'])->toBe('Pembayaran bank perlu direkonsiliasi')
+        ->and($notification->data['body'])->toContain('Rp1.000')->toContain('VA ')
+        ->and($notification->data['viewData']['category'])->toBe('payment')
+        ->and($notification->data['actions'][0]['url'])->toBe('/platform/wallet-reconciliation')
+        ->and($inactive->notifications()->count())->toBe(0);
+});
+
+it('does not repeat the Platform notice when the bank resends a held callback', function (): void {
+    $fixture = btnPaymentEventFixture();
+    $operator = PlatformUser::factory()->create();
+    $notification = btnPaymentEventNotification($fixture, ['paidAmount' => '999.99']);
+
+    app(BtnPaymentEventProcessor::class)->process($notification);
+    app(BtnPaymentEventProcessor::class)->process($notification);
+
+    expect($operator->notifications()->count())->toBe(1);
+});
+
+it('tells Platform once when a conflicting duplicate callback arrives after a settlement', function (): void {
+    $fixture = btnPaymentEventFixture();
+    $operator = PlatformUser::factory()->create();
+    $processor = app(BtnPaymentEventProcessor::class);
+
+    $processor->process($fixture['notification']);
+    expect($operator->notifications()->count())->toBe(0);
+
+    $conflicting = btnPaymentEventNotification($fixture, [
+        'paymentRequestId' => $fixture['notification']->paymentRequestId,
+        'paidAmount' => '999.00',
+    ]);
+    $processor->process($conflicting);
+    $processor->process($conflicting);
+
+    expect($operator->notifications()->count())->toBe(1);
+});
+
+it('keeps the bank callback result when the Platform notice cannot be created', function (): void {
+    $fixture = btnPaymentEventFixture();
+    PlatformUser::factory()->create();
+    Event::listen('eloquent.creating: ' . PlatformDatabaseNotification::class, function (): void {
+        throw new RuntimeException('notification store down');
+    });
+
+    $event = app(BtnPaymentEventProcessor::class)->process(btnPaymentEventNotification($fixture, ['paidAmount' => '999.99']));
+
+    expect($event->refresh()->processing_status)->toBe(BtnPaymentEventProcessingStatus::ReconciliationRequired->value);
 });
 
 /** @return array{tenant: Tenant, student: Student, bill: FinanceBill, attempt: FinancePaymentAttempt, payer: BtnPayerIdentity, account: BtnVirtualAccount, operation: BtnVaOperation, notification: VerifiedBtnPaymentNotification} */

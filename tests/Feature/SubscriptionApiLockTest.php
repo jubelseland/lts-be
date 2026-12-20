@@ -135,7 +135,7 @@ it('closes new competition registrations', function (): void {
 });
 
 it('keeps the public SSB page and student registration open', function (): void {
-    $this->tenant->update(['subdomain' => 'development']);
+    $this->tenant->update(['slug' => 'development']);
     TenantCmsProfile::query()->updateOrCreate(['tenant_id' => $this->tenant->id], [
         'registration_open' => true,
         'registration_quota' => 20,
@@ -143,6 +143,6 @@ it('keeps the public SSB page and student registration open', function (): void 
         'published_at' => now(),
     ]);
 
-    $this->get(route('tenant-portal.show', ['subdomain' => 'development']))->assertOk();
-    $this->get(route('tenant-portal.registration.create', ['subdomain' => 'development']))->assertOk();
+    $this->get(route('ssb.detail', ['slug' => 'development']))->assertOk();
+    $this->get(route('ssb.registration.create', ['slug' => 'development']))->assertOk();
 });

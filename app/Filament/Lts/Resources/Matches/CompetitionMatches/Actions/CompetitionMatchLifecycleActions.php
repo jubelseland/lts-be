@@ -8,6 +8,7 @@ use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\CompetitionMatchService;
 use App\Support\MatchResultFormSupport;
+use App\Support\TenantTimezone;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -198,7 +199,7 @@ class CompetitionMatchLifecycleActions
     public static function scheduleSchema(): array
     {
         return [
-            DateTimePicker::make('kickoff_at')->label('Waktu mulai')->seconds(false)->required()->native(false),
+            DateTimePicker::make('kickoff_at')->label('Waktu mulai (WIB)')->seconds(false)->required()->native(false)->timezone(TenantTimezone::DEFAULT)->helperText('Waktu dalam WIB.'),
             Select::make('venue_id')->label('Venue')
                 ->options(fn (): array => Venue::query()->where('is_active', true)->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->searchable()->nullable()->placeholder('Belum ditentukan'),

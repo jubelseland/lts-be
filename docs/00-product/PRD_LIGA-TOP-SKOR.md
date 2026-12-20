@@ -18,7 +18,7 @@ Liga Top Skor adalah platform multi-tenant untuk pengelolaan akademi sepak bola 
 | Siswa | Student yang terhubung ke User + role `siswa` | PWA Student dan data miliknya |
 | Wali | `student_guardians` | Data kontak; tidak memiliki login mandiri |
 
-User bisa mempunyai beberapa role. Permission panel berasal dari gabungan role; akses record tetap dibatasi tenant, kepemilikan, dan assignment. `active_actor` diperlukan ketika satu akun mempunyai lebih dari satu konteks PWA. Login API menerima email, username, atau NISN siswa yang terhubung, serta password; passkey juga tersedia. Rincian ada di [Role & Channel Matrix](ROLE_CHANNEL_MATRIX.md).
+User bisa mempunyai beberapa role. Permission panel berasal dari gabungan role; akses record tetap dibatasi tenant, kepemilikan, dan assignment. `active_actor` diperlukan ketika satu akun mempunyai lebih dari satu konteks PWA. Login API menerima email, username, atau NISN siswa yang terhubung, serta password. Rincian ada di [Role & Channel Matrix](ROLE_CHANNEL_MATRIX.md).
 
 ## 3. Profil Akademi dan konten awal
 
@@ -58,7 +58,7 @@ Kategori, produk, ukuran dasar, varian bernama, ukuran varian, SKU, banyak gamba
 
 ## 10. Komunikasi dan keamanan
 
-Pengumuman bertarget menghasilkan notifikasi per user. Push token dan notifikasi pribadi mempunyai endpoint PWA. Konten tertentu disimpan dalam JSON bahasa Indonesia/Inggris. File foto/dokumen memakai object storage S3-compatible sesuai konfigurasi. API memakai Sanctum bearer token, passkey, reset password, ownership check, tenant scope, serta validasi actor. Registry nomor telepon memakai canonical identity dan klaim E.164 lintas jenis identity. Web tenant memakai Filament/session.
+Pengumuman bertarget menghasilkan notifikasi per user. Push token dan notifikasi pribadi mempunyai endpoint PWA. Konten tertentu disimpan dalam JSON bahasa Indonesia/Inggris. File foto/dokumen memakai object storage S3-compatible sesuai konfigurasi. API memakai Sanctum bearer token, reset password, ownership check, tenant scope, serta validasi actor. Registry nomor telepon memakai canonical identity dan klaim E.164 lintas jenis identity. Web tenant memakai Filament/session.
 
 ## 11. Batas implementasi saat ini
 

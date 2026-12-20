@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionCategoryFormat;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchSlotSource;
 use App\Enums\CompetitionMatchStatus;
@@ -27,6 +28,7 @@ class MatchResultService
         private readonly PlayerStatisticsService $playerStatistics,
         private readonly CompetitionBracketService $brackets,
         private readonly CompetitionMatchService $matches,
+        private readonly CompetitionCategoryFinishService $finish,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -110,6 +112,7 @@ class MatchResultService
 
             $this->standings->rebuildForMatch($match);
             $this->playerStatistics->rebuildCategory(CompetitionCategory::query()->findOrFail((string) $match->competition_category_id));
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $match->getKey(), 'completed');
 
             return $lockedResult->refresh();
         });
@@ -176,6 +179,11 @@ class MatchResultService
             $locked->status = CompetitionMatchStatus::Completed;
             $locked->authorizeResultLifecycleTransition();
             $locked->save();
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged(
+                (string) $locked->getKey(),
+                'completed',
+                $winnerIsHome ? $locked->away_entry_id : $locked->home_entry_id,
+            );
 
             return $result->refresh();
         });
@@ -198,6 +206,7 @@ class MatchResultService
                 throw ValidationException::withMessages(['result' => 'Hanya hasil resmi yang dapat dibuka kembali.']);
             }
 
+            $this->assertLeaguePhaseStillOpen($match);
             $dependents = $this->lockDependents($match, true);
             $this->lockCompetitionForMatch($match);
             $dependents = $this->lockDependents($match, true);
@@ -205,6 +214,7 @@ class MatchResultService
             if ($match->competition_bracket_tie_id !== null) {
                 $this->brackets->reopenMatchResult($match);
             }
+            $this->finish->clearLeagueOnResultReopen($match);
             $this->clearResolvedDependentSlots($match, $dependents);
 
             $lockedResult->forceFill([
@@ -217,6 +227,7 @@ class MatchResultService
             ]);
             $lockedResult->authorizeReopen();
             $lockedResult->save();
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $match->getKey(), 'reopened');
 
             $match->status = CompetitionMatchStatus::AwaitingResult;
             $match->authorizeResultLifecycleTransition();
@@ -436,6 +447,22 @@ class MatchResultService
     {
         if ($match->status !== $expected) {
             throw ValidationException::withMessages(['status' => 'Status pertandingan tidak sesuai untuk proses hasil resmi.']);
+        }
+    }
+
+    private function assertLeaguePhaseStillOpen(CompetitionMatch $match): void
+    {
+        if ($match->competition_bracket_tie_id !== null) {
+            return;
+        }
+
+        $closed = CompetitionCategory::query()->whereKey((string) $match->competition_category_id)
+            ->whereNotNull('knockout_qualifier_count')->whereNotNull('group_phase_closed_at')->first();
+
+        if ($closed !== null) {
+            $first = ($closed->format() ?? CompetitionCategoryFormat::LeaguePlayoff)->firstPhaseName();
+
+            throw ValidationException::withMessages(['reopen_reason' => "Fase {$first} sudah ditutup. Buka kembali fase {$first} dulu untuk mengoreksi hasil."]);
         }
     }
 

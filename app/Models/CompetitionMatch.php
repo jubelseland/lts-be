@@ -19,6 +19,7 @@ use Illuminate\Validation\ValidationException;
  * @property CompetitionMatchSlotSource $home_source_type
  * @property CompetitionMatchSlotSource $away_source_type
  * @property int|null $matchday
+ * @property CarbonImmutable|null $kickoff_at
  * @property CarbonImmutable|null $actual_started_at
  * @property CarbonImmutable|null $actual_ended_at
  * @property-read CompetitionGroup|null $group
@@ -28,6 +29,8 @@ use Illuminate\Validation\ValidationException;
  * @property-read self|null $homeSourceMatch
  * @property-read self|null $awaySourceMatch
  * @property-read Venue|null $venue
+ * @property-read CompetitionCategory $category
+ * @property-read MatchResult|null $result
  */
 class CompetitionMatch extends Model
 {

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionBracketSourceOutcome;
 use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchSlotSource;
@@ -28,6 +29,8 @@ use Illuminate\Validation\ValidationException;
 
 class CompetitionBracketService
 {
+    public function __construct(private readonly CompetitionCategoryFinishService $finish) {}
+
     public function generate(CompetitionCategory $category, LtsUser $actor): CompetitionBracket
     {
         $this->authorize($actor);
@@ -36,6 +39,13 @@ class CompetitionBracketService
             $competitionId = (string) CompetitionCategory::query()->whereKey($category->getKey())->valueOrFail('competition_id');
             $competition = Competition::query()->lockForUpdate()->whereKey($competitionId)->firstOrFail();
             $lockedCategory = CompetitionCategory::query()->lockForUpdate()->with('competitionTemplate')->whereKey($category->getKey())->firstOrFail();
+
+            $format = $lockedCategory->format();
+
+            if ($format?->hasTwoPhases() === true) {
+                throw ValidationException::withMessages(['bracket' => "Bagan {$format->secondPhaseName()} dibuat otomatis saat fase {$format->firstPhaseName()} ditutup."]);
+            }
+
             $this->ensureCategoryCanGenerate($lockedCategory, $competition);
 
             if ($lockedCategory->bracket()->exists() || $lockedCategory->groups()->exists()
@@ -57,36 +67,118 @@ class CompetitionBracketService
 
             $template = $lockedCategory->competitionTemplate;
             if (! $template instanceof CompetitionTemplate || ! $template->is_active) {
-                throw ValidationException::withMessages(['competition_template_id' => 'Pilih template CUP yang aktif sebelum membuat bagan.']);
+                throw ValidationException::withMessages(['competition_template_id' => 'Pilih format pertandingan knockout yang aktif sebelum membuat bagan.']);
             }
-
-            $bracket = CompetitionBracket::query()->create([
-                'competition_category_id' => $lockedCategory->getKey(),
-                'competition_template_id' => $template->getKey(),
-                'status' => CompetitionBracketStatus::Generated,
-                'generated_by_lts_user_id' => $actor->getKey(),
-                'generated_at' => now(),
-            ]);
 
             $slots = $this->nextPowerOfTwo($entries->count());
-            $rounds = $this->createRounds($lockedCategory, $slots);
-            $firstRoundTies = $this->createOpeningTies($bracket, $rounds[0], $entries->shuffle(), $slots);
-            $previousRoundTies = $firstRoundTies;
 
-            for ($roundIndex = 1; $roundIndex < count($rounds); $roundIndex++) {
-                $previousRoundTies = $this->createFollowingRoundTies($bracket, $rounds[$roundIndex], $previousRoundTies);
-            }
-
-            foreach ($firstRoundTies as $tie) {
-                if ($tie->winner_entry_id !== null) {
-                    $this->propagateWinner($tie->refresh());
-                } else {
-                    $this->createTieMatches($tie->refresh(), $template->format);
-                }
-            }
-
-            return $bracket->refresh();
+            return $this->buildBracket(
+                $lockedCategory,
+                $template,
+                $this->randomPositions($entries->shuffle(), $slots),
+                $slots,
+                $entries->count(),
+                $actor,
+            );
         }, 3);
+    }
+
+    /**
+     * Builds the knockout bracket of a two phase format from the teams that qualified, best seed first.
+     * Teams of the same group are kept apart in the opening round where possible.
+     *
+     * @param  list<string>  $orderedEntryIds
+     * @param  array<string, string>  $groupByEntryId  group id per entry id
+     */
+    public function generateSeeded(CompetitionCategory $category, array $orderedEntryIds, LtsUser $actor, array $groupByEntryId = []): CompetitionBracket
+    {
+        $this->authorize($actor);
+
+        return DB::transaction(function () use ($category, $orderedEntryIds, $actor, $groupByEntryId): CompetitionBracket {
+            $competitionId = (string) CompetitionCategory::query()->whereKey($category->getKey())->valueOrFail('competition_id');
+            $competition = Competition::query()->lockForUpdate()->whereKey($competitionId)->firstOrFail();
+            $lockedCategory = CompetitionCategory::query()->lockForUpdate()->with('phaseTemplate')->whereKey($category->getKey())->firstOrFail();
+
+            $format = $lockedCategory->format();
+
+            if ($format?->hasTwoPhases() !== true) {
+                throw ValidationException::withMessages(['bracket' => 'Bagan otomatis dari fase pertama hanya untuk format dua fase (Liga lalu playoff atau Fase grup lalu knockout).']);
+            }
+
+            if (! $lockedCategory->isFirstPhaseClosed()) {
+                throw ValidationException::withMessages(['bracket' => "Tutup fase {$format->firstPhaseName()} sebelum membuat bagan {$format->secondPhaseName()}."]);
+            }
+
+            if ($competition->status !== CompetitionStatus::Active) {
+                throw ValidationException::withMessages(['bracket' => "Bagan {$format->secondPhaseName()} dibuat saat kompetisi berjalan."]);
+            }
+
+            if ($lockedCategory->bracket()->exists() || $lockedCategory->rounds()->exists()) {
+                throw ValidationException::withMessages(['bracket' => 'Kelompok usia ini sudah memiliki bagan.']);
+            }
+
+            $template = $lockedCategory->knockoutTemplate();
+            if (! $template instanceof CompetitionTemplate || ! $template->is_active) {
+                throw ValidationException::withMessages(['bracket' => "Format pertandingan {$format->secondPhaseName()} belum tersedia."]);
+            }
+
+            $approved = CompetitionEntry::query()->approved()
+                ->where('competition_category_id', $lockedCategory->getKey())
+                ->lockForUpdate()->get()->keyBy(fn (CompetitionEntry $entry): string => (string) $entry->getKey());
+
+            if (count($orderedEntryIds) < 2 || count($orderedEntryIds) !== count(array_unique($orderedEntryIds))
+                || array_diff($orderedEntryIds, $approved->keys()->all()) !== []) {
+                throw ValidationException::withMessages(['bracket' => "Daftar tim {$format->secondPhaseName()} tidak valid."]);
+            }
+
+            $ordered = array_map(fn (string $id): CompetitionEntry => $approved->get($id), array_values($orderedEntryIds));
+            $slots = $this->nextPowerOfTwo(count($ordered));
+
+            $positions = $this->separateSameGroupTeams($this->seededPositions($ordered, $slots), $groupByEntryId);
+
+            return $this->buildBracket($lockedCategory, $template, $positions, $slots, count($ordered), $actor);
+        }, 3);
+    }
+
+    /**
+     * @param  list<array{?CompetitionEntry, ?CompetitionEntry}>  $positions
+     */
+    private function buildBracket(CompetitionCategory $category, CompetitionTemplate $template, array $positions, int $slots, int $teamCount, LtsUser $actor): CompetitionBracket
+    {
+        $bracket = CompetitionBracket::query()->create([
+            'competition_category_id' => $category->getKey(),
+            'competition_template_id' => $template->getKey(),
+            'status' => CompetitionBracketStatus::Generated,
+            'generated_by_lts_user_id' => $actor->getKey(),
+            'generated_at' => now(),
+        ]);
+
+        $rounds = $this->createRounds($category, $slots);
+        $firstRoundTies = $this->createOpeningTies($bracket, $rounds[0], $positions);
+        $previousRoundTies = $firstRoundTies;
+
+        $semifinalTies = count($firstRoundTies) === 2 ? $firstRoundTies : [];
+
+        for ($roundIndex = 1; $roundIndex < count($rounds); $roundIndex++) {
+            if (count($previousRoundTies) === 2) {
+                $semifinalTies = $previousRoundTies;
+            }
+            $previousRoundTies = $this->createFollowingRoundTies($bracket, $rounds[$roundIndex], $previousRoundTies);
+        }
+
+        if ($category->has_third_place_match && $slots >= 4 && $teamCount >= 4 && count($semifinalTies) === 2) {
+            $this->createThirdPlaceTie($category, $bracket, count($rounds) + 1, $semifinalTies);
+        }
+
+        foreach ($firstRoundTies as $tie) {
+            if ($tie->winner_entry_id !== null) {
+                $this->propagateWinner($tie->refresh());
+            } else {
+                $this->createTieMatches($tie->refresh(), $template->format);
+            }
+        }
+
+        return $bracket->refresh();
     }
 
     /** @param list<?string> $positions */
@@ -99,9 +191,6 @@ class CompetitionBracketService
             $this->ensureEditable($lockedBracket);
             $openingTies = $lockedBracket->ties()->whereHas('round', fn ($query) => $query->where('sort_order', 1))
                 ->orderBy('tie_number')->lockForUpdate()->get();
-            $category = $lockedBracket->category()->lockForUpdate()->firstOrFail();
-            $entries = CompetitionEntry::query()->approved()
-                ->where('competition_category_id', $category->getKey())->orderBy('id')->lockForUpdate()->get();
             $slotCount = $openingTies->count() * 2;
 
             if (count($positions) !== $slotCount) {
@@ -109,7 +198,9 @@ class CompetitionBracketService
             }
 
             $requestedIds = array_values(array_filter($positions, fn (?string $id): bool => $id !== null));
-            $expectedIds = $entries->map(fn (CompetitionEntry $entry): string => (string) $entry->getKey())->all();
+            $expectedIds = $openingTies
+                ->flatMap(fn (CompetitionBracketTie $tie): array => [$tie->home_entry_id, $tie->away_entry_id])
+                ->filter()->map(fn (mixed $id): string => (string) $id)->values()->all();
 
             if (count($requestedIds) !== count(array_unique($requestedIds))
                 || array_diff($requestedIds, $expectedIds) !== []
@@ -211,11 +302,11 @@ class CompetitionBracketService
             }
 
             $legs = $tie->matches()->with('result')->orderBy('leg_number')->get();
-            if ($bracket->template->format === CompetitionTemplateFormat::HomeAway && $match->leg_number === 1) {
+            if ($legs->count() > 1 && $match->leg_number === 1) {
                 return;
             }
 
-            if ($bracket->template->format === CompetitionTemplateFormat::SingleMatch) {
+            if ($legs->count() === 1) {
                 if ($result->home_score === $result->away_score && $result->decision_method !== MatchResultDecisionMethod::Penalties) {
                     throw ValidationException::withMessages(['result' => 'Pertandingan knockout yang seri memerlukan skor adu penalti untuk menentukan pemenang.']);
                 }
@@ -305,6 +396,7 @@ class CompetitionBracketService
         }
 
         $tie->forceFill(['winner_entry_id' => null, 'resolved_at' => null])->save();
+        $this->finish->syncKnockoutPodium($tie);
     }
 
     private function ensureCategoryCanGenerate(CompetitionCategory $category, Competition $competition): void
@@ -318,7 +410,7 @@ class CompetitionBracketService
         }
 
         if (! $category->is_active || $category->competition_template_id === null || $category->team_limit === null) {
-            throw ValidationException::withMessages(['category' => 'Kelompok usia harus aktif dan sudah memiliki template CUP serta batas tim.']);
+            throw ValidationException::withMessages(['category' => 'Kelompok usia harus aktif dan sudah memiliki format pertandingan CUP serta batas tim.']);
         }
 
         if ($category->entries()->whereIn('status', [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview])->exists()) {
@@ -346,10 +438,13 @@ class CompetitionBracketService
         return $rounds;
     }
 
-    /** @param Collection<int, CompetitionEntry> $entries
-     * @return list<CompetitionBracketTie>
+    /**
+     * Pairs shuffled teams for the opening round: the surplus teams get a bye, then the pairs are shuffled.
+     *
+     * @param  Collection<int, CompetitionEntry>  $entries
+     * @return list<array{?CompetitionEntry, ?CompetitionEntry}>
      */
-    private function createOpeningTies(CompetitionBracket $bracket, CompetitionRound $round, Collection $entries, int $slots): array
+    private function randomPositions(Collection $entries, int $slots): array
     {
         $byeCount = $slots - $entries->count();
         $byeEntries = $entries->take($byeCount)->values();
@@ -364,6 +459,93 @@ class CompetitionBracketService
         }
         shuffle($positions);
 
+        return $positions;
+    }
+
+    /**
+     * Pairs teams by the standard seeding pattern; seeds that do not exist become byes for the top seeds.
+     *
+     * @param  list<CompetitionEntry>  $ordered
+     * @return list<array{?CompetitionEntry, ?CompetitionEntry}>
+     */
+    private function seededPositions(array $ordered, int $slots): array
+    {
+        $order = [1];
+
+        for ($size = 2; $size <= $slots; $size *= 2) {
+            $next = [];
+            foreach ($order as $seed) {
+                $next[] = $seed;
+                $next[] = $size + 1 - $seed;
+            }
+            $order = $next;
+        }
+
+        $positions = [];
+        for ($index = 0; $index < count($order); $index += 2) {
+            $positions[] = [$ordered[$order[$index] - 1] ?? null, $ordered[$order[$index + 1] - 1] ?? null];
+        }
+
+        return $positions;
+    }
+
+    /**
+     * Swaps the away team of an opening pair of two teams from the same group with the nearest pair where that clears both pairs.
+     * A clash that cannot be cleared stays, and the organiser can still swap the draft bracket.
+     *
+     * @param  list<array{?CompetitionEntry, ?CompetitionEntry}>  $positions
+     * @param  array<string, string>  $groupByEntryId
+     * @return list<array{?CompetitionEntry, ?CompetitionEntry}>
+     */
+    private function separateSameGroupTeams(array $positions, array $groupByEntryId): array
+    {
+        if ($groupByEntryId === []) {
+            return $positions;
+        }
+
+        $clash = function (?CompetitionEntry $home, ?CompetitionEntry $away) use ($groupByEntryId): bool {
+            if ($home === null || $away === null) {
+                return false;
+            }
+
+            $homeGroup = $groupByEntryId[(string) $home->getKey()] ?? null;
+
+            return $homeGroup !== null && $homeGroup === ($groupByEntryId[(string) $away->getKey()] ?? null);
+        };
+
+        $count = count($positions);
+
+        for ($index = 0; $index < $count; $index++) {
+            if (! $clash($positions[$index][0], $positions[$index][1])) {
+                continue;
+            }
+
+            for ($distance = 1; $distance < $count; $distance++) {
+                foreach ([$index + $distance, $index - $distance] as $other) {
+                    if ($other < 0 || $other >= $count || $positions[$other][1] === null) {
+                        continue;
+                    }
+
+                    if ($clash($positions[$index][0], $positions[$other][1]) || $clash($positions[$other][0], $positions[$index][1])) {
+                        continue;
+                    }
+
+                    [$positions[$index][1], $positions[$other][1]] = [$positions[$other][1], $positions[$index][1]];
+
+                    continue 3;
+                }
+            }
+        }
+
+        return $positions;
+    }
+
+    /**
+     * @param  list<array{?CompetitionEntry, ?CompetitionEntry}>  $positions
+     * @return list<CompetitionBracketTie>
+     */
+    private function createOpeningTies(CompetitionBracket $bracket, CompetitionRound $round, array $positions): array
+    {
         $ties = [];
         foreach ($positions as $index => [$home, $away]) {
             $hasBye = $home === null || $away === null;
@@ -382,6 +564,32 @@ class CompetitionBracketService
         }
 
         return $ties;
+    }
+
+    /**
+     * Adds the single-tie "Perebutan Juara 3" round fed by the two semifinal losers.
+     *
+     * @param  list<CompetitionBracketTie>  $semifinalTies
+     */
+    private function createThirdPlaceTie(CompetitionCategory $category, CompetitionBracket $bracket, int $sortOrder, array $semifinalTies): void
+    {
+        $round = CompetitionRound::query()->create([
+            'competition_category_id' => $category->getKey(),
+            'name' => 'Perebutan Juara 3',
+            'kind' => CompetitionRoundKind::Placement,
+            'sort_order' => $sortOrder,
+        ]);
+
+        CompetitionBracketTie::query()->create([
+            'competition_bracket_id' => $bracket->getKey(),
+            'competition_round_id' => $round->getKey(),
+            'tie_number' => 1,
+            'sort_order' => 1,
+            'home_source_tie_id' => $semifinalTies[0]->getKey(),
+            'away_source_tie_id' => $semifinalTies[1]->getKey(),
+            'home_source_outcome' => CompetitionBracketSourceOutcome::Loser,
+            'away_source_outcome' => CompetitionBracketSourceOutcome::Loser,
+        ]);
     }
 
     /** @param list<CompetitionBracketTie> $previousRoundTies
@@ -432,24 +640,38 @@ class CompetitionBracketService
             return;
         }
 
+        $this->finish->syncKnockoutPodium($tie);
+
         $dependents = CompetitionBracketTie::query()
             ->where(fn ($query) => $query->where('home_source_tie_id', $tie->getKey())->orWhere('away_source_tie_id', $tie->getKey()))
             ->orderBy('sort_order')->lockForUpdate()->get();
+        $loserEntryId = $tie->winner_entry_id === $tie->home_entry_id ? $tie->away_entry_id : $tie->home_entry_id;
 
         foreach ($dependents as $dependent) {
             $side = $dependent->home_source_tie_id === $tie->getKey() ? 'home' : 'away';
-            $dependent->forceFill(["{$side}_entry_id" => $tie->winner_entry_id])->save();
+            $placedEntryId = $dependent->{"{$side}_source_outcome"} === CompetitionBracketSourceOutcome::Loser
+                ? $loserEntryId
+                : $tie->winner_entry_id;
+
+            if ($placedEntryId === null) {
+                continue;
+            }
+
+            $dependent->forceFill(["{$side}_entry_id" => $placedEntryId])->save();
 
             if ($dependent->home_entry_id === null || $dependent->away_entry_id === null) {
                 continue;
             }
 
             $otherSideEntryId = $side === 'home' ? $dependent->away_entry_id : $dependent->home_entry_id;
-            $otherSideDisqualified = CompetitionEntry::query()->whereKey($otherSideEntryId)
-                ->where('status', CompetitionEntryStatus::Disqualified->value)->exists();
+            $walkoverWinnerId = match (true) {
+                $this->isDisqualified($otherSideEntryId) => $placedEntryId,
+                $this->isDisqualified($placedEntryId) => $otherSideEntryId,
+                default => null,
+            };
 
-            if ($otherSideDisqualified) {
-                $dependent->forceFill(['winner_entry_id' => $tie->winner_entry_id, 'resolved_at' => now()])->save();
+            if ($walkoverWinnerId !== null) {
+                $dependent->forceFill(['winner_entry_id' => $walkoverWinnerId, 'resolved_at' => now()])->save();
                 $this->propagateWinner($dependent);
 
                 continue;
@@ -459,6 +681,12 @@ class CompetitionBracketService
         }
     }
 
+    private function isDisqualified(string $entryId): bool
+    {
+        return CompetitionEntry::query()->whereKey($entryId)
+            ->where('status', CompetitionEntryStatus::Disqualified->value)->exists();
+    }
+
     private function createTieMatches(CompetitionBracketTie $tie, CompetitionTemplateFormat $format): void
     {
         if ($tie->home_entry_id === null || $tie->away_entry_id === null || $tie->home_entry_id === $tie->away_entry_id
@@ -466,7 +694,7 @@ class CompetitionBracketService
             return;
         }
 
-        $legs = $format === CompetitionTemplateFormat::HomeAway ? 2 : 1;
+        $legs = $this->legsForTie($tie, $format);
         $nextNumber = (int) CompetitionMatch::query()->where('competition_category_id', $tie->bracket->competition_category_id)->max('match_number') + 1;
 
         for ($leg = 1; $leg <= $legs; $leg++) {
@@ -484,6 +712,29 @@ class CompetitionBracketService
                 'away_entry_id' => $awayEntryId,
             ]);
         }
+    }
+
+    /**
+     * The final and the third place match are always one match; other rounds follow the format.
+     */
+    private function legsForTie(CompetitionBracketTie $tie, CompetitionTemplateFormat $format): int
+    {
+        $round = $tie->round()->firstOrFail();
+
+        if ($round->kind === CompetitionRoundKind::Placement) {
+            return 1;
+        }
+
+        $finalOrder = CompetitionRound::query()
+            ->where('competition_category_id', $round->competition_category_id)
+            ->where('kind', CompetitionRoundKind::Knockout->value)
+            ->max('sort_order');
+
+        if ((int) $round->sort_order === (int) $finalOrder) {
+            return 1;
+        }
+
+        return $format === CompetitionTemplateFormat::HomeAway ? 2 : 1;
     }
 
     /** @param Collection<int, CompetitionBracketTie> $ties */

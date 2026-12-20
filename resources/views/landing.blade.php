@@ -1,5 +1,12 @@
 @extends('layouts.marketing')
 
+@section('page_preloads')
+    @if ($banners->isEmpty())
+        <link rel="preload" href="{{ asset('images/lts/bg.webp') }}" as="image" fetchpriority="high">
+        <link rel="preload" href="{{ asset('images/lts/lts-player.webp') }}" as="image">
+    @endif
+@endsection
+
 @section('content')
     <x-marketing.header />
 
@@ -102,15 +109,15 @@
 
             <div class="relative z-10 pt-10 sm:pt-16 md:pt-24 pb-2 sm:pb-3 md:pb-4" aria-label="Mitra visual">
                 <p class="px-6 text-center text-xl font-bold text-mute">Dirancang untuk ekosistem sepak bola Indonesia</p>
-                @if ($ecosystemSponsors->isNotEmpty())
+                @if ($ecosystemPartners->isNotEmpty())
                     <div class="landing-logo-mask relative mt-8 flex w-full overflow-hidden select-none">
                         @foreach ([false, true] as $isDecorativeCopy)
                             <div class="landing-logo-marquee flex shrink-0 items-center" @if ($isDecorativeCopy) aria-hidden="true" @endif>
-                                @foreach ($ecosystemSponsors->concat($ecosystemSponsors) as $sponsor)
+                                @foreach ($ecosystemPartners->concat($ecosystemPartners) as $partner)
                                     <div class="mx-7 md:mx-10 flex shrink-0 items-center gap-2.5 opacity-80">
-                                        <img src="{{ $sponsor->getFirstMediaUrl('logo') }}" alt=""
+                                        <img src="{{ $partner->getFirstMediaUrl('logo') }}" alt=""
                                             class="h-8 w-auto object-contain md:h-9">
-                                        <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $sponsor->name }}</span>
+                                        <span class="text-lg font-semibold tracking-tight text-ink/70">{{ $partner->name }}</span>
                                     </div>
                                 @endforeach
                             </div>
@@ -134,6 +141,7 @@
                 citySearchQuery: '',
                 cities: {{ json_encode($cities ?? []) }},
                 ssbList: {{ json_encode($ssbList ?? []) }},
+                limit: {{ (int) ($ssbLimit ?? 9) }},
                 normalizeCityName(value) {
                     return String(value || '')
                         .toLowerCase()
@@ -180,7 +188,13 @@
                 get visibleList() {
                     const hasActiveFilter = this.search.trim().length > 0 || this.selectedCity !== '' || this.selectedCityCode !== '';
 
-                    return hasActiveFilter ? this.filteredList : this.filteredList.slice(0, 9);
+                    if (hasActiveFilter) {
+                        return this.filteredList;
+                    }
+
+                    const featured = this.ssbList.filter(item => item.is_featured);
+
+                    return (featured.length > 0 ? featured : this.ssbList).slice(0, this.limit);
                 },
                 selectCity(cityName, cityCode = '') {
                     this.selectedCity = cityName;
@@ -466,12 +480,19 @@
                                         class="relative inline-flex h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem] shrink-0 items-center justify-center transition-transform duration-300 group-hover:scale-105"
                                     >
                                         <img
-                                            :src="ssb.logo"
+                                            x-show="ssb.logo"
+                                            :src="ssb.logo || null"
                                             :alt="ssb.name"
                                             class="size-full object-contain drop-shadow-[0_6px_14px_rgba(15,23,42,0.28)]"
                                             loading="lazy"
                                             decoding="async"
                                         >
+                                        <span
+                                            x-show="!ssb.logo"
+                                            x-text="ssb.initials || ssb.name.charAt(0)"
+                                            aria-hidden="true"
+                                            class="flex size-full items-center justify-center rounded-full bg-[#293B91] text-xl font-extrabold tracking-wide text-white drop-shadow-[0_6px_14px_rgba(15,23,42,0.28)] sm:text-2xl"
+                                        ></span>
                                     </a>
 
                                     {{-- Right Header Badge: Rating --}}
@@ -629,10 +650,11 @@
         {{-- FITUR EKOSISTEM UNGGULAN (10 FITUR LENGKAP) --}}
         <x-marketing.features-ecosystem />
 
+        <x-marketing.app-download-section />
+
         {{-- SECTION NEWS & BERITA ARTIKEL TERBARU --}}
         <x-marketing.news-section :articles="$newsArticles" />
 
-        <x-marketing.sponsors-section :sponsors="$sponsors" />
 
         <section class="px-4 pb-20 pt-10 sm:px-8" aria-labelledby="join-ssb-heading">
             <div class="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#111d38] px-6 py-10 text-white shadow-[0_24px_80px_rgba(17,29,56,0.2)] sm:px-10 sm:py-12 lg:flex lg:items-center lg:justify-between lg:gap-12">

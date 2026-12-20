@@ -54,7 +54,7 @@ class CompetitionRostersTable
                     'name',
                     modifyQueryUsing: fn (Builder $query): Builder => $query->distinct(),
                 )->searchable()->preload(),
-                SelectFilter::make('entry')->label('Peserta')->relationship('entry', 'display_name')->getOptionLabelFromRecordUsing(fn (CompetitionEntry $record): string => $record->participantLabel())->searchable()->preload(),
+                SelectFilter::make('entry')->label('Peserta')->relationship('entry', 'display_name', fn (Builder $query): Builder => $query->with(['tournamentTeam', 'tenant']))->getOptionLabelFromRecordUsing(fn (CompetitionEntry $record): string => $record->participantLabel())->searchable()->preload(),
                 SelectFilter::make('tenant')->label('SSB')->relationship('entry.tenant', 'name')->searchable()->preload(),
             ])
             ->filtersLayout(FiltersLayout::AboveContent)

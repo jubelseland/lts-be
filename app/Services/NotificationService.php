@@ -163,6 +163,16 @@ class NotificationService
     }
 
     /** @return Collection<int, User> */
+    public function studentRegistrationReviewers(string $tenantId): Collection
+    {
+        return $this->admins($tenantId)
+            ->merge($this->usersWithPermission($tenantId, 'student.registration.review'))
+            ->merge($this->usersWithPermission($tenantId, 'student.registration.accept'))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
     public function financePaymentReviewers(string $tenantId): Collection
     {
         return $this->admins($tenantId)
@@ -192,8 +202,39 @@ class NotificationService
             ->get();
     }
 
-    /** @return Collection<int, User> */
+    /**
+     * Coaches only hear about students of the squads they coach; other staff with the review permission keep hearing about every student.
+     *
+     * @return Collection<int, User>
+     */
     public function studentReviewers(Student $student): Collection
+    {
+        return $this->squadCoachUsers($student)
+            ->merge($this->withoutCoaches($this->usersWithPermission((string) $student->tenant_id, 'student_leave.review')))
+            ->merge($this->studentLeaveAdminReviewers((string) $student->tenant_id))
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * Same rule as {@see self::studentReviewers()}: the coaches of the student squads, admins, and non-coach staff with an injury permission.
+     *
+     * @return Collection<int, User>
+     */
+    public function studentInjuryReviewers(Student $student): Collection
+    {
+        $tenantId = (string) $student->tenant_id;
+
+        return $this->squadCoachUsers($student)
+            ->merge($this->admins($tenantId))
+            ->merge($this->withoutCoaches($this->usersWithPermission($tenantId, 'injury.view')))
+            ->merge($this->withoutCoaches($this->usersWithPermission($tenantId, 'injury.update')))
+            ->unique('id')
+            ->values();
+    }
+
+    /** @return Collection<int, User> */
+    private function squadCoachUsers(Student $student): Collection
     {
         $squadIds = $student->squadMemberships()->active()->pluck('squad_id');
 
@@ -205,10 +246,21 @@ class NotificationService
             ->get()
             ->map(fn (CoachSquadAssignment $assignment): ?User => $assignment->coachProfile?->employee?->user)
             ->filter()
-            ->merge($this->usersWithPermission((string) $student->tenant_id, 'student_leave.review'))
-            ->merge($this->studentLeaveAdminReviewers((string) $student->tenant_id))
-            ->unique('id')
             ->values();
+    }
+
+    /**
+     * @param  Collection<int, User>  $users
+     * @return Collection<int, User>
+     */
+    private function withoutCoaches(Collection $users): Collection
+    {
+        $coachIds = User::query()
+            ->whereKey($users->pluck('id')->all())
+            ->whereHas('coachProfile')
+            ->pluck('id');
+
+        return $users->reject(fn (User $user): bool => $coachIds->contains($user->getKey()))->values();
     }
 
     /** @return Collection<int, User> */
@@ -259,13 +311,23 @@ class NotificationService
             ->filter(fn (CoachSquadAssignment $assignment): bool => $assignment->is_active && $assignment->ends_at === null)
             ->each(fn (CoachSquadAssignment $assignment): mixed => $recipients->push($assignment->coachProfile?->employee?->user));
 
+        $this->trainingSessionStudentUsers($session)->each(fn (User $user): mixed => $recipients->push($user));
+
+        return $recipients->filter(fn (mixed $recipient): bool => $recipient instanceof User)->unique('id')->values();
+    }
+
+    /** @return Collection<int, User> */
+    public function trainingSessionStudentUsers(TrainingSession $session): Collection
+    {
+        $users = collect();
+
         if ($session->squad_id !== null) {
             Student::query()
                 ->where('tenant_id', $session->tenant_id)
                 ->whereHas('squadMemberships', fn ($query) => $query->where('squad_id', $session->squad_id)->active())
                 ->with('user')
                 ->get()
-                ->each(fn (Student $student): mixed => $recipients->push($student->user));
+                ->each(fn (Student $student): mixed => $users->push($student->user));
         }
 
         if ($session->tournament_team_id !== null) {
@@ -274,13 +336,16 @@ class NotificationService
                 ->where('tournament_team_id', $session->tournament_team_id)
                 ->with('student.user')
                 ->get()
-                ->each(fn (TournamentRoster $roster): mixed => $recipients->push($roster->student?->user));
+                ->each(fn (TournamentRoster $roster): mixed => $users->push($roster->student?->user));
         }
 
-        return $recipients->filter(fn (mixed $recipient): bool => $recipient instanceof User)->unique('id')->values();
+        return $users->filter(fn (mixed $user): bool => $user instanceof User)->unique('id')->values();
     }
 
-    public function notifyTrainingSessionChange(TrainingSession $session, string $action, ?User $actor = null): void
+    /**
+     * @param  bool  $push  False keeps the notification in the bell and history without sending a device push.
+     */
+    public function notifyTrainingSessionChange(TrainingSession $session, string $action, ?User $actor = null, bool $push = true): void
     {
         $context = $this->trainingSessionContext($session);
         $title = match ($action) {
@@ -331,9 +396,69 @@ class NotificationService
                 ...$context,
                 'actor_name' => $actorName,
                 'actor_label' => $actorLabel,
+                ...($push ? [] : ['push' => false]),
             ],
             $session,
         );
+    }
+
+    /**
+     * One summary per squad or team for sessions created or cancelled together, instead of one notification per session.
+     *
+     * @param  Collection<int, TrainingSession>  $sessions
+     * @param  'generated'|'cancelled'  $action
+     */
+    public function notifyTrainingSessionBatch(Collection $sessions, string $action, ?string $reason = null): void
+    {
+        $sessions
+            ->groupBy(fn (TrainingSession $session): string => (string) ($session->squad_id ?? $session->tournament_team_id))
+            ->each(function (Collection $group) use ($action, $reason): void {
+                $ordered = $group->sortBy(fn (TrainingSession $session): string => (string) $session->session_date->toDateString())->values();
+                $first = $ordered->first();
+                $last = $ordered->last();
+
+                if (! $first instanceof TrainingSession || ! $last instanceof TrainingSession) {
+                    return;
+                }
+
+                $context = $this->trainingSessionContext($first);
+                $count = $ordered->count();
+                $from = (string) $first->session_date->toDateString();
+                $to = (string) $last->session_date->toDateString();
+                $period = $count === 1 ? 'pada ' . $from : $from . ' sampai ' . $to;
+                $generated = $action === 'generated';
+                $actorName = $generated ? 'Sistem penjadwalan' : 'Sistem SSB';
+                $details = ' Tim: ' . $context['team_name'] . '; Coach: ' . $context['coach_name'] . '; Jam: ' . $context['time_range'] . '; Lokasi: ' . $context['location'] . '.';
+
+                $this->createForUsers(
+                    $this->trainingSessionRecipients($first),
+                    'training_schedule_changed',
+                    $generated
+                        ? ['id' => 'Jadwal latihan baru · ' . $context['team_name'], 'en' => 'New training schedule · ' . $context['team_name']]
+                        : ['id' => 'Sesi latihan dibatalkan · ' . $context['team_name'], 'en' => 'Training sessions cancelled · ' . $context['team_name']],
+                    $generated
+                        ? [
+                            'id' => 'Ada ' . $count . ' sesi latihan baru ' . $period . '.' . $details . ' Dilakukan oleh: ' . $actorName . '.',
+                            'en' => 'There are ' . $count . ' new training sessions ' . ($count === 1 ? 'on ' . $from : 'from ' . $from . ' to ' . $to) . '.' . $details . ' Performed by: ' . $actorName . '.',
+                        ]
+                        : [
+                            'id' => $count . ' sesi latihan ' . $period . ' dibatalkan' . (filled($reason) ? '. ' . $reason : '') . '.' . $details . ' Dilakukan oleh: ' . $actorName . '.',
+                            'en' => $count . ' training sessions ' . ($count === 1 ? 'on ' . $from : 'from ' . $from . ' to ' . $to) . ' were cancelled' . (filled($reason) ? '. ' . $reason : '') . '.' . $details . ' Performed by: ' . $actorName . '.',
+                        ],
+                    [
+                        'training_session_id' => (string) $first->id,
+                        'action' => $action,
+                        'status' => $first->status,
+                        ...$context,
+                        'session_count' => $count,
+                        'date_from' => $from,
+                        'date_to' => $to,
+                        'actor_name' => $actorName,
+                        'actor_label' => 'Sumber aktivitas',
+                    ],
+                    $first,
+                );
+            });
     }
 
     /**

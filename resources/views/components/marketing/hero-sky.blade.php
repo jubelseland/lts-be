@@ -3,8 +3,11 @@
 
     {{-- Stadium & Field Scenic Background (bg.png) --}}
     <img
-        src="{{ asset('images/lts/bg.jpg') }}"
+        src="{{ asset('images/lts/bg.webp') }}"
         alt=""
+        width="1440"
+        height="960"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-bottom md:object-center"
     >
 
@@ -16,19 +19,22 @@
     >
         <div
             class="landing-cloud-strip hero-cloud-drift-1"
-            style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+            style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
         ></div>
         <div
             class="landing-cloud-strip landing-cloud-strip-slow hero-cloud-drift-2"
-            style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+            style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
         ></div>
     </div>
 
     {{-- Player Cutout on Right Side (lts-player.png) --}}
     <div class="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex h-full w-full max-w-7xl items-end justify-end px-4 sm:px-6 md:px-8">
         <img
-            src="{{ asset('images/lts/lts-player.png') }}"
+            src="{{ asset('images/lts/lts-player.webp') }}"
             alt="Pemain Liga TopSkor"
+            width="512"
+            height="512"
+            decoding="async"
             class="h-[360px] sm:h-[440px] md:h-[520px] lg:h-[580px] w-auto object-contain object-bottom drop-shadow-2xl translate-y-2 sm:translate-y-3 md:translate-y-4"
         >
     </div>

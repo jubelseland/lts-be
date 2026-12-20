@@ -100,7 +100,7 @@ class TournamentTeamsRelationManager extends RelationManager
                     }),
                 DeleteAction::make()->visible(fn (TournamentTeam $record): bool => static::canManage() && (string) $record->tenant_id === (string) auth()->user()?->tenant_id),
                 Action::make('openRoster')
-                    ->label('Kelola Roster')
+                    ->label('Kelola Pemain')
                     ->url(fn (TournamentTeam $record): string => TournamentTeamResource::getUrl('view', ['record' => $record]))
                     ->visible(fn (TournamentTeam $record): bool => (string) $record->tenant_id === (string) auth()->user()?->tenant_id),
             ]);

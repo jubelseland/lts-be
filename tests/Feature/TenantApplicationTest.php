@@ -4,15 +4,16 @@ use App\Enums\CmsPublicationStatus;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\PlatformUser;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
-use App\Notifications\TenantApplicationApprovedNotification;
+use App\Services\LtsAuthorizationSynchronizer;
 use Database\Seeders\PermissionSeeder;
-use Filament\Auth\Notifications\ResetPassword;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
@@ -45,7 +46,8 @@ test('public SSB application can be submitted and is stored as pending review', 
     $this->get(route('tenant-applications.create'))
         ->assertOk()
         ->assertSee('Profil SSB')
-        ->assertSee('name="subdomain"', false)
+        ->assertSee('name="slug"', false)
+        ->assertDontSee('name="subdomain"', false)
         ->assertSee('name="province_code"', false)
         ->assertSee('name="regency_code"', false)
         ->assertSee('name="district_code"', false)
@@ -87,6 +89,19 @@ test('public SSB applications require consent and valid contact data', function 
             'privacy_consent' => null,
         ]))
         ->assertSessionHasErrors(['email', 'privacy_consent', 'website']);
+
+    $this->assertDatabaseCount('tenant_applications', 0);
+});
+
+test('SSB application rejects an email whose domain cannot receive mail when DNS validation is enabled', function (): void {
+    seedTenantApplicationRegionData();
+    config(['app.validate_email_dns' => true]);
+
+    $this->from(route('tenant-applications.create'))
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+            'email' => 'budi@domain-tidak-ada.invalid',
+        ]))
+        ->assertSessionHasErrors(['email' => 'Email tidak valid atau domainnya tidak dapat menerima email. Periksa penulisannya (contoh: nama@gmail.com).']);
 
     $this->assertDatabaseCount('tenant_applications', 0);
 });
@@ -174,7 +189,7 @@ test('SSB application WhatsApp field blocks text input, validates Indonesian pho
     // Rejected application does NOT block re-applying with the same WhatsApp number
     makeTenantApplication([
         'email' => 'rejected@example.test',
-        'subdomain' => 'ssb-ditolak',
+        'slug' => 'ssb-ditolak',
         'phone' => '+6281377776666',
         'status' => TenantApplication::STATUS_REJECTED,
     ]);
@@ -182,12 +197,12 @@ test('SSB application WhatsApp field blocks text input, validates Indonesian pho
     // Valid local format normalizes to E.164 when stored
     $this->post(route('tenant-applications.store'), validTenantApplicationPayload([
         'email' => 'baru@garudamuda.example',
-        'subdomain' => 'garuda-baru',
+        'slug' => 'garuda-baru',
         'phone' => '081377776666',
     ]))->assertRedirect(route('tenant-applications.submitted'));
 
     $this->assertDatabaseHas('tenant_applications', [
-        'subdomain' => 'garuda-baru',
+        'slug' => 'garuda-baru',
         'phone' => '+6281377776666',
         'status' => TenantApplication::STATUS_PENDING,
     ]);
@@ -196,10 +211,41 @@ test('SSB application WhatsApp field blocks text input, validates Indonesian pho
     $this->from(route('tenant-applications.create'))
         ->post(route('tenant-applications.store'), validTenantApplicationPayload([
             'email' => 'lain@garudamuda.example',
-            'subdomain' => 'garuda-lain',
+            'slug' => 'garuda-lain',
             'phone' => '+6281377776666',
         ]))
         ->assertSessionHasErrors(['phone']);
+});
+
+test('a failed SSB application submission keeps every entered value, including the region selection', function (): void {
+    seedTenantApplicationRegionData();
+
+    $this->from(route('tenant-applications.create'))
+        ->followingRedirects()
+        ->post(route('tenant-applications.store'), validTenantApplicationPayload([
+            'phone' => '12345',
+            'address' => 'Jl. Melati No. 7',
+        ]))
+        ->assertOk()
+        ->assertSee('value="SSB Garuda Muda"', false)
+        ->assertSee('value="garuda-muda"', false)
+        ->assertSee('value="budi@garudamuda.example"', false)
+        ->assertSee('Jl. Melati No. 7')
+        ->assertSee("provinceCode: '32'", false)
+        ->assertSee("regencyCode: '32.73'", false)
+        ->assertSee("districtCode: '32.73.07'", false)
+        ->assertSee("villageCode: '32.73.07.1001'", false);
+});
+
+test('slug availability checks do not exhaust the limit of the application form page', function (): void {
+    seedTenantApplicationRegionData();
+
+    foreach (range(1, 40) as $attempt) {
+        $this->getJson(route('tenant-applications.slugs.available', ['slug' => 'ssb-uji-' . $attempt]))->assertOk();
+    }
+
+    $this->get(route('tenant-applications.create'))->assertOk();
+    $this->getJson(route('tenant-applications.regions', ['level' => 'regencies', 'province_code' => '32']))->assertOk();
 });
 
 test('only LTS admins can review SSB applications', function (): void {
@@ -227,7 +273,7 @@ test('LTS admin can approve and reject applications with a review note', functio
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     $approvedData = validTenantApplicationPayload([
-        'subdomain' => 'ssb-garuda-muda',
+        'slug' => 'ssb-garuda-muda',
         'province' => 'Jawa Barat',
         'city' => 'Kota Bandung',
         'status' => TenantApplication::STATUS_PENDING,
@@ -238,7 +284,7 @@ test('LTS admin can approve and reject applications with a review note', functio
 
     $rejectedData = validTenantApplicationPayload([
         'academy_name' => 'SSB Bintang Utara',
-        'subdomain' => 'bintang-utara',
+        'slug' => 'bintang-utara',
         'email' => 'contact@bintangutara.example',
         'province' => 'Jawa Barat',
         'city' => 'Kota Bandung',
@@ -268,30 +314,27 @@ test('LTS admin can approve and reject applications with a review note', functio
         ->and($rejected->fresh()->reviewed_by)->toBe($user->getKey());
 });
 
-test('approving an SSB application emails its registered contact', function (): void {
+test('approving an SSB application sends no email automatically', function (): void {
     Notification::fake();
     $reviewer = tenantApplicationSuperAdmin();
     Filament::setCurrentPanel(Filament::getPanel('lts'));
-    $application = makeTenantApplication(['subdomain' => 'garuda-muda']);
+    $application = makeTenantApplication(['slug' => 'garuda-muda']);
 
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
         ->callTableAction('approve', $application)
         ->assertNotified('Pengajuan SSB disetujui');
 
-    Notification::assertSentOnDemand(
-        TenantApplicationApprovedNotification::class,
-        fn ($notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === $application->email,
-    );
+    Notification::assertNothingSent();
 });
 
-test('approved SSB application can provision one admin account and send a password setup link', function (): void {
+test('approved SSB application can provision one admin account with an initial password', function (): void {
     Notification::fake();
     $this->seed(PermissionSeeder::class);
     $reviewer = tenantApplicationSuperAdmin();
     Filament::setCurrentPanel(Filament::getPanel('lts'));
     $application = makeTenantApplication([
-        'subdomain' => 'garuda-muda',
+        'slug' => 'garuda-muda',
         'status' => TenantApplication::STATUS_APPROVED,
         'reviewed_by' => $reviewer->getKey(),
         'reviewed_at' => now(),
@@ -303,11 +346,12 @@ test('approved SSB application can provision one admin account and send a passwo
         ->callTableAction('createAccount', $application, data: [
             'name' => 'Budi Santoso',
             'email' => $application->email,
+            'password' => 'KataSandiAwal1',
         ])
         ->assertHasNoFormErrors()
         ->assertNotified('Akun admin SSB berhasil dibuat');
 
-    $tenant = Tenant::query()->where('subdomain', 'garuda-muda')->firstOrFail();
+    $tenant = Tenant::query()->where('slug', 'garuda-muda')->firstOrFail();
     $admin = User::query()->where('tenant_id', $tenant->getKey())->where('email', $application->email)->firstOrFail();
     $adminRole = Role::query()->where('tenant_id', $tenant->getKey())->where('code', 'admin')->firstOrFail();
 
@@ -318,14 +362,15 @@ test('approved SSB application can provision one admin account and send a passwo
         ->and($admin->roles()->whereKey($adminRole->getKey())->exists())->toBeTrue()
         ->and($adminRole->permissions()->count())->toBeGreaterThan(0);
 
-    Notification::assertSentTo($admin, ResetPassword::class);
+    expect(Hash::check('KataSandiAwal1', $admin->password))->toBeTrue();
+    Notification::assertNothingSent();
 
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
         ->assertTableActionHidden('createAccount', $application->fresh());
 });
 
-test('pending SSB stays hidden until ACC then immediately provisions tenant, super admin, and ready portal', function (): void {
+test('pending SSB stays hidden until ACC then immediately provisions tenant, super admin, and a public page at /ssb/{slug}', function (): void {
     Notification::fake();
     $this->seed(PermissionSeeder::class);
     $reviewer = tenantApplicationSuperAdmin();
@@ -333,34 +378,35 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
 
     $application = makeTenantApplication([
         'academy_name' => 'SSB Garuda Nusantara',
-        'subdomain' => 'garuda-nusantara',
+        'slug' => 'garuda-nusantara',
         'contact_name' => 'Rudi Hartono',
         'email' => 'rudi@garuda-nusantara.test',
     ]);
 
     // While pending: not in tenants, switcher, homepage, or portal
-    expect(Tenant::query()->where('subdomain', 'garuda-nusantara')->exists())->toBeFalse();
+    expect(Tenant::query()->where('slug', 'garuda-nusantara')->exists())->toBeFalse();
 
     $this->actingAs($reviewer, 'lts')
         ->getJson(route('lts.tenant.switch-search'))
         ->assertOk()
         ->assertJsonMissing(['name' => 'SSB Garuda Nusantara']);
 
-    $this->get('http://garuda-nusantara.' . config('tenancy.base_domain'))
+    $this->get(route('ssb.detail', ['slug' => 'garuda-nusantara']))
         ->assertNotFound();
 
     // Upon ACC (approve): tenant, admin account, published CMS portal, and notifications are created in one flow
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
         ->callTableAction('approve', $application, data: [
-            'subdomain' => 'garuda-nusantara',
+            'slug' => 'garuda-nusantara',
             'admin_name' => 'Rudi Hartono',
             'admin_email' => 'rudi@garuda-nusantara.test',
+            'admin_password' => 'KataSandiAwal1',
         ])
         ->assertHasNoTableActionErrors()
         ->assertNotified('Pengajuan SSB disetujui');
 
-    $tenant = Tenant::query()->where('subdomain', 'garuda-nusantara')->firstOrFail();
+    $tenant = Tenant::query()->where('slug', 'garuda-nusantara')->firstOrFail();
     $admin = User::query()->where('tenant_id', $tenant->getKey())->where('email', 'rudi@garuda-nusantara.test')->firstOrFail();
     $cmsProfile = TenantCmsProfile::query()->where('tenant_id', $tenant->getKey())->firstOrFail();
 
@@ -371,8 +417,8 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
         ->and($cmsProfile->status)->toBe(CmsPublicationStatus::Published)
         ->and($cmsProfile->registration_open)->toBeTrue();
 
-    Notification::assertSentOnDemand(TenantApplicationApprovedNotification::class);
-    Notification::assertSentTo($admin, ResetPassword::class);
+    expect(Hash::check('KataSandiAwal1', $admin->password))->toBeTrue();
+    Notification::assertNothingSent();
 
     $this->actingAs($reviewer, 'lts')
         ->getJson(route('lts.tenant.switch-search'))
@@ -383,10 +429,28 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
         ->assertOk()
         ->assertSee('SSB Garuda Nusantara');
 
-    $this->get('http://garuda-nusantara.' . config('tenancy.base_domain'))
+    $this->get(route('ssb.detail', ['slug' => 'garuda-nusantara']))
         ->assertOk()
         ->assertSee('SSB Garuda Nusantara');
+});
 
-    $this->artisan('tenancy:sync-local-domains', ['--dry-run' => true])
-        ->assertSuccessful();
+test('a new SSB application notifies the LTS staff and Platform admins who review applications', function (): void {
+    seedTenantApplicationRegionData();
+    app(LtsAuthorizationSynchronizer::class)->sync();
+    $reviewer = LtsUser::factory()->create(['is_active' => true]);
+    $reviewer->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    $outsider = LtsUser::factory()->create(['is_active' => true]);
+    $platformAdmin = PlatformUser::factory()->create();
+
+    $this->post(route('tenant-applications.store'), validTenantApplicationPayload())
+        ->assertRedirect(route('tenant-applications.submitted'));
+
+    $data = $reviewer->notifications()->sole()->data;
+
+    expect($data['title'])->toBe('Pendaftaran SSB baru menunggu peninjauan')
+        ->and($data['body'])->toContain('SSB Garuda Muda')
+        ->and($data['viewData']['category'])->toBe('application')
+        ->and($data['actions'][0]['url'])->toContain('/lts/tenant-applications')
+        ->and($outsider->notifications()->count())->toBe(0)
+        ->and($platformAdmin->notifications()->sole()->data['actions'][0]['url'])->toBe('/platform/tenant-applications');
 });

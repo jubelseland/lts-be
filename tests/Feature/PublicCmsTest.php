@@ -2,12 +2,12 @@
 
 use App\Enums\CmsPublicationStatus;
 use App\Models\Banner;
+use App\Models\EcosystemPartner;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\NewsCategory;
 use App\Models\Page;
-use App\Models\Sponsor;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Support\CmsPublicUrl;
 use App\Support\NewsArticles;
@@ -122,7 +122,7 @@ test('authorized LTS editors can preview draft pages without exposing them to th
     $this->get('/' . $page->slug)->assertNotFound();
 });
 
-test('homepage shows only current banners and sponsors without a gallery section', function (): void {
+test('homepage shows only current banners and ecosystem partners without a gallery or sponsor section', function (): void {
     Storage::fake('public');
     $visibleBanner = Banner::factory()->create(['title' => 'Current CMS banner', 'sort_order' => 1]);
     attachCmsTestImage($visibleBanner, 'image', 'banner.jpg');
@@ -130,15 +130,16 @@ test('homepage shows only current banners and sponsors without a gallery section
     attachCmsTestImage($futureBanner, 'image', 'future-banner.jpg');
     $expiredBanner = Banner::factory()->create(['title' => 'Expired CMS banner', 'ends_at' => now()->subDay()]);
     attachCmsTestImage($expiredBanner, 'image', 'expired-banner.jpg');
-    $expiredSponsor = Sponsor::factory()->create(['name' => 'Expired Sponsor', 'ends_at' => now()->subDay()]);
-    attachCmsTestImage($expiredSponsor, 'logo', 'expired-sponsor.jpg');
-    $futureSponsor = Sponsor::factory()->create(['name' => 'Future Sponsor', 'starts_at' => now()->addDay()]);
-    attachCmsTestImage($futureSponsor, 'logo', 'future-sponsor.jpg');
-    $visibleSponsor = Sponsor::factory()->create(['name' => 'Visible Sponsor', 'website_url' => 'https://example.com']);
-    attachCmsTestImage($visibleSponsor, 'logo', 'sponsor.jpg');
+    $expiredPartner = EcosystemPartner::factory()->create(['name' => 'Expired Partner', 'ends_at' => now()->subDay()]);
+    attachCmsTestImage($expiredPartner, 'logo', 'expired-partner.jpg');
+    $futurePartner = EcosystemPartner::factory()->create(['name' => 'Future Partner', 'starts_at' => now()->addDay()]);
+    attachCmsTestImage($futurePartner, 'logo', 'future-partner.jpg');
+    $visiblePartner = EcosystemPartner::factory()->create(['name' => 'Visible Partner']);
+    attachCmsTestImage($visiblePartner, 'logo', 'partner.jpg');
 
     $this->get('/')->assertOk()->assertSee('Current CMS banner')->assertDontSee('Future CMS banner')->assertDontSee('Expired CMS banner')
-        ->assertSee('Visible Sponsor')->assertDontSee('Expired Sponsor')->assertDontSee('Future Sponsor')
+        ->assertSee('Visible Partner')->assertDontSee('Expired Partner')->assertDontSee('Future Partner')
+        ->assertDontSee('Mitra Liga TopSkor')
         ->assertDontSee('Galeri')
         ->assertDontSee('Piala Menpora Grassroots Youth Cup 2026');
 });

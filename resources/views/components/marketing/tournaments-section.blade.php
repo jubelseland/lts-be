@@ -12,7 +12,7 @@
             'location' => 'Stadion Madya GBK & Lapangan C Senayan, Jakarta',
             'slot_info' => 'Sisa 6 Slot dari 32 Kuota Tim',
             'slot_badge' => 'text-emerald-700 bg-emerald-50 border-emerald-200',
-            'image' => asset('images/lts/afc-u20.png'),
+            'image' => asset('images/lts/afc-u20.webp'),
             'action_text' => 'Daftar Tim Sekarang',
             'action_url' => url('/app/login'),
             'action_class' => 'bg-gradient-to-r from-[#C91D2E] to-[#A31624] text-white hover:shadow-red-900/30 hover:scale-[1.02]',
@@ -30,7 +30,7 @@
             'location' => 'Stadion Bea Cukai Rawamangun, Jakarta Timur',
             'slot_info' => 'Memasuki Babak 16 Besar (Fase Knockout)',
             'slot_badge' => 'text-blue-700 bg-blue-50 border-blue-200',
-            'image' => asset('images/lts/final.png'),
+            'image' => asset('images/lts/final.webp'),
             'action_text' => 'Lihat Jadwal & Klasemen',
             'action_url' => url('/app/login'),
             'action_class' => 'bg-gradient-to-r from-[#293B91] to-[#1E2B6B] text-white hover:shadow-blue-900/30 hover:scale-[1.02]',
@@ -48,7 +48,7 @@
             'location' => 'Sport Center BSD City, Tangerang Selatan',
             'slot_info' => 'Juara 1: Young Tigers FC • Runner-Up: Bina Taruna',
             'slot_badge' => 'text-amber-800 bg-amber-50 border-amber-200',
-            'image' => asset('images/lts/champion.png'),
+            'image' => asset('images/lts/champion.webp'),
             'action_text' => 'Lihat Hasil & Rekap Juara',
             'action_url' => url('/app/login'),
             'action_class' => 'bg-slate-900 text-white hover:bg-slate-800 hover:scale-[1.02]',
@@ -173,6 +173,8 @@
                     {{-- FULL BACKGROUND IMAGE --}}
                     <div class="absolute inset-0 z-0">
                         <img
+                            loading="lazy"
+                            decoding="async"
                             src="{{ $t['image'] }}"
                             alt="{{ $t['title'] }}"
                             class="size-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-110"
@@ -260,7 +262,9 @@
             {{-- Background Photo with Bright, Non-Dark Treatment --}}
             <div class="absolute inset-0 z-0">
                 <img
-                    src="{{ asset('images/lts/champion-1.png') }}"
+                    loading="lazy"
+                    decoding="async"
+                    src="{{ asset('images/lts/champion-1.webp') }}"
                     alt="Piala dan Selebrasi Juara Turnamen"
                     class="size-full object-cover object-[center_35%] transition-transform duration-700 ease-out group-hover:scale-105"
                 >

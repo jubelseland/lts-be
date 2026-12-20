@@ -22,6 +22,8 @@ use App\Http\Controllers\LtsTenantImpersonationStartController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OperatorNotificationOpenController;
+use App\Http\Controllers\OperatorPushTokenController;
 use App\Http\Controllers\PlayerAchievementExportController;
 use App\Http\Controllers\PlayerReportExportController;
 use App\Http\Controllers\PublicCmsController;
@@ -29,8 +31,10 @@ use App\Http\Controllers\PublicCompetitionController;
 use App\Http\Controllers\PublicMatchController;
 use App\Http\Controllers\PublicStudentRegistrationController;
 use App\Http\Controllers\PublicTenantApplicationController;
+use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SquadsStudentExportController;
 use App\Http\Controllers\SquadStudentExportController;
 use App\Http\Controllers\SquadStudentImportTemplateController;
@@ -48,29 +52,21 @@ use App\Http\Middleware\RecordLtsTenantActions;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('/robots.txt', RobotsTxtController::class)->name('robots');
 Route::get('/gabung-ssb', [PublicTenantApplicationController::class, 'create'])
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:tenant-application-page')
     ->name('tenant-applications.create');
 Route::get('/gabung-ssb/wilayah/{level}', [PublicTenantApplicationController::class, 'regions'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:tenant-application-regions')
     ->name('tenant-applications.regions');
 Route::post('/gabung-ssb', [PublicTenantApplicationController::class, 'store'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:tenant-application-submit')
     ->name('tenant-applications.store');
-Route::get('/gabung-ssb/cek-subdomain', [PublicTenantApplicationController::class, 'checkSubdomainAvailability'])
-    ->middleware('throttle:30,1')
-    ->name('tenant-applications.subdomains.available');
+Route::get('/gabung-ssb/cek-slug', [PublicTenantApplicationController::class, 'checkSlugAvailability'])
+    ->middleware('throttle:tenant-application-slug-check')
+    ->name('tenant-applications.slugs.available');
 Route::get('/gabung-ssb/terkirim', [PublicTenantApplicationController::class, 'submitted'])->name('tenant-applications.submitted');
-
-Route::domain('{subdomain}.' . config('tenancy.base_domain'))
-    ->name('tenant-portal.')
-    ->group(function (): void {
-        Route::get('/', [HomeController::class, 'showSsb'])->where('subdomain', '[a-z0-9-]+')->name('show');
-        Route::post('/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('reviews.store');
-        Route::get('/pendaftaran', [PublicStudentRegistrationController::class, 'create'])->name('registration.create');
-        Route::post('/pendaftaran', [PublicStudentRegistrationController::class, 'store'])->middleware('throttle:6,1')->name('registration.store');
-        Route::get('/pendaftaran/selesai', [PublicStudentRegistrationController::class, 'success'])->name('registration.success');
-    });
 
 Route::get('/ssb/{slug}', [HomeController::class, 'showSsb'])->name('ssb.detail');
 Route::post('/ssb/{slug}/reviews', [TenantReviewController::class, 'store'])->middleware('throttle:5,1')->name('ssb.reviews.store');
@@ -82,6 +78,7 @@ Route::get('/competitions', [PublicCompetitionController::class, 'index'])->name
 Route::get('/competitions/{competition:slug}/matches', [PublicCompetitionController::class, 'matches'])->name('public.competitions.matches');
 Route::get('/competitions/{competition:slug}/results', [PublicCompetitionController::class, 'results'])->name('public.competitions.results');
 Route::get('/competitions/{competition:slug}/standings', [PublicCompetitionController::class, 'standings'])->name('public.competitions.standings');
+Route::get('/competitions/{competition:slug}/bracket', [PublicCompetitionController::class, 'bracket'])->name('public.competitions.bracket');
 Route::get('/competitions/{competition:slug}/top-scorers', [PublicCompetitionController::class, 'topScorers'])->name('public.competitions.top-scorers');
 Route::get('/competitions/{competition:slug}/teams', [PublicCompetitionController::class, 'teams'])->name('public.competitions.teams');
 Route::get('/competitions/{competition:slug}', [PublicCompetitionController::class, 'show'])->name('public.competitions.show');
@@ -158,8 +155,16 @@ Route::get('/platform/wallet-reconciliation/export', WalletReconciliationExportC
     ->name('platform.wallet-reconciliation.export');
 
 Route::post('/app/impersonation/exit', LtsTenantImpersonationExitController::class)
-    ->middleware(['auth:lts', 'auth:web'])
+    ->middleware(['auth:lts,platform', 'auth:web'])
     ->name('lts.impersonation.exit');
+
+foreach (['lts', 'platform'] as $operatorGuard) {
+    Route::middleware(['auth:' . $operatorGuard, 'throttle:30,1'])->group(function () use ($operatorGuard): void {
+        Route::post($operatorGuard . '/push-tokens', [OperatorPushTokenController::class, 'store'])->name($operatorGuard . '.push-tokens.store');
+        Route::delete($operatorGuard . '/push-tokens/{registration}', [OperatorPushTokenController::class, 'destroy'])->name($operatorGuard . '.push-tokens.destroy');
+        Route::get($operatorGuard . '/notifications/{notification}/open', OperatorNotificationOpenController::class)->name($operatorGuard . '.notifications.open');
+    });
+}
 
 Route::post('/lts/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
     ->middleware('auth:lts')
@@ -171,6 +176,19 @@ Route::get('/lts/tenant-switch/search', [LtsTenantImpersonationStartController::
     ->middleware('auth:lts')
     ->name('lts.tenant.switch-search');
 
+Route::post('/platform/tenants/{tenant}/switch', LtsTenantImpersonationStartController::class)
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch');
+Route::get('/platform/tenant-switch/csrf', [LtsTenantImpersonationStartController::class, 'csrfToken'])
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch-token');
+Route::get('/platform/tenant-switch/search', [LtsTenantImpersonationStartController::class, 'searchTenants'])
+    ->middleware('auth:platform')
+    ->defaults('operator_guard', 'platform')
+    ->name('platform.tenant.switch-search');
+
 Route::middleware('auth')
     ->get('app/students/import-template', StudentImportTemplateController::class)
     ->middleware(EnsureLtsTenantImpersonation::class)
@@ -179,8 +197,8 @@ Route::middleware('auth')
     ->middleware('feature:students')->name('students.import-template');
 
 Route::middleware(['auth', EnsureLtsTenantImpersonation::class, RecordLtsTenantActions::class, 'subscription'])->group(function (): void {
-    Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->name('filament.push-tokens.store');
-    Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->name('filament.push-tokens.destroy');
+    Route::post('app/push-tokens', [FilamentPushTokenController::class, 'store'])->middleware('throttle:30,1')->name('filament.push-tokens.store');
+    Route::delete('app/push-tokens/{registration}', [FilamentPushTokenController::class, 'destroy'])->middleware('throttle:30,1')->name('filament.push-tokens.destroy');
     Route::get('app/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::patch('app/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::delete('app/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');

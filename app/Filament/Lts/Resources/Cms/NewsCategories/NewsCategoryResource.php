@@ -9,6 +9,7 @@ use App\Filament\Lts\Resources\Cms\NewsCategories\Pages\ListNewsCategories;
 use App\Models\NewsCategory;
 use App\Support\CmsSlugGenerator;
 use BackedEnum;
+use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -43,7 +44,7 @@ class NewsCategoryResource extends CmsResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([Section::make('Kategori')->schema([
-            TextInput::make('name')->label('Nama kategori')->required()->maxLength(150)->live(onBlur: true)
+            TextInput::make('name')->label('Nama kategori')->trim()->required()->maxLength(150)->rules([fn (?NewsCategory $record): Closure => static::uniqueNameRule($record)])->live(onBlur: true)
                 ->afterStateUpdated(fn (Set $set, ?string $state, ?NewsCategory $record) => $record === null ? $set('slug', app(CmsSlugGenerator::class)->generateUnique(new NewsCategory, $state ?? '')) : null),
             TextInput::make('slug')->label('Slug')->required()->maxLength(220)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true),
             Textarea::make('description')->label('Deskripsi')->rows(3)->maxLength(2000),
@@ -65,6 +66,52 @@ class NewsCategoryResource extends CmsResource
                 ->tooltip(fn (NewsCategory $record): ?string => static::deleteBlockerDescription($record) ?? 'Hapus kategori berita.'),
         ])
             ->emptyStateHeading('Belum ada kategori berita')->defaultSort('name');
+    }
+
+    /** @return array<int, TextInput> */
+    public static function quickCreateFormComponents(): array
+    {
+        return [
+            TextInput::make('name')->label('Nama kategori')->trim()->required()->maxLength(150)
+                ->placeholder('Contoh: Kabar Lapangan')
+                ->rules([fn (): Closure => static::uniqueNameRule(null)]),
+        ];
+    }
+
+    /**
+     * Creates an active category from the quick form and returns its key.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function createFromQuickForm(array $data): string
+    {
+        abort_unless(static::canCreate(), 403);
+
+        $name = trim((string) $data['name']);
+
+        $category = new NewsCategory([
+            'name' => $name,
+            'slug' => app(CmsSlugGenerator::class)->generateUnique(new NewsCategory, $name),
+            'is_active' => true,
+        ]);
+        $category->save();
+
+        return (string) $category->getKey();
+    }
+
+    /** Rejects a name already used by another category, ignoring letter case. */
+    public static function uniqueNameRule(?NewsCategory $record): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+            $nameIsTaken = NewsCategory::query()
+                ->whereRaw('lower(name) = ?', [mb_strtolower(trim((string) $value))])
+                ->when($record !== null, fn (Builder $query): Builder => $query->whereKeyNot($record->getKey()))
+                ->exists();
+
+            if ($nameIsTaken) {
+                $fail('Nama kategori sudah digunakan.');
+            }
+        };
     }
 
     public static function deleteBlockerDescription(NewsCategory $record): ?string

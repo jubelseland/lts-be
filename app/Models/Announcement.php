@@ -38,6 +38,11 @@ class Announcement extends Model
 
         static::deleted(function (Announcement $announcement): void {
             ImageStorage::delete($announcement->getRawOriginal('attachment_path'), 'announcements/attachments');
+            Notification::query()
+                ->where('tenant_id', $announcement->tenant_id)
+                ->where('source_type', self::class)
+                ->where('source_id', $announcement->getKey())
+                ->delete();
         });
     }
 

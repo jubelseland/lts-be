@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\PresentsNotificationPanel;
 use App\Models\Announcement;
 use App\Models\CoachAttendanceEntry;
 use App\Models\EmployeeAttendanceEntry;
@@ -12,34 +13,34 @@ use App\Models\MarketplaceOrder;
 use App\Models\Notification as SsbNotification;
 use App\Models\StudentLeaveRequest;
 use App\Models\TrainingSession;
+use App\Models\User;
+use App\Services\LtsTenantImpersonationService;
 use App\Services\NotificationDestinationResolver;
 use App\Services\NotificationService;
+use App\Support\TenantTimezone;
 use Filament\Livewire\DatabaseNotifications as BaseDatabaseNotifications;
 use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class SsbDatabaseNotifications extends BaseDatabaseNotifications
 {
-    private const NOTIFICATIONS_PER_PAGE = 20;
+    use PresentsNotificationPanel;
 
-    public function render(): View
+    public function getPanelPollingInterval(): ?string
     {
-        return view('filament.ssb.database-notifications');
+        return session()->has(LtsTenantImpersonationService::SESSION_KEY) ? null : $this->getPollingInterval();
     }
 
-    public function getTrigger(): ?View
+    public function getEmptyStateDescription(): string
     {
-        return view('filament.ssb.database-notifications-trigger');
+        return 'Pembayaran, izin, dan pengumuman terbaru akan muncul di sini.';
     }
 
     public function getNotificationsQuery(): Builder | Relation
@@ -56,58 +57,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             ->orderByDesc('id');
     }
 
-    public function getNotifications(): Paginator
-    {
-        return $this->getNotificationsQuery()->simplePaginate(
-            self::NOTIFICATIONS_PER_PAGE,
-            pageName: 'database-notifications-page',
-        );
-    }
-
-    public function getNotificationsCount(): int
-    {
-        return $this->getNotificationsQuery()->count();
-    }
-
-    /**
-     * @return array{data: array<int, array<string, mixed>>, meta: array{page: int, per_page: int, total: int, unread_count: int, has_more: bool}}
-     */
-    public function getNotificationFeed(int $page = 1, string $filter = 'all'): array
-    {
-        $page = max(1, $page);
-        $filter = $filter === 'unread' ? 'unread' : 'all';
-        $query = $this->getNotificationsQuery();
-
-        if ($filter === 'unread') {
-            $query->whereNull('read_at');
-        }
-
-        $total = $query->count();
-        $notifications = $query
-            ->forPage($page, self::NOTIFICATIONS_PER_PAGE)
-            ->get();
-
-        return [
-            'data' => $notifications
-                ->map(fn (SsbNotification $notification): array => $this->getNotificationPayload($notification))
-                ->values()
-                ->all(),
-            'meta' => [
-                'page' => $page,
-                'per_page' => self::NOTIFICATIONS_PER_PAGE,
-                'total' => $total,
-                'unread_count' => $this->getUnreadNotificationsCount(),
-                'has_more' => $page * self::NOTIFICATIONS_PER_PAGE < $total,
-            ],
-        ];
-    }
-
     /**
      * @return array<string, mixed>
      */
     public function getNotificationPayload(SsbNotification $notification): array
     {
         $filamentNotification = $this->getNotification($notification);
+        $icon = $this->notificationIcon($notification);
 
         return [
             'id' => (string) $notification->getKey(),
@@ -116,7 +72,10 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             'body' => $this->notificationText($filamentNotification->getBody()),
             'date' => $notification->created_at?->diffForHumans() ?? '',
             'status' => $filamentNotification->getStatus() ?? 'info',
-            'icon' => $this->notificationIcon($notification),
+            'icon' => $icon,
+            'category' => $this->notificationCategory($icon),
+            'group' => $this->notificationDayGroup($notification->created_at, TenantTimezone::forUser($this->panelUser())),
+            'timestamp' => $notification->created_at?->getTimestamp() ?? 0,
             'url' => $this->getNotificationUrl($notification),
             'openUrl' => route('notifications.open', ['notification' => $notification->getKey()]),
             'markReadUrl' => route('notifications.read', ['notification' => $notification->getKey()]),
@@ -126,6 +85,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             'moved' => false,
             'gone' => false,
         ];
+    }
+
+    private function panelUser(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 
     public function markNotificationAsRead(string $id): void
@@ -148,30 +114,6 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         $this->getNotificationsQuery()
             ->whereKey($id)
             ->delete();
-    }
-
-    public function clearNotifications(): void
-    {
-        parent::clearNotifications();
-
-        FilamentNotification::make()
-            ->success()
-            ->title('Semua notifikasi berhasil dihapus')
-            ->send();
-
-        $this->dispatch('close-modal', id: 'database-notifications');
-    }
-
-    public function markAllNotificationsAsRead(): void
-    {
-        parent::markAllNotificationsAsRead();
-
-        FilamentNotification::make()
-            ->success()
-            ->title('Semua notifikasi ditandai dibaca')
-            ->send();
-
-        $this->dispatch('notifications-marked-all-as-read');
     }
 
     public function getNotification(DatabaseNotification | SsbNotification $notification): FilamentNotification
@@ -570,52 +512,6 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
         return trim(strip_tags($value));
     }
 
-    private function financePaymentNotificationUrl(SsbNotification $notification): ?string
-    {
-        if ($notification->type !== 'finance_payment_attempt_created') {
-            return null;
-        }
-
-        $attempt = $this->notificationSource($notification, FinancePaymentAttempt::class, 'payment_attempt_id', ['financeBill']);
-        $routeName = 'filament.ssb.resources.finance-payment-attempts.index';
-
-        if (! $attempt instanceof FinancePaymentAttempt || ! Route::has($routeName)) {
-            return null;
-        }
-
-        return route($routeName, ['search' => $attempt->getKey()]);
-    }
-
-    private function trainingSessionNotificationUrl(SsbNotification $notification): ?string
-    {
-        $session = null;
-
-        if ($notification->type === 'coach_check_in' || $notification->type === 'coach_check_out') {
-            $entry = $this->notificationSource($notification, CoachAttendanceEntry::class, 'coach_attendance_id', ['trainingSession.squad']);
-            $session = $entry?->trainingSession;
-        }
-
-        if ($session === null && (str_starts_with($notification->type, 'training_schedule_') || $notification->source_type === TrainingSession::class)) {
-            $session = $this->notificationSource($notification, TrainingSession::class, 'training_session_id', ['squad']);
-        }
-
-        if (! $session instanceof TrainingSession || ! Route::has('filament.ssb.resources.training-sessions.index')) {
-            return null;
-        }
-
-        $query = [
-            'notification_session_id' => (string) $session->getKey(),
-            'notification_date' => $session->session_date?->toDateString(),
-        ];
-
-        if ($session->squad !== null) {
-            $query['notification_age_class_id'] = (string) $session->squad->age_class_id;
-            $query['notification_squad_id'] = (string) $session->squad->getKey();
-        }
-
-        return route('filament.ssb.resources.training-sessions.index') . '?' . http_build_query($query);
-    }
-
     private function notificationStatus(SsbNotification $notification): string
     {
         $data = is_array($notification->data) ? $notification->data : [];
@@ -627,11 +523,13 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
             in_array($status, ['cancelled', 'rejected'], true),
             str_contains($notification->type, 'rejected'),
             str_contains($notification->type, 'cancelled') => 'danger',
+            $notification->type === 'competition_match_reopened' => 'warning',
             $action === 'completed',
             in_array($status, ['approved', 'coach_approved', 'completed', 'paid'], true),
             str_contains($notification->type, 'approved'),
             str_contains($notification->type, 'completed'),
-            str_contains($notification->type, 'settled') => 'success',
+            str_contains($notification->type, 'settled'),
+            str_contains($notification->type, 'verified') => 'success',
             $action === 'attendance_opened',
             str_contains($notification->type, 'pending'),
             str_contains($notification->type, 'submitted') => 'warning',
@@ -643,7 +541,16 @@ class SsbDatabaseNotifications extends BaseDatabaseNotifications
     {
         return match (true) {
             $notification->type === 'announcement' => 'announcement',
-            str_starts_with($notification->type, 'finance_') => 'payment',
+            str_starts_with($notification->type, 'finance_'),
+            str_starts_with($notification->type, 'competition_invoice_'),
+            str_starts_with($notification->type, 'competition_payment_') => 'payment',
+            str_starts_with($notification->type, 'competition_match_') => 'match',
+            $notification->type === 'competition_registration_opened',
+            $notification->type === 'competition_category_opened',
+            str_starts_with($notification->type, 'competition_roster_'),
+            str_starts_with($notification->type, 'competition_entry_'),
+            str_starts_with($notification->type, 'student_registration_') => 'entry',
+            str_starts_with($notification->type, 'subscription_') => 'subscription',
             str_starts_with($notification->type, 'training_schedule_') => 'training',
             str_starts_with($notification->type, 'student_attendance_'),
             str_starts_with($notification->type, 'employee_check_'),

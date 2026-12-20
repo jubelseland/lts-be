@@ -512,48 +512,64 @@
                     <div class="space-y-4">
                         <div class="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-sm space-y-4">
                             <div>
-                                <h3 class="text-base font-bold text-slate-900">{{ $ssb['homebase_name'] }}</h3>
-                                <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">{{ $ssb['homebase_address'] }}</p>
+                                @php
+                                    $homebaseHeading = preg_match('/^lokasi\s*\d*$/i', trim((string) $ssb['homebase_name'])) === 1
+                                        ? 'Alamat'
+                                        : $ssb['homebase_name'];
+                                @endphp
+                                <h3 class="text-base font-bold text-slate-900">{{ $homebaseHeading }}</h3>
+                                @if ($ssb['has_address'] ?? true)
+                                    <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">{{ $ssb['homebase_address'] }}</p>
+                                @endif
                             </div>
 
-                            {{-- Foto Homebase --}}
-                            <div class="relative h-36 w-full rounded-2xl overflow-hidden shadow-xs border border-slate-200">
-                                <img
-                                    src="{{ $ssb['homebase_image'] }}"
-                                    alt="{{ $ssb['homebase_name'] }}"
-                                    class="size-full object-cover"
-                                >
-                                <div class="absolute bottom-2 left-2 rounded-lg bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                                    Homebase Lapangan
+                            @php
+                                $hasLocationPoint = $ssb['has_location_point'] ?? true;
+                                $hasAddress = $ssb['has_address'] ?? true;
+                            @endphp
+
+                            @if ($hasLocationPoint)
+                                {{-- Google Maps Embed Frame --}}
+                                <div class="relative h-44 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                                    <iframe
+                                        src="{{ $ssb['google_maps_embed_url'] }}"
+                                        title="Peta lokasi {{ $ssb['homebase_name'] }}"
+                                        width="100%"
+                                        height="100%"
+                                        style="border:0;"
+                                        allowfullscreen=""
+                                        loading="lazy"
+                                        referrerpolicy="no-referrer-when-downgrade"
+                                        class="size-full"
+                                    ></iframe>
                                 </div>
-                            </div>
+                            @else
+                                <div class="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                                    <svg class="size-7 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                                    </svg>
+                                    <p class="text-sm font-bold text-slate-700">{{ $hasAddress ? 'Titik peta belum ditentukan' : 'Lokasi belum diisi' }}</p>
+                                    <p class="text-xs leading-relaxed text-slate-500">
+                                        {{ $hasAddress ? 'Akademi belum menandai titik lokasi di peta. Anda tetap dapat mencari alamatnya di Google Maps.' : 'Akademi belum melengkapi informasi lokasi latihan.' }}
+                                    </p>
+                                </div>
+                            @endif
 
-                            {{-- Google Maps Embed Frame --}}
-                            <div class="relative h-44 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-                                <iframe
-                                    src="{{ $ssb['google_maps_embed_url'] }}"
-                                    width="100%"
-                                    height="100%"
-                                    style="border:0;"
-                                    allowfullscreen=""
-                                    loading="lazy"
-                                    referrerpolicy="no-referrer-when-downgrade"
-                                    class="size-full"
-                                ></iframe>
-                            </div>
-
-                            <a
-                                href="{{ $ssb['google_maps_link'] }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 text-xs font-bold transition-colors"
-                            >
-                                <svg class="size-4 text-[#C91D2E]" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                                </svg>
-                                <span>Buka Rute di Google Maps</span>
-                            </a>
+                            @if ($hasLocationPoint || $hasAddress)
+                                <a
+                                    href="{{ $ssb['google_maps_link'] }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 text-xs font-bold transition-colors"
+                                >
+                                    <svg class="size-4 text-[#C91D2E]" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                                    </svg>
+                                    <span>{{ $hasLocationPoint ? 'Buka Rute di Google Maps' : 'Cari Alamat di Google Maps' }}</span>
+                                </a>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -844,7 +860,7 @@
                                         <p class="mt-1 text-sm leading-6 text-slate-500">Ulasan langsung terlihat setelah dikirim. Nama boleh dikosongkan.</p>
                                     </div>
 
-                                    <form method="POST" action="{{ request()->routeIs('tenant-portal.*') ? route('tenant-portal.reviews.store', ['subdomain' => $tenant->subdomain]) : route('ssb.reviews.store', ['slug' => $tenant->slug]) }}#ulasan" class="space-y-5">
+                                    <form method="POST" action="{{ route('ssb.reviews.store', ['slug' => $tenant->slug]) }}#ulasan" class="space-y-5">
                                         @csrf
 
                                         <fieldset>

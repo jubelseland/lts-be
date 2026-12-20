@@ -89,7 +89,7 @@ class AppPanelProvider extends PanelProvider
                 PanelsRenderHook::PAGE_START,
                 fn (): string => view('filament.ssb.tenant-impersonation-banner', [
                     'impersonation' => session(LtsTenantImpersonationService::SESSION_KEY),
-                    'operator' => auth('lts')->user(),
+                    'operator' => LtsTenantImpersonationService::operator(session(LtsTenantImpersonationService::SESSION_KEY)),
                 ])->render(),
             )
             ->renderHook(

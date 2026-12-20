@@ -12,6 +12,7 @@ use App\Models\Page;
 use App\Rules\ReservedCmsPageSlug;
 use App\Support\CmsSlugGenerator;
 use App\Support\RichEditorStorage;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -79,8 +80,8 @@ class PageResource extends CmsResource
                         Section::make('Jadwal tayang')
                             ->description('Halaman baru tersimpan sebagai draft. Terbitkan langsung atau isi jadwal untuk menayangkannya kemudian. SEO dibuat otomatis dari judul, ringkasan, dan isi halaman.')
                             ->schema([
-                                DateTimePicker::make('published_at')->label('Jadwal terbit')->seconds(false)->live()
-                                    ->helperText('Kosongkan untuk menerbitkan langsung saat tombol Terbitkan digunakan.'),
+                                DateTimePicker::make('published_at')->label('Jadwal terbit (WIB)')->seconds(false)->timezone(TenantTimezone::DEFAULT)->live()
+                                    ->helperText('Kosongkan untuk menerbitkan langsung saat tombol Terbitkan digunakan. Waktu dalam WIB.'),
                             ])->columns(1)->columnSpanFull(),
                     ]),
                 ]),
@@ -95,7 +96,7 @@ class PageResource extends CmsResource
             TextColumn::make('status')->badge()
                 ->formatStateUsing(fn (CmsPublicationStatus $state, Page $record): string => $state === CmsPublicationStatus::Published && $record->published_at?->isFuture() ? 'Terjadwal' : $state->getLabel())
                 ->color(fn (CmsPublicationStatus $state, Page $record): string => $state === CmsPublicationStatus::Published && $record->published_at?->isFuture() ? 'warning' : $state->getColor()),
-            TextColumn::make('published_at')->label('Jadwal terbit')->dateTime()->sortable(),
+            TextColumn::make('published_at')->label('Jadwal terbit (WIB)')->dateTime(timezone: TenantTimezone::DEFAULT)->sortable(),
         ])->filters([
             CmsTableFilters::publicationState(),
             CmsTableFilters::dateRange('published_between', 'published_at', 'Terbit'),

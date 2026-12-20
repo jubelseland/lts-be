@@ -1,5 +1,5 @@
 @php
-    use App\Models\Notification as SsbNotification;
+    use Illuminate\Database\Eloquent\Model;
     use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
     use Filament\Support\View\Components\BadgeComponent;
 
@@ -7,26 +7,30 @@
     $notificationCollection = $notifications->getCollection();
     $unreadNotificationsCount = $this->getUnreadNotificationsCount();
     $totalNotificationsCount = $this->getNotificationsCount();
-    $pollingInterval = session()->has(\App\Services\LtsTenantImpersonationService::SESSION_KEY)
-        ? null
-        : $this->getPollingInterval();
-    $notificationStates = $notificationCollection->mapWithKeys(function (SsbNotification $notification): array {
-        return [(string) $notification->getKey() => $this->getNotificationPayload($notification)];
-    })->all();
+    $pollingInterval = $this->getPanelPollingInterval();
+    $snapshot = [
+        'items' => $notificationCollection
+            ->map(fn (Model $notification): array => $this->getNotificationPayload($notification))
+            ->values()
+            ->all(),
+        'total' => $totalNotificationsCount,
+        'unread' => $unreadNotificationsCount,
+        'hasMore' => $notifications->hasMorePages(),
+    ];
 @endphp
 
 <div
     class="fi-no-database"
-    x-data="ssbNotificationPanel(
-        @js($notificationStates),
-        @js(csrf_token()),
-        @js($totalNotificationsCount),
-        @js($unreadNotificationsCount),
-        @js($notifications->hasMorePages())
-    )"
-    x-init="init()"
+    x-data="ssbNotificationPanel(@js(csrf_token()))"
     x-on:notifications-marked-all-as-read.window="markAllLocally()"
 >
+    {{-- Server data is merged through this element so that re-rendering keeps the open tab and loaded pages. --}}
+    <span
+        hidden
+        wire:key="ssb-notification-snapshot-{{ md5(json_encode($snapshot)) }}"
+        x-init="sync({{ \Illuminate\Support\Js::from($snapshot) }})"
+    ></span>
+
     <x-filament::modal
         aria-labelledby="database-notifications.heading"
         close-button
@@ -61,35 +65,21 @@
             <div class="ssb-notification-header ssb-notification-reference-header">
                 <div class="ssb-notification-reference-header__top">
                     <div class="ssb-notification-header__start">
-                        <h3 id="database-notifications.heading" class="fi-modal-heading">
-                            <span class="ssb-notification-header__label">Notifikasi</span>
-                            <span
-                                x-show="unreadCount > 0"
-                                x-text="unreadCount"
-                                {{
-                                    (new FilamentComponentAttributeBag)->color(BadgeComponent::class, 'gray')->class([
-                                        'fi-badge fi-size-xs',
-                                    ])
-                                }}
-                            ></span>
-                        </h3>
-                        <p class="ssb-notification-reference-header__subtitle">
-                            <span x-text="countLabel"></span>
-                        </p>
+                        <h3 id="database-notifications.heading" class="fi-modal-heading">Notifikasi</h3>
+                        <p class="ssb-notification-reference-header__subtitle" x-text="countLabel"></p>
                     </div>
 
-                    @if ($totalNotificationsCount > 0)
-                        <button
-                            type="button"
-                            x-on:click="askConfirmation('clear')"
-                            x-bind:disabled="busy"
-                            aria-label="Hapus semua notifikasi"
-                            title="Hapus semua"
-                            class="ssb-notification-header__delete"
-                        >
-                            <x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" />
-                        </button>
-                    @endif
+                    <button
+                        type="button"
+                        x-show="totalCount > 0"
+                        x-on:click="askConfirmation('clear')"
+                        x-bind:disabled="busy"
+                        aria-label="Hapus semua notifikasi"
+                        title="Hapus semua"
+                        class="ssb-notification-header__delete"
+                    >
+                        <x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" />
+                    </button>
                 </div>
 
                 <div class="ssb-notification-reference-header__tabs">
@@ -98,6 +88,7 @@
                             type="button"
                             x-on:click="setFilter('all')"
                             x-bind:class="filter === 'all' ? 'is-active' : ''"
+                            x-bind:aria-pressed="filter === 'all'"
                             class="ssb-notification-reference-tab"
                         >
                             Semua
@@ -106,6 +97,7 @@
                             type="button"
                             x-on:click="setFilter('unread')"
                             x-bind:class="filter === 'unread' ? 'is-active' : ''"
+                            x-bind:aria-pressed="filter === 'unread'"
                             class="ssb-notification-reference-tab"
                         >
                             Belum dibaca
@@ -117,19 +109,16 @@
                         </button>
                     </nav>
 
-                    <div class="ssb-notification-header__actions">
-                        @if ($unreadNotificationsCount > 0)
-                            <button
-                                type="button"
-                                x-on:click="askConfirmation('read-all')"
-                                x-bind:disabled="busy"
-                                class="ssb-notification-reference-read-all"
-                            >
-                                <x-filament::icon icon="heroicon-o-check" class="h-3.5 w-3.5" />
-                                Tandai semua dibaca
-                            </button>
-                        @endif
-                    </div>
+                    <button
+                        type="button"
+                        x-show="unreadCount > 0"
+                        x-on:click="askConfirmation('read-all')"
+                        x-bind:disabled="busy"
+                        class="ssb-notification-reference-read-all"
+                    >
+                        <x-filament::icon icon="heroicon-o-check" class="h-3.5 w-3.5" />
+                        Tandai semua dibaca
+                    </button>
                 </div>
             </div>
         </x-slot>
@@ -148,6 +137,9 @@
                     x-bind:aria-hidden="item.gone ? 'true' : 'false'"
                     x-bind:style="itemStyle(item)"
                 >
+                    <p x-show="startsGroup(item)" x-text="item.group" class="ssb-notification-reference-group"></p>
+
+                    <div class="ssb-notification-reference-swipe-area">
                     <div
                         class="ssb-notification-reference-swipe ssb-notification-reference-swipe--delete"
                         x-bind:style="swipeStyle(item, 'delete')"
@@ -180,8 +172,8 @@
                         x-on:pointerup="pointerUp($event, item.id)"
                         x-on:pointercancel="pointerCancel(item.id)"
                         x-on:click.stop="handleClick($event, item.id)"
-                        x-on:keydown.enter.prevent="open(item.id)"
-                        x-on:keydown.space.prevent="open(item.id)"
+                        x-on:keydown.enter.prevent="openNotification(item.id)"
+                        x-on:keydown.space.prevent="openNotification(item.id)"
                         x-on:keydown.delete.prevent="remove(item.id, $el.offsetWidth)"
                         x-bind:class="item.read ? 'is-read' : 'is-unread'"
                         x-bind:style="cardStyle(item)"
@@ -218,6 +210,21 @@
                             <span x-show="item.icon === 'achievement'" x-cloak>
                                 <x-filament::icon icon="heroicon-o-trophy" class="h-5 w-5" />
                             </span>
+                            <span x-show="item.icon === 'entry'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-clipboard-document-list" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'match'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-flag" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'application'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-building-office-2" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'subscription'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-cube" class="h-5 w-5" />
+                            </span>
+                            <span x-show="item.icon === 'withdrawal'" x-cloak>
+                                <x-filament::icon icon="heroicon-o-arrow-up-tray" class="h-5 w-5" />
+                            </span>
                             <span x-show="item.icon === 'default'" x-cloak>
                                 <x-filament::icon icon="heroicon-o-bell" class="h-5 w-5" />
                             </span>
@@ -230,11 +237,37 @@
                                 x-text="item.body"
                                 class="ssb-notification-reference-body"
                             ></p>
-                            <p class="ssb-notification-reference-date" x-text="item.date"></p>
+                            <p class="ssb-notification-reference-meta">
+                                <span class="ssb-notification-reference-category" x-text="item.category"></span>
+                                <span class="ssb-notification-reference-date" x-text="item.date"></span>
+                            </p>
                         </div>
 
                         <span x-show="! item.read" class="ssb-notification-reference-unread-dot"></span>
                     </a>
+
+                    <div class="ssb-notification-reference-actions">
+                        <button
+                            type="button"
+                            x-show="! item.read"
+                            x-on:click="markAsRead(item.id)"
+                            aria-label="Tandai dibaca"
+                            title="Tandai dibaca"
+                            class="ssb-notification-reference-action"
+                        >
+                            <x-filament::icon icon="heroicon-o-check" class="h-4 w-4" />
+                        </button>
+                        <button
+                            type="button"
+                            x-on:click="remove(item.id, $el.closest('.ssb-notification-reference-swipe-area').offsetWidth)"
+                            aria-label="Hapus notifikasi"
+                            title="Hapus"
+                            class="ssb-notification-reference-action ssb-notification-reference-action--delete"
+                        >
+                            <x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" />
+                        </button>
+                    </div>
+                    </div>
                 </div>
             </template>
 
@@ -263,8 +296,11 @@
                 <div class="ssb-notification-reference-empty__icon">
                     <x-filament::icon icon="heroicon-o-bell-slash" class="h-8 w-8" />
                 </div>
-                <p class="ssb-notification-reference-empty__title">Tidak ada notifikasi</p>
-                <p class="ssb-notification-reference-empty__body">Semua sudah beres, santai dulu.</p>
+                <p
+                    class="ssb-notification-reference-empty__title"
+                    x-text="filter === 'unread' ? 'Semua sudah dibaca' : 'Belum ada notifikasi'"
+                ></p>
+                <p class="ssb-notification-reference-empty__body">{{ $this->getEmptyStateDescription() }}</p>
             </div>
         </div>
 
@@ -303,15 +339,15 @@
 
 @script
     <script>
-        Alpine.data('ssbNotificationPanel', (initialItems, csrfToken, totalCount, unreadCount, hasMore) => ({
-            items: initialItems,
+        Alpine.data('ssbNotificationPanel', (csrfToken) => ({
+            items: {},
             csrfToken,
             filter: 'all',
             nextPage: 2,
-            totalCount,
-            filteredTotal: totalCount,
-            unreadCount,
-            hasMore,
+            totalCount: 0,
+            filteredTotal: 0,
+            unreadCount: 0,
+            hasMore: false,
             threshold: 90,
             maxDrag: 130,
             busy: false,
@@ -330,11 +366,11 @@
             },
 
             get countLabel() {
-                if (this.filter === 'unread') {
-                    return this.visibleCount + ' dari ' + this.filteredTotal + ' belum dibaca'
+                if (this.unreadCount > 0) {
+                    return this.unreadCount + ' belum dibaca dari ' + this.totalCount
                 }
 
-                return this.visibleCount + ' dari ' + this.totalCount + ' notifikasi'
+                return this.totalCount > 0 ? 'Semua sudah dibaca' : 'Tidak ada notifikasi'
             },
 
             init() {
@@ -367,7 +403,40 @@
             },
 
             visibleItems() {
-                return Object.values(this.items).filter((item) => this.filter === 'all' || ! item.read)
+                return Object.values(this.items)
+                    .filter((item) => this.filter === 'all' || ! item.read)
+                    .sort((first, second) => second.timestamp - first.timestamp)
+            },
+
+            sync(snapshot) {
+                const oldest = snapshot.items[snapshot.items.length - 1]?.timestamp
+                const next = {}
+
+                Object.values(this.items).forEach((item) => {
+                    if (snapshot.hasMore && item.timestamp <= oldest) {
+                        next[item.id] = item
+                    }
+                })
+
+                snapshot.items.forEach((item) => {
+                    const { x, dragging, moved, gone, ...fresh } = item
+
+                    next[item.id] = this.items[item.id] ? Object.assign(this.items[item.id], fresh) : item
+                })
+
+                this.items = next
+                this.totalCount = snapshot.total
+                this.unreadCount = snapshot.unread
+                this.filteredTotal = this.filter === 'unread' ? snapshot.unread : snapshot.total
+                this.hasMore = this.visibleItems().length < this.filteredTotal
+                this.$nextTick(() => this.loadIfNeeded())
+            },
+
+            startsGroup(item) {
+                const items = this.visibleItems().filter((entry) => ! entry.gone)
+                const index = items.findIndex((entry) => entry.id === item.id)
+
+                return index === 0 || (index > 0 && items[index - 1].group !== item.group)
             },
 
             setFilter(filter) {
@@ -494,7 +563,7 @@
                 return response
             },
 
-            async open(id) {
+            async openNotification(id) {
                 const item = this.items[id]
 
                 if (item === undefined || this.busy) {
@@ -533,6 +602,12 @@
 
                     return
                 }
+
+                // Without a server route that marks it on open, mark it here before leaving the page.
+                if (item && ! item.openUrl && ! event.ctrlKey && ! event.metaKey && ! event.shiftKey) {
+                    event.preventDefault()
+                    void this.openNotification(id)
+                }
             },
 
             async readItem(item) {
@@ -540,7 +615,12 @@
                     return
                 }
 
-                await this.request('PATCH', item.markReadUrl)
+                if (item.markReadUrl) {
+                    await this.request('PATCH', item.markReadUrl)
+                } else {
+                    await this.$wire.markNotificationAsRead(item.id)
+                }
+
                 item.read = true
                 this.unreadCount = Math.max(0, this.unreadCount - 1)
 
@@ -586,7 +666,12 @@
                 item.dragging = false
 
                 try {
-                    await this.request('DELETE', item.deleteUrl)
+                    if (item.deleteUrl) {
+                        await this.request('DELETE', item.deleteUrl)
+                    } else {
+                        await this.$wire.removeNotification(id)
+                    }
+
                     item.gone = true
                     this.totalCount = Math.max(0, this.totalCount - 1)
                     this.filteredTotal = Math.max(0, this.filteredTotal - 1)
@@ -688,7 +773,7 @@
             itemStyle(item) {
                 return item.gone
                     ? 'max-height: 0; opacity: 0; overflow: hidden;'
-                    : 'max-height: 12rem; opacity: 1;'
+                    : 'max-height: 20rem; opacity: 1;'
             },
 
             cardStyle(item) {

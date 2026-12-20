@@ -39,6 +39,12 @@ class Gallery extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Gallery $gallery): void {
+            if ($gallery->status === CmsPublicationStatus::Published && $gallery->published_at === null) {
+                $gallery->published_at = now()->toImmutable();
+            }
+        });
+
         static::deleting(function (Gallery $gallery): void {
             $gallery->items()->get()->each(fn (GalleryItem $item): ?bool => $item->delete());
         });

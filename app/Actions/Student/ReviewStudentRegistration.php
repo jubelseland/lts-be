@@ -107,7 +107,7 @@ final class ReviewStudentRegistration
             ->firstOrFail();
 
         for ($attempt = 0; $attempt < 20; $attempt++) {
-            $username = $this->usernameGenerator->generateFromBirthDate($tenantId, $student->birth_date);
+            $username = $this->usernameGenerator->generate($tenantId, $student->name);
 
             try {
                 $account = DB::transaction(fn (): User => User::query()->create([

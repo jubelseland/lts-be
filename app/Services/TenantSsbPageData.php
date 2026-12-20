@@ -6,6 +6,7 @@ use App\Models\Gallery;
 use App\Models\Squad;
 use App\Models\Tenant;
 use App\Models\TenantCmsProfile;
+use App\Models\TenantLocation;
 use App\Models\Tournament;
 use App\Models\TrainingScheduleTemplate;
 use App\Support\DocumentStorage;
@@ -33,9 +34,8 @@ final class TenantSsbPageData
         $quotaRemaining = $registrationQuota['remaining'];
         $quotaPercentage = $quota > 0 ? min(100, (int) round(($quotaApplicants / $quota) * 100)) : 0;
         $deadline = $profile?->registration_deadline;
-        $daysUntilDeadline = $deadline === null ? null : now()->startOfDay()->diffInDays($deadline->startOfDay(), false);
-        $registrationIsOpen = (bool) $profile?->registration_open
-            && ($deadline === null || $deadline->isToday() || $deadline->isFuture())
+        $daysUntilDeadline = $profile?->daysUntilDeadline($tenant);
+        $registrationIsOpen = (bool) $profile?->isRegistrationWindowOpen($tenant)
             && ! $registrationQuota['is_full'];
         $reviewSummary = $tenant->reviews()
             ->selectRaw('COUNT(*) AS review_count, AVG(rating) AS average_rating')
@@ -51,7 +51,7 @@ final class TenantSsbPageData
 
         return [
             'slug' => $tenant->slug,
-            'portal_url' => route('tenant-portal.show', ['subdomain' => $tenant->subdomain]),
+            'portal_url' => route('ssb.detail', ['slug' => $tenant->slug]),
             'name' => $tenant->name,
             'short_name' => $tenant->short_name ?: $tenant->name,
             'tagline' => $tenant->official_nickname ?: 'Pembinaan sepak bola usia dini',
@@ -70,15 +70,21 @@ final class TenantSsbPageData
                 ? ImageStorage::publicUrl($profile->homebase_image_path)
                 : asset('images/lts/lapangan-1.jpeg'),
             'logo' => TenantLogoStorage::url($tenant->logo_path) ?: asset('images/landing/bb-logo.png'),
-            'google_maps_embed_url' => $location?->maps_embed_url ?: $this->mapsEmbedUrl($address),
-            'google_maps_link' => $address ? 'https://maps.google.com/?q=' . urlencode($address) : 'https://maps.google.com',
+            'has_location_point' => $this->hasLocationPoint($location),
+            'has_address' => filled($address),
+            'google_maps_embed_url' => $this->mapsEmbedUrl($location, $address),
+            'google_maps_link' => $this->mapsLink($location, $address),
             'description' => $tenant->description ?: 'Informasi program pembinaan tersedia melalui akademi.',
             'vision' => $profile?->vision ?? '',
             'missions' => collect($profile?->missions ?? [])->pluck('text')->filter()->values()->all(),
             'curriculum' => $profile?->curriculum ?? '',
             'curriculum_description' => $profile?->curriculum_description ?? '',
             'coach_count' => $this->coachCount($tenant),
-            'facilities' => $profile?->facilities ?? [],
+            'facilities' => collect($profile?->facilities ?? [])
+                ->filter(fn (mixed $facility): bool => is_array($facility) && filled($facility['name'] ?? null))
+                ->map(fn (array $facility): array => ['name' => $facility['name'], 'desc' => $facility['desc'] ?? ''])
+                ->values()
+                ->all(),
             'registration' => [
                 'status' => $registrationQuota['is_full']
                     ? 'Kuota pendaftaran penuh'
@@ -89,7 +95,11 @@ final class TenantSsbPageData
                 'quota_available' => $quotaRemaining !== null ? 'Sisa ' . $quotaRemaining . ' Slot' : 'Kuota belum ditentukan',
                 'quota_percentage' => $quotaPercentage,
                 'deadline_date' => $deadline?->locale('id')->translatedFormat('d F Y') ?? 'Belum ditentukan',
-                'deadline_badge' => $daysUntilDeadline !== null && $daysUntilDeadline >= 0 ? $daysUntilDeadline . ' Hari Lagi' : 'Informasi pendaftaran',
+                'deadline_badge' => match (true) {
+                    $daysUntilDeadline === null || $daysUntilDeadline < 0 => 'Informasi pendaftaran',
+                    $daysUntilDeadline === 0 => 'Hari Terakhir',
+                    default => $daysUntilDeadline . ' Hari Lagi',
+                },
                 'age_groups' => $profile?->registration_age_groups ?: $this->ageGroups($tenant),
                 'note' => $profile?->registration_note ?? '',
                 'cta_title' => $profile?->registration_cta_title ?? '',
@@ -97,9 +107,6 @@ final class TenantSsbPageData
             ],
             'official_leagues' => $this->tournaments($tenant),
             'homebase_name' => $location?->name ?: $tenant->name,
-            'homebase_image' => $profile?->homebase_image_path
-                ? ImageStorage::publicUrl($profile->homebase_image_path)
-                : asset('images/lts/lapangan-1.jpeg'),
             'homebase_address' => $address ?: 'Informasi lokasi belum tersedia',
             'schedules' => $this->schedules($tenant),
             'pricing' => [
@@ -231,8 +238,31 @@ final class TenantSsbPageData
             ->implode(', ') ?: 'Informasi kelompok usia belum tersedia';
     }
 
-    private function mapsEmbedUrl(?string $address): string
+    private function mapsLink(?TenantLocation $location, ?string $address): string
     {
+        if ($location?->maps_latitude !== null && $location?->maps_longitude !== null) {
+            return 'https://www.google.com/maps/search/?api=1&query=' . $location->maps_latitude . ',' . $location->maps_longitude;
+        }
+
+        return $address ? 'https://maps.google.com/?q=' . urlencode($address) : 'https://maps.google.com';
+    }
+
+    private function hasLocationPoint(?TenantLocation $location): bool
+    {
+        return filled($location?->maps_embed_url)
+            || ($location?->maps_latitude !== null && $location?->maps_longitude !== null);
+    }
+
+    private function mapsEmbedUrl(?TenantLocation $location, ?string $address): string
+    {
+        if (filled($location?->maps_embed_url)) {
+            return $location->maps_embed_url;
+        }
+
+        if ($location?->maps_latitude !== null && $location?->maps_longitude !== null) {
+            return "https://maps.google.com/maps?q={$location->maps_latitude},{$location->maps_longitude}&z=16&output=embed";
+        }
+
         return 'https://maps.google.com/maps?q=' . urlencode($address ?: 'Indonesia') . '&t=&z=15&ie=UTF8&iwloc=&output=embed';
     }
 

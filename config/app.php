@@ -9,6 +9,8 @@ return [
     'locale' => env('APP_LOCALE', 'id'),
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'id'),
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
+
+    'validate_email_dns' => (bool) env('VALIDATE_EMAIL_DNS', true),
     'cipher' => 'AES-256-CBC',
     'key' => env('APP_KEY'),
     'previous_keys' => [

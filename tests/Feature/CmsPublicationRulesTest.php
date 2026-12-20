@@ -3,13 +3,13 @@
 use App\Enums\CmsPublicationStatus;
 use App\Filament\Lts\Resources\Cms\NewsArticles\Pages\CreateNewsArticle;
 use App\Models\Banner;
+use App\Models\EcosystemPartner;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\NewsCategory;
 use App\Models\Page;
-use App\Models\Sponsor;
 use App\Rules\ReservedCmsPageSlug;
 use App\Services\CmsEditorialWorkflow;
 use App\Services\LtsAuthorizationSynchronizer;
@@ -134,14 +134,14 @@ test('CMS editorial workflow rejects incomplete content and requires LTS permiss
         ->toThrow(HttpException::class);
 });
 
-test('banner and sponsor visibility respects active state and scheduled boundaries', function (): void {
+test('banner and ecosystem partner visibility respects active state and scheduled boundaries', function (): void {
     $visible = Banner::factory()->create(['starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
     $future = Banner::factory()->create(['starts_at' => now()->addHour()]);
-    $inactive = Sponsor::factory()->create(['is_active' => false]);
-    $activeSponsor = Sponsor::factory()->create();
+    $inactive = EcosystemPartner::factory()->create(['is_active' => false]);
+    $activePartner = EcosystemPartner::factory()->create();
 
     expect(Banner::query()->visible()->pluck('id')->all())->toContain($visible->getKey())->not->toContain($future->getKey())
-        ->and(Sponsor::query()->visible()->pluck('id')->all())->toContain($activeSponsor->getKey())->not->toContain($inactive->getKey());
+        ->and(EcosystemPartner::query()->visible()->pluck('id')->all())->toContain($activePartner->getKey())->not->toContain($inactive->getKey());
 });
 
 test('CMS image uploads use the explicit public disk, size cap, and safe raster MIME allow-list', function (): void {
@@ -175,7 +175,7 @@ test('LTS Super Admin can render each CMS creation form', function (): void {
     $this->get('/lts/cms/news-articles/create')->assertOk();
     $this->get('/lts/cms/pages/create')->assertOk();
     $this->get('/lts/cms/banners/create')->assertOk();
-    $this->get('/lts/cms/sponsors/create')->assertOk();
+    $this->get('/lts/cms/ecosystem-partners/create')->assertOk();
     $this->get('/lts/cms/news-categories/create')->assertOk();
 
 });

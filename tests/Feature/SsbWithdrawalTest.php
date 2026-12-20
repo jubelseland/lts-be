@@ -187,9 +187,13 @@ it('holds the amount from the wallet the moment a withdrawal is requested', func
     $admin = wdAdmin($this->tenant);
     wdFundWallet($this->tenant, 500_000);
     wdPayoutAccount($this->tenant);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 200_000);
     $entry = SsbWalletEntry::query()->where('direction', 'debit')->firstOrFail();
+
+    expect($platformAdmin->notifications()->sole()->data['title'])->toBe('Penarikan dana menunggu transfer')
+        ->and($platformAdmin->notifications()->sole()->data['actions'][0]['url'])->toBe('/platform/ssb-withdrawals?tab=requested');
 
     expect($withdrawal->status)->toBe('requested')
         ->and($withdrawal->amount)->toBe(200_000)
@@ -239,8 +243,10 @@ it('returns the held amount when the SSB cancels', function (): void {
     wdFundWallet($this->tenant, 500_000);
     wdPayoutAccount($this->tenant);
     $withdrawal = app(SsbWithdrawalService::class)->request($admin, 200_000);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $cancelled = app(SsbWithdrawalService::class)->cancel($admin, $withdrawal);
+    expect($platformAdmin->notifications()->sole()->data['title'])->toBe('Penarikan dana dibatalkan SSB');
 
     expect($cancelled->status)->toBe('cancelled')
         ->and(app(SsbWalletLedger::class)->balanceFor((string) $this->tenant->id))->toBe(500_000)
@@ -923,7 +929,7 @@ it('splits wallet transactions and payment settings into ordered Platform sideba
             $group->getLabel() => collect($group->getItems())->map(fn (NavigationItem $item): string => $item->getLabel())->all(),
         ]);
 
-    expect($groups->keys()->all())->toBe(['Dompet & Transaksi', 'Pengaturan Pembayaran', 'Operasional Platform'])
+    expect($groups->keys()->all())->toBe(['Kelola SSB', 'Dompet & Transaksi', 'Pengaturan Pembayaran', 'Operasional Platform'])
         ->and($groups['Dompet & Transaksi'])->toBe([
             'Rekonsiliasi Dompet',
             'Tagihan Siswa',

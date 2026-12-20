@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Enums\CompetitionPaymentMethod;
 use App\Enums\CompetitionPaymentStatus;
 use App\Enums\CompetitionStatus;
@@ -205,6 +206,7 @@ it('verifies a QRIS proof against the principal and reports gross, MDR, platform
 
     $verified = app(CompetitionFinanceService::class)->verifyPaymentProof($payment, feeTestLtsFinanceActor());
     $competition = $entry->category->competition;
+    expect(Notification::query()->where('user_id', $user->id)->where('type', 'competition_payment_verified')->exists())->toBeTrue();
     $summary = app(CompetitionFinanceService::class)->feeSummary($competition);
 
     expect($verified->status)->toBe(CompetitionPaymentStatus::Verified)
@@ -232,6 +234,17 @@ it('leaves fee totals out for rejected, pending and voided payments', function (
     $finance->voidPayment($verified, 'Dana tidak masuk mutasi.', $actor);
 
     expect($finance->feeSummary($competition)['gross_received'])->toBe(0);
+});
+
+it('tells the SSB why its competition payment proof was rejected', function (): void {
+    [$user, , $invoice] = feeTestInvoice();
+    $payment = feeTestSubmitProof($invoice, $user);
+
+    app(CompetitionFinanceService::class)->rejectPaymentProof($payment, 'Nominal kurang.', feeTestLtsFinanceActor());
+
+    $notification = Notification::query()->where('user_id', $user->id)->where('type', 'competition_payment_rejected')->sole();
+
+    expect($notification->message_id)->toContain('Nominal kurang.');
 });
 
 it('lets the owning SSB admin open its own proof but no other SSB', function (): void {
@@ -443,4 +456,26 @@ it('renders the Platform competition payments screen with cards, tabs and inline
         ->assertSee('Fee platform terutang')
         ->assertSeeInOrder(['Atur ulang filter', 'Periode bayar', 'Bukti ditolak petugas LTS'])
         ->assertDontSee('Terapkan filter');
+});
+
+test('an uploaded payment proof notifies the LTS finance staff', function (): void {
+    Storage::fake('s3');
+    $finance = LtsUser::factory()->create(['is_active' => true]);
+    $role = LtsRole::factory()->create();
+    $role->permissions()->attach(LtsPermission::query()->firstOrCreate(
+        ['key' => 'competition-finance.manage'],
+        ['label' => 'competition-finance.manage', 'permission_group' => 'test', 'description' => 'test'],
+    ));
+    $finance->roles()->attach($role);
+    [$user, , $invoice] = feeTestInvoice();
+
+    feeTestSubmitProof($invoice, $user, CompetitionPaymentMethod::BankTransfer);
+
+    $data = $finance->notifications()->sole()->data;
+
+    expect($data['title'])->toBe('Bukti pembayaran menunggu verifikasi')
+        ->and($data['body'])->toContain($invoice->invoice_number)
+        ->and($data['status'])->toBe('warning')
+        ->and($data['viewData']['category'])->toBe('payment')
+        ->and($data['actions'][0]['url'])->toContain($invoice->getKey());
 });

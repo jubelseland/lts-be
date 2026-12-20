@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Cms\Tables;
 
 use App\Enums\CmsPublicationStatus;
+use App\Support\TenantTimezone;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -44,8 +45,8 @@ class CmsTableFilters
                 DatePicker::make('until')->label($label . ' sampai')->native(false),
             ])
             ->query(fn (Builder $query, array $data): Builder => $query
-                ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '>=', $date))
-                ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '<=', $date)))
+                ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '>=', Carbon::parse($date, TenantTimezone::DEFAULT)->startOfDay()->utc()))
+                ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '<=', Carbon::parse($date, TenantTimezone::DEFAULT)->endOfDay()->utc())))
             ->indicateUsing(function (array $data) use ($label): array {
                 $indicators = [];
 

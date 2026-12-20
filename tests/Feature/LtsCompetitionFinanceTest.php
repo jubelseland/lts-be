@@ -1,8 +1,8 @@
 <?php
 
+use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -45,21 +45,18 @@ function approvedFinanceEntry(
 ): CompetitionEntry {
     $competition ??= financeCompetitionInRegistration();
     $category ??= CompetitionCategory::factory()->for($competition)->create(['registration_fee' => $registrationFee]);
-    $entry = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create();
-    $lifecycle = app(CompetitionEntryLifecycleService::class);
-    $actor = LtsUser::factory()->create();
+    $entry = competitionEntryDraft($competition, $category);
+    DB::table('competition_entries')->where('id', $entry->getKey())->update(['status' => CompetitionEntryStatus::Approved->value]);
 
-    $lifecycle->submit($entry);
-    $lifecycle->startReview($entry);
-
-    return $lifecycle->approve($entry, $actor);
+    return $entry->refresh();
 }
 
 function financeCompetitionInRegistration(): Competition
 {
     $competition = Competition::factory()->create();
+    DB::table('competitions')->where('id', $competition->getKey())->update(['status' => CompetitionStatus::Registration->value]);
 
-    return app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+    return $competition->refresh();
 }
 
 test('only approved entries can be invoiced and invoice amount snapshots the category fee', function (): void {
@@ -81,7 +78,7 @@ test('non-approved and zero-fee entries cannot receive an invoice', function ():
     $actor = financeActor();
     $competition = financeCompetitionInRegistration();
     $category = CompetitionCategory::factory()->for($competition)->create(['registration_fee' => 0]);
-    $draft = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create();
+    $draft = competitionEntryDraft($competition, $category);
 
     expect(fn () => app(CompetitionFinanceService::class)->issueInvoice($draft, $actor))
         ->toThrow(ValidationException::class);
@@ -156,7 +153,7 @@ test('finance mutations reject users without the existing manage permission', fu
 test('finance screens use existing LTS view and manage permissions and stay inside the LTS panel', function (): void {
     $viewer = financeActor(['competition-finance.view']);
     $this->actingAs($viewer, 'lts');
-    $this->get('/lts/competition-finance')->assertOk();
+    $this->get('/lts/finance/expenses/competition-expenses')->assertOk();
     $this->get('/lts/finance/invoices/competition-invoices')->assertOk();
     $this->get('/lts/finance/invoices/competition-invoices/create')->assertForbidden();
 });
@@ -232,7 +229,7 @@ test('entry submission notifies active entries managers but excludes the submitt
     $inactive = LtsUser::factory()->inactive()->create();
     $competition = financeCompetitionInRegistration();
     $category = CompetitionCategory::factory()->for($competition)->create(['registration_fee' => null]);
-    $entry = app(CompetitionEntryLifecycleService::class)->createDraft($competition, $category, Club::factory()->create(), 'Falcons U12');
+    $entry = competitionEntryDraft($competition, $category, 'Falcons U12');
     $recipientCountBefore = $recipient->notifications()->count();
     $unrelatedCountBefore = $unrelated->notifications()->count();
     $tenantNotificationCountBefore = DB::table('notifications')->count();
@@ -252,7 +249,7 @@ test('ending a live match notifies results managers after transition and exclude
     $competition = financeCompetitionInRegistration();
     $category = CompetitionCategory::factory()->for($competition)->create();
     $home = approvedFinanceEntry(1_000_000, $competition, $category);
-    $away = app(CompetitionEntryLifecycleService::class)->createDraft($competition, $category, Club::factory()->create(), 'Away U12');
+    $away = competitionEntryDraft($competition, $category, 'Away U12');
     $lifecycle = app(CompetitionEntryLifecycleService::class);
     $lifecycle->submit($away);
     $lifecycle->startReview($away);

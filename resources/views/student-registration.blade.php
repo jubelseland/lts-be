@@ -6,8 +6,8 @@
 
 @section('content')
     @php($tenantLogoUrl = \App\Support\TenantLogoStorage::url($tenant->logo_path))
-    @php($tenantProfileUrl = request()->routeIs('tenant-portal.*') ? route('tenant-portal.show', ['subdomain' => $tenant->subdomain]) : route('ssb.detail', ['slug' => $tenant->slug]))
-    @php($registrationFormAction = request()->routeIs('tenant-portal.*') ? route('tenant-portal.registration.store', ['subdomain' => $tenant->subdomain]) : route('ssb.registration.store', ['slug' => $tenant->slug]))
+    @php($tenantProfileUrl = route('ssb.detail', ['slug' => $tenant->slug]))
+    @php($registrationFormAction = route('ssb.registration.store', ['slug' => $tenant->slug]))
     <x-marketing.header />
 
     <main id="main-content" class="student-registration-page min-h-screen bg-[#F3F4F6]">
@@ -30,7 +30,7 @@
                         </span>
                         <h1 class="mt-5 font-serif text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">Daftarkan calon pemain</h1>
                         <p class="mt-4 max-w-2xl text-base leading-7 text-slate-200 sm:text-lg">
-                            Isi data calon siswa dan orang tua/wali. Tim {{ $tenant->name }} akan meninjau pendaftaran dan menghubungi Anda untuk tindak lanjut.
+                            Isi data calon siswa dan orang tua/wali. Tim {{ $tenant->name }} akan meninjau pendaftaran dan mengonfirmasinya lewat WhatsApp ke nomor yang Anda isi.
                         </p>
                     </div>
 
@@ -80,30 +80,30 @@
                                 <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-8">
                                     <div class="sm:col-span-2">
                                         <label for="name" class="mb-2 block text-sm font-bold text-slate-800">Nama lengkap siswa <span class="text-red-600">*</span></label>
-                                        <input id="name" name="name" value="{{ old('name') }}" autocomplete="name" required maxlength="150" class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Nama sesuai akta atau kartu keluarga" @error('name') aria-invalid="true" @enderror>
-                                        @error('name')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        <input id="name" name="name" value="{{ old('name') }}" autocomplete="name" required minlength="3" maxlength="150" class="min-h-12 w-full rounded-xl border {{ $errors->has('name') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Nama sesuai akta atau kartu keluarga" @error('name') aria-invalid="true" aria-describedby="name-error" @enderror>
+                                        @error('name')<p id="name-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div>
                                         <label for="birth_date" class="mb-2 block text-sm font-bold text-slate-800">Tanggal lahir <span class="text-red-600">*</span></label>
-                                        <input id="birth_date" name="birth_date" type="date" value="{{ old('birth_date') }}" max="{{ now()->toDateString() }}" required class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('birth_date') aria-invalid="true" @enderror>
-                                        @error('birth_date')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        <input id="birth_date" name="birth_date" type="date" value="{{ old('birth_date') }}" min="{{ now()->subYears(30)->addDay()->toDateString() }}" max="{{ now()->subDay()->toDateString() }}" required class="min-h-12 w-full rounded-xl border {{ $errors->has('birth_date') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('birth_date') aria-invalid="true" aria-describedby="birth_date-error" @enderror>
+                                        @error('birth_date')<p id="birth_date-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div>
                                         <label for="gender" class="mb-2 block text-sm font-bold text-slate-800">Jenis kelamin <span class="text-red-600">*</span></label>
-                                        <select id="gender" name="gender" required class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('gender') aria-invalid="true" @enderror>
+                                        <select id="gender" name="gender" required class="min-h-12 w-full rounded-xl border {{ $errors->has('gender') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('gender') aria-invalid="true" aria-describedby="gender-error" @enderror>
                                             <option value="">Pilih jenis kelamin</option>
                                             <option value="male" @selected(old('gender') === 'male')>Laki-laki</option>
                                             <option value="female" @selected(old('gender') === 'female')>Perempuan</option>
                                         </select>
-                                        @error('gender')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        @error('gender')<p id="gender-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div class="sm:col-span-2">
                                         <label for="address" class="mb-2 block text-sm font-bold text-slate-800">Alamat domisili <span class="font-medium text-slate-500">(opsional)</span></label>
-                                        <textarea id="address" name="address" rows="3" maxlength="2000" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Alamat tempat tinggal siswa">{{ old('address') }}</textarea>
-                                        @error('address')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        <textarea id="address" name="address" rows="3" maxlength="2000" class="w-full rounded-xl border {{ $errors->has('address') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Alamat tempat tinggal siswa">{{ old('address') }}</textarea>
+                                        @error('address')<p id="address-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
                                 </div>
                             </section>
@@ -114,40 +114,41 @@
                                         <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#293B91] text-sm font-extrabold text-white">02</span>
                                         <div>
                                             <h2 id="guardian-details-heading" class="text-lg font-extrabold text-slate-900 sm:text-xl">Kontak orang tua atau wali</h2>
-                                            <p class="mt-1 text-sm leading-6 text-slate-500">Akademi menghubungi wali untuk tindak lanjut seleksi.</p>
+                                            <p class="mt-1 text-sm leading-6 text-slate-500">Akademi mengonfirmasi pendaftaran lewat WhatsApp ke nomor wali.</p>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-8">
                                     <div>
                                         <label for="guardian_name" class="mb-2 block text-sm font-bold text-slate-800">Nama orang tua/wali <span class="text-red-600">*</span></label>
-                                        <input id="guardian_name" name="guardian_name" value="{{ old('guardian_name') }}" autocomplete="name" required maxlength="150" class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Nama lengkap wali" @error('guardian_name') aria-invalid="true" @enderror>
-                                        @error('guardian_name')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        <input id="guardian_name" name="guardian_name" value="{{ old('guardian_name') }}" autocomplete="name" required minlength="3" maxlength="150" class="min-h-12 w-full rounded-xl border {{ $errors->has('guardian_name') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Nama lengkap wali" @error('guardian_name') aria-invalid="true" aria-describedby="guardian_name-error" @enderror>
+                                        @error('guardian_name')<p id="guardian_name-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div>
                                         <label for="guardian_relation" class="mb-2 block text-sm font-bold text-slate-800">Hubungan dengan siswa <span class="text-red-600">*</span></label>
-                                        <select id="guardian_relation" name="guardian_relation" required class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('guardian_relation') aria-invalid="true" @enderror>
+                                        <select id="guardian_relation" name="guardian_relation" required class="min-h-12 w-full rounded-xl border {{ $errors->has('guardian_relation') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" @error('guardian_relation') aria-invalid="true" aria-describedby="guardian_relation-error" @enderror>
                                             <option value="">Pilih hubungan</option>
                                             <option value="father" @selected(old('guardian_relation') === 'father')>Ayah</option>
                                             <option value="mother" @selected(old('guardian_relation') === 'mother')>Ibu</option>
                                             <option value="guardian" @selected(old('guardian_relation') === 'guardian')>Wali</option>
                                             <option value="other" @selected(old('guardian_relation') === 'other')>Lainnya</option>
                                         </select>
-                                        @error('guardian_relation')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        @error('guardian_relation')<p id="guardian_relation-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div>
                                         <label for="guardian_phone" class="mb-2 block text-sm font-bold text-slate-800">Nomor WhatsApp aktif <span class="text-red-600">*</span></label>
-                                        <input id="guardian_phone" name="guardian_phone" type="tel" value="{{ old('guardian_phone') }}" autocomplete="tel" required maxlength="30" class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Contoh: 081234567890" @error('guardian_phone') aria-invalid="true" @enderror>
-                                        @error('guardian_phone')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        <input id="guardian_phone" name="guardian_phone" type="tel" inputmode="tel" value="{{ old('guardian_phone') }}" autocomplete="tel" required minlength="9" maxlength="20" pattern="[0-9+\s().\-]{9,20}" title="Isi nomor WhatsApp dengan angka, contoh: 081234567890 atau +6281234567890" class="min-h-12 w-full rounded-xl border {{ $errors->has('guardian_phone') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Contoh: 081234567890" @error('guardian_phone') aria-invalid="true" aria-describedby="guardian_phone-error" @enderror>
+                                        <p class="mt-1.5 text-xs leading-5 text-slate-500">Konfirmasi pendaftaran akan dikirim oleh pihak {{ $tenant->name }} melalui WhatsApp ke nomor ini. Pastikan nomor aktif.</p>
+                                        @error('guardian_phone')<p id="guardian_phone-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
                                     <div>
                                         <label for="email" class="mb-2 block text-sm font-bold text-slate-800">Email orang tua/wali <span class="font-medium text-slate-500">(opsional)</span></label>
-                                        <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" maxlength="150" class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="nama@email.com" @error('email') aria-invalid="true" @enderror>
+                                        <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" maxlength="150" class="min-h-12 w-full rounded-xl border {{ $errors->has('email') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="nama@email.com" @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
                                         <p class="mt-1.5 text-xs leading-5 text-slate-500">Kami menggunakan email ini untuk menghubungi orang tua/wali bila diperlukan.</p>
-                                        @error('email')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                        @error('email')<p id="email-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
                                 </div>
                                 <div class="px-5 pb-5 sm:px-8 sm:pb-8">
@@ -155,7 +156,7 @@
                                         <input id="consent" name="consent" type="checkbox" value="1" @checked(old('consent')) required class="mt-1 size-4 shrink-0 rounded border-slate-300 text-[#293B91] focus:ring-[#293B91]">
                                         <span class="text-sm leading-6 text-slate-700">Saya adalah orang tua/wali dan menyetujui data siswa serta kontak yang saya kirim digunakan oleh {{ $tenant->name }} untuk meninjau dan menindaklanjuti pendaftaran ini. <span class="text-red-600">*</span></span>
                                     </label>
-                                    @error('consent')<p class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                    @error('consent')<p id="consent-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                 </div>
                             </section>
 
@@ -186,7 +187,7 @@
                         <div class="mt-6 space-y-4 border-t border-slate-100 pt-5 text-sm leading-6 text-slate-600">
                             <p class="flex gap-3"><span class="font-black text-[#293B91]">1.</span><span>Isi data siswa dan kontak wali dengan benar.</span></p>
                             <p class="flex gap-3"><span class="font-black text-[#293B91]">2.</span><span>Admin akademi akan meninjau pendaftaran.</span></p>
-                            <p class="flex gap-3"><span class="font-black text-[#293B91]">3.</span><span>Akademi akan menghubungi orang tua/wali untuk tindak lanjut.</span></p>
+                            <p class="flex gap-3"><span class="font-black text-[#293B91]">3.</span><span>Akademi akan mengonfirmasi lewat WhatsApp ke nomor orang tua/wali yang Anda isi pada formulir ini.</span></p>
                         </div>
                     </section>
                 </aside>

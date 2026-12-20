@@ -8,9 +8,12 @@ use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Services\CmsEditorialWorkflow;
 use App\Support\NewsArticleDraftAutosaver;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Validation\ValidationException;
 
 class EditNewsArticle extends EditRecord
 {
@@ -41,10 +44,38 @@ class EditNewsArticle extends EditRecord
                 ->url(fn (): string => route('news.preview', ['slug' => $this->cmsArticle()->slug]))
                 ->visible(fn (): bool => $this->cmsActor()->hasPermission('cms.news.manage')),
             Action::make('publish')->label('Terbitkan')->color('success')->visible(fn (): bool => $this->cmsActor()->hasPermission('cms.news.manage') && $this->cmsArticle()->status !== CmsPublicationStatus::Published)
-                ->requiresConfirmation()->action(fn (CmsEditorialWorkflow $workflow) => $workflow->publish($this->cmsArticle(), $this->cmsActor())),
+                ->requiresConfirmation()->modalHeading('Terbitkan berita?')->modalDescription('Berita akan tampil untuk publik sesuai jadwal terbit.')
+                ->action(fn (CmsEditorialWorkflow $workflow) => $this->changeStatus(
+                    fn (): mixed => $workflow->publish($this->cmsArticle(), $this->cmsActor()),
+                    'Berita diterbitkan',
+                )),
             Action::make('archive')->label('Arsipkan')->color('gray')->visible(fn (): bool => $this->cmsActor()->hasPermission('cms.news.manage') && $this->cmsArticle()->status !== CmsPublicationStatus::Archived)
-                ->requiresConfirmation()->action(fn (CmsEditorialWorkflow $workflow) => $workflow->archive($this->cmsArticle(), $this->cmsActor())),
+                ->requiresConfirmation()->modalHeading('Arsipkan berita?')->modalDescription('Berita tidak lagi tampil untuk publik.')
+                ->action(fn (CmsEditorialWorkflow $workflow) => $this->changeStatus(
+                    fn (): mixed => $workflow->archive($this->cmsArticle(), $this->cmsActor()),
+                    'Berita diarsipkan',
+                )),
         ];
+    }
+
+    private function changeStatus(Closure $change, string $successTitle): void
+    {
+        try {
+            $change();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('Berita belum bisa diterbitkan')
+                ->body(collect($exception->errors())->flatten()->implode(' '))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()->title($successTitle)->success()->send();
+
+        $this->cmsArticle()->refresh();
+        $this->fillForm();
     }
 
     private function cmsArticle(): NewsArticle

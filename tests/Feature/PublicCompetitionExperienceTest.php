@@ -3,7 +3,6 @@
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionAgeGroup;
 use App\Models\CompetitionCategory;
@@ -11,14 +10,15 @@ use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
-use App\Models\Player;
-use App\Models\PlayerDocument;
+use App\Models\Student;
+use App\Models\StudentDocument;
+use App\Models\TournamentTeam;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 function publicExperienceCompetition(string $name, CompetitionStatus $status = CompetitionStatus::Active): Competition
 {
-    $competition = Competition::factory()->create(['name' => $name]);
+    $competition = Competition::factory()->create(['name' => $name, 'type' => CompetitionType::League]);
     DB::table('competitions')->where('id', $competition->getKey())->update(['status' => $status->value]);
 
     return $competition->refresh();
@@ -27,18 +27,20 @@ function publicExperienceCompetition(string $name, CompetitionStatus $status = C
 function publicExperienceCategory(Competition $competition, string $name, string $slug, bool $active = true): CompetitionCategory
 {
     return CompetitionCategory::factory()->for($competition)->create([
+        'competition_age_group_id' => CompetitionAgeGroup::factory()->create(['name' => $name])->getKey(),
         'name' => $name,
         'slug' => $slug,
         'is_active' => $active,
     ]);
 }
 
-function publicExperienceApprovedEntry(CompetitionCategory $category, string $name, ?Club $club = null): CompetitionEntry
+function publicExperienceApprovedEntry(CompetitionCategory $category, string $name): CompetitionEntry
 {
-    $entry = CompetitionEntry::factory()->for($category, 'category')->for($club ?? Club::factory())->create([
+    $entry = CompetitionEntry::factory()->for($category, 'category')->create([
         'display_name' => $name,
     ]);
     DB::table('competition_entries')->where('id', $entry->getKey())->update(['status' => 'approved']);
+    TournamentTeam::query()->whereKey($entry->tournament_team_id)->update(['name' => $name]);
 
     return $entry->refresh();
 }
@@ -196,10 +198,10 @@ test('public results require a confirmed official result and keep penalty tallie
 
     $this->get('/competitions/' . $competition->slug . '/results?category=' . $category->slug)
         ->assertOk()
-        ->assertSee('Penalti')
+        ->assertSee('Penalty Home')
+        ->assertSee('menang adu penalti')
         ->assertSee('aria-label="Hasil resmi 1 lawan 1"', false)
-        ->assertSee('Penalti 5', false)
-        ->assertSee('4')
+        ->assertSee('5–4')
         ->assertDontSee('0 – 8')
         ->assertDontSee('0-8');
 });
@@ -232,15 +234,18 @@ test('public standings and top scorer pages read their projections without priva
     $topEntry = publicExperienceApprovedEntry($category, 'Projection Team');
     publicExperienceStanding($category, $topEntry, 77);
 
-    $player = Player::factory()->create([
+    $player = Student::factory()->create([
+        'tenant_id' => $topEntry->tenant_id,
         'name' => 'Public Scorer Name',
-        'date_of_birth' => '2000-01-02',
+        'birth_date' => '2000-01-02',
     ]);
     $roster = CompetitionRoster::factory()->create([
         'competition_entry_id' => $topEntry->getKey(),
-        'player_id' => $player->getKey(),
+        'student_id' => $player->getKey(),
     ]);
-    $privateDocument = PlayerDocument::factory()->for($player)->create([
+    $privateDocument = StudentDocument::factory()->create([
+        'tenant_id' => $topEntry->tenant_id,
+        'student_id' => $player->getKey(),
         'original_name' => 'private-player-document.pdf',
         'file_path' => 'private/player-document-secret.pdf',
     ]);
@@ -295,13 +300,13 @@ test('top scorer rankings preserve shared sporting ranks for tied goals', functi
     $category = publicExperienceCategory($competition, 'Open', 'open');
     $entry = publicExperienceApprovedEntry($category, 'Scorer Team');
     $players = collect(['Tied Scorer Alpha', 'Tied Scorer Beta', 'Third Scorer'])->map(
-        fn (string $name): Player => Player::factory()->create(['name' => $name]),
+        fn (string $name): Student => Student::factory()->create(['tenant_id' => $entry->tenant_id, 'name' => $name]),
     );
 
     foreach ($players as $index => $player) {
         $roster = CompetitionRoster::factory()->create([
             'competition_entry_id' => $entry->getKey(),
-            'player_id' => $player->getKey(),
+            'student_id' => $player->getKey(),
         ]);
         publicExperienceStatistic($category, $roster, $index < 2 ? 9 : 5);
     }
@@ -316,20 +321,19 @@ test('top scorer rankings preserve shared sporting ranks for tied goals', functi
         ->and(substr_count($response->getContent(), 'text-center font-bold tabular-nums">3</td>'))->toBe(1);
 });
 
-test('public team lists show approved entries only and do not turn entries into clubs', function (): void {
+test('public team lists show approved entries only with their SSB', function (): void {
     $competition = publicExperienceCompetition('Public Teams Competition');
     $category = publicExperienceCategory($competition, 'Open', 'open');
-    $club = Club::factory()->create(['name' => 'Club Master Name']);
-    $approved = publicExperienceApprovedEntry($category, 'Separate Team Entry Name', $club);
-    $pending = CompetitionEntry::factory()->for($category, 'category')->for(Club::factory())->create([
+    $approved = publicExperienceApprovedEntry($category, 'Separate Team Entry Name');
+    $pending = CompetitionEntry::factory()->for($category, 'category')->create([
         'display_name' => 'Private Pending Entry',
     ]);
 
     $this->get('/competitions/' . $competition->slug . '/teams?category=' . $category->slug)
         ->assertOk()
-        ->assertSee($approved->display_name)
-        ->assertSee($club->name)
-        ->assertDontSee($pending->display_name);
+        ->assertSee('Separate Team Entry Name')
+        ->assertSee($approved->tenant->name)
+        ->assertDontSee($pending->tournamentTeam->name);
 });
 
 test('global match index hides draft matches and validates filter values', function (): void {
@@ -408,4 +412,30 @@ test('public competition detail renders sanitized rich-editor description and hi
         ->assertOk()
         ->assertDontSee('Tentang kompetisi')
         ->assertDontSee('&lt;p&gt;', false);
+});
+
+test('public standings mark teams ordered by a draw', function (): void {
+    $competition = publicExperienceCompetition('Draw Standings Competition');
+    $category = publicExperienceCategory($competition, 'Open', 'open');
+    $entry = publicExperienceApprovedEntry($category, 'Drawn Entry');
+    publicExperienceStanding($category, $entry, 11);
+    DB::table('competition_standings')->where('competition_entry_id', $entry->getKey())->update(['decided_by_draw' => true, 'tie_group' => 1]);
+
+    $this->get('/competitions/' . $competition->slug . '/standings?category=' . $category->slug)
+        ->assertOk()
+        ->assertSee('Diundi')
+        ->assertSee('urutan tim dengan nilai sama persis ditentukan lewat undian')
+        ->assertDontSee('Setara');
+});
+
+test('public standings without a draw show no draw note', function (): void {
+    $competition = publicExperienceCompetition('No Draw Standings Competition');
+    $category = publicExperienceCategory($competition, 'Open', 'open');
+    $entry = publicExperienceApprovedEntry($category, 'Plain Entry');
+    publicExperienceStanding($category, $entry, 11);
+
+    $this->get('/competitions/' . $competition->slug . '/standings?category=' . $category->slug)
+        ->assertOk()
+        ->assertSee('Plain Entry')
+        ->assertDontSee('Diundi');
 });

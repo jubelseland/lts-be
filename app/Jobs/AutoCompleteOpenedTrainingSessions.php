@@ -51,7 +51,7 @@ class AutoCompleteOpenedTrainingSessions implements ShouldQueue
                     ->update(['status' => TrainingSession::STATUS_COMPLETED]);
 
                 if ($closed > 0 || $completed > 0) {
-                    $notifications->notifyTrainingSessionChange($session->refresh(), 'completed');
+                    $notifications->notifyTrainingSessionChange($session->refresh(), 'completed', push: false);
                 }
             });
     }

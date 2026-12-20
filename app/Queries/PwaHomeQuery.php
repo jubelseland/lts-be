@@ -17,6 +17,7 @@ final class PwaHomeQuery
     {
         return $this->bannerQuery($user)
             ->orderBy('sort_order')
+            ->orderBy('id')
             ->get()
             ->map(fn (HomeBanner $banner): array => $this->bannerData($banner))
             ->all();

@@ -11,6 +11,7 @@ enum StandingsTieBreaker: string implements HasLabel
     case HeadToHeadPoints = 'head_to_head_points';
     case HeadToHeadGoalDifference = 'head_to_head_goal_difference';
     case HeadToHeadGoalsFor = 'head_to_head_goals_for';
+    case FairPlay = 'fair_play';
 
     /** @return list<self> */
     public static function defaults(): array
@@ -21,6 +22,7 @@ enum StandingsTieBreaker: string implements HasLabel
             self::HeadToHeadPoints,
             self::HeadToHeadGoalDifference,
             self::HeadToHeadGoalsFor,
+            self::FairPlay,
         ];
     }
 
@@ -44,6 +46,7 @@ enum StandingsTieBreaker: string implements HasLabel
             self::HeadToHeadPoints => 'Head-to-head: poin',
             self::HeadToHeadGoalDifference => 'Head-to-head: selisih gol',
             self::HeadToHeadGoalsFor => 'Head-to-head: jumlah gol yang dicetak',
+            self::FairPlay => 'Fair play (kartu paling sedikit)',
         };
     }
 }

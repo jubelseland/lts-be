@@ -2,24 +2,32 @@
 
 namespace App\Filament\Lts\Pages;
 
+use App\Enums\CompetitionBracketStatus;
+use App\Enums\CompetitionCategoryFormat;
+use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
-use App\Enums\CompetitionType;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
+use App\Models\CompetitionStandingOverride;
 use App\Models\LtsUser;
 use App\Models\Venue;
+use App\Services\CompetitionCategoryFinishService;
+use App\Services\CompetitionGroupQualificationService;
 use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLeagueScheduleService;
 use App\Services\CompetitionMatchService;
+use App\Services\CompetitionPhaseService;
 use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
+use App\Support\CompetitionCategoryStepGuide;
 use App\Support\MatchResultFormSupport;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -47,9 +55,9 @@ class CompetitionLeague extends Page
 {
     protected static ?string $slug = 'competition-league';
 
-    protected static ?string $navigationLabel = 'Bagan Liga';
+    protected static ?string $navigationLabel = 'Grup & Jadwal';
 
-    protected static ?string $title = 'Bagan Liga';
+    protected static ?string $title = 'Grup & Jadwal';
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-table-cells';
 
@@ -80,7 +88,7 @@ class CompetitionLeague extends Page
 
         if (is_string($requestedCategory) && CompetitionCategory::query()
             ->whereKey($requestedCategory)
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
+            ->withLeaguePageFormat()
             ->exists()) {
             $this->categoryId = $requestedCategory;
         }
@@ -93,7 +101,7 @@ class CompetitionLeague extends Page
     {
         return $schema->components([
             Select::make('categoryId')
-                ->label('Kompetisi Liga dan kelompok usia')
+                ->label('Kompetisi dan kelompok usia')
                 ->placeholder('Pilih kompetisi')
                 ->options(fn (): array => $this->categoryOptions())
                 ->searchable()
@@ -141,7 +149,7 @@ class CompetitionLeague extends Page
     {
         abort_unless(CompetitionCategory::query()
             ->whereKey($categoryId)
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
+            ->withLeaguePageFormat()
             ->exists(), 404);
 
         $this->categoryId = $categoryId;
@@ -154,11 +162,11 @@ class CompetitionLeague extends Page
     public function getViewData(): array
     {
         $categories = CompetitionCategory::query()
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
-            ->with(['competition', 'ageGroup', 'competitionTemplate'])
+            ->withLeaguePageFormat()
+            ->with(['competition', 'ageGroup', 'competitionTemplate', 'phaseTemplate'])
             ->withCount([
                 'entries as approved_entries_count' => fn (Builder $query): Builder => $query->approved(),
-                'matches as matches_count',
+                'matches as matches_count' => fn (Builder $query): Builder => $query->whereNull('competition_bracket_tie_id'),
             ])
             ->orderBy('competition_id')->orderBy('sort_order')->get();
         $category = $categories->firstWhere('id', $this->categoryId);
@@ -186,7 +194,7 @@ class CompetitionLeague extends Page
         }
 
         if ($category !== null && $groups->isEmpty()) {
-            $unassignedMatches = $category->matches()
+            $unassignedMatches = $category->matches()->whereNull('competition_bracket_tie_id')
                 ->with(['homeEntry.tenant', 'homeEntry.tournamentTeam', 'awayEntry.tenant', 'awayEntry.tournamentTeam', 'result', 'venue'])
                 ->orderBy('matchday')->orderBy('match_number')->get();
             $standingsByGroup->put('all', $category->standings()
@@ -236,10 +244,11 @@ class CompetitionLeague extends Page
         $filteredUnassignedMatches = $filterMatches($unassignedMatches);
 
         $approvedCount = $category?->entries()->approved()->count() ?? 0;
-        $matchCount = $category?->matches()->count() ?? 0;
-        $templateFormat = $category?->competitionTemplate?->format;
+        $matchCount = $category?->matches()->whereNull('competition_bracket_tie_id')->count() ?? 0;
+        $scheduleTemplate = $category?->scheduleTemplate();
+        $templateFormat = $scheduleTemplate?->format;
         $hasLeagueTemplate = in_array($templateFormat, [CompetitionTemplateFormat::LeagueSingleRound, CompetitionTemplateFormat::LeagueHomeAway], true)
-            && $category?->competitionTemplate?->is_active;
+            && $scheduleTemplate?->is_active;
         $actor = auth('lts')->user();
         $canManageGroups = $category !== null
             && $matchCount === 0
@@ -256,7 +265,35 @@ class CompetitionLeague extends Page
                 ->get()
             : collect();
 
+        $finishService = app(CompetitionCategoryFinishService::class);
+        $isGroupStage = $category?->format() === CompetitionCategoryFormat::GroupKnockout;
+        $qualification = app(CompetitionGroupQualificationService::class);
+        $showGroupRules = $isGroupStage && $groups->isNotEmpty() && ! $category->isFirstPhaseClosed();
+        $scheduleBlocker = match (true) {
+            $category === null || $matchCount > 0 => null,
+            ! $hasLeagueTemplate => 'Pilih format pertandingan untuk kelompok usia ini dulu di halaman kompetisi.',
+            $approvedCount < 2 => 'Jadwal baru bisa dibuat setelah minimal 2 tim disetujui.',
+            $isGroupStage && $groups->isEmpty() => 'Buat grup dulu sebelum membuat jadwal fase grup.',
+            $unassignedApprovedEntries->isNotEmpty() => 'Masih ada ' . $unassignedApprovedEntries->count() . ' tim yang belum masuk grup. Pindahkan ke salah satu grup dulu.',
+            $groups->contains(fn ($group): bool => $group->groupEntries->where('entry.status', CompetitionEntryStatus::Approved)->count() < 2) => 'Setiap grup harus memiliki minimal 2 tim disetujui.',
+            default => null,
+        };
+
         return [
+            'scheduleBlocker' => $scheduleBlocker,
+            'quotaSummary' => $isGroupStage && $groups->isNotEmpty() ? $qualification->quotaSplit($category)->describe() : null,
+            'structureWarning' => $showGroupRules ? $qualification->structureBlocker($category) : null,
+            'guideSteps' => $category === null ? [] : app(CompetitionCategoryStepGuide::class)->steps($category),
+            'guidePageUrl' => static::getUrl(panel: 'lts'),
+            'finishBlocker' => match (true) {
+                $category === null || $category->isFinished() => null,
+                $category->format()?->hasTwoPhases() === true => $category->isFirstPhaseClosed() ? null : app(CompetitionPhaseService::class)->closeBlocker($category),
+                default => $finishService->leagueFinishBlocker($category),
+            },
+            'isTwoPhase' => $category?->format()?->hasTwoPhases() === true,
+            'firstPhaseName' => $category?->format()?->firstPhaseName() ?? 'liga',
+            'secondPhaseName' => $category?->format()?->secondPhaseName() ?? 'playoff',
+            'scheduleFormatLabel' => $scheduleTemplate?->format?->getLabel(),
             'categories' => $categories,
             'selectedCategory' => $category,
             'groups' => $groups,
@@ -289,7 +326,7 @@ class CompetitionLeague extends Page
     private function categoryOptions(): array
     {
         return CompetitionCategory::query()
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
+            ->withLeaguePageFormat()
             ->with(['competition', 'ageGroup'])
             ->orderBy('competition_id')->orderBy('sort_order')->get()
             ->mapWithKeys(fn (CompetitionCategory $category): array => [
@@ -315,7 +352,7 @@ class CompetitionLeague extends Page
 
         $category = CompetitionCategory::query()
             ->whereKey($this->categoryId)
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
+            ->withLeaguePageFormat()
             ->first();
 
         return $category === null ? [] : $this->teamOptions($category);
@@ -342,16 +379,383 @@ class CompetitionLeague extends Page
     public function generateScheduleAction(): Action
     {
         return Action::make('generateSchedule')
-            ->label('Generate jadwal otomatis')
+            ->label('Buat jadwal otomatis')
             ->icon('heroicon-o-sparkles')
             ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('matches.manage') === true)
             ->requiresConfirmation()
-            ->modalHeading('Generate jadwal Liga?')
-            ->modalDescription(fn (array $arguments): string => ($arguments['scope'] ?? null) === 'groups'
-                ? 'Buat jadwal Liga untuk semua grup sesuai susunan saat ini? Susunan grup dan jadwal tidak dapat digenerate ulang setelah dibuat.'
-                : 'Buat jadwal Liga untuk semua tim yang sudah disetujui? Jadwal yang dibuat tidak dapat digenerate ulang.')
+            ->modalHeading(fn (): string => $this->isGroupStageSelected() ? 'Buat jadwal fase grup?' : 'Buat jadwal Liga?')
+            ->modalDescription(function (array $arguments): string {
+                $scheduleName = $this->isGroupStageSelected() ? 'fase grup' : 'Liga';
+
+                return ($arguments['scope'] ?? null) === 'groups'
+                    ? "Buat jadwal {$scheduleName} untuk semua grup sesuai susunan saat ini? Susunan grup dan jadwal tidak dapat dibuat ulang setelah dibuat."
+                    : "Buat jadwal {$scheduleName} untuk semua tim yang sudah disetujui? Jadwal yang dibuat tidak dapat dibuat ulang.";
+            })
             ->modalSubmitActionLabel('Ya, buat jadwal')
             ->action(fn () => $this->generateSchedule(app(CompetitionLeagueScheduleService::class)));
+    }
+
+    public function finishLeagueAction(): Action
+    {
+        return Action::make('finishLeague')
+            ->label('Tutup liga & tetapkan juara')
+            ->icon('heroicon-o-trophy')
+            ->color('success')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->leagueCategoryForFinish()?->isFinished() === false
+                && $this->leagueCategoryForFinish()?->format() === CompetitionCategoryFormat::League
+                && $this->leagueCategoryForFinish()?->groups()->doesntExist() === true)
+            ->disabled(fn (): bool => $this->finishBlocker() !== null)
+            ->tooltip(fn (): ?string => $this->finishBlocker())
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-trophy')
+            ->modalHeading('Tetapkan juara?')
+            ->modalDescription(fn (): string => $this->podiumPreview())
+            ->modalSubmitActionLabel('Ya, tetapkan juara')
+            ->action(function (): void {
+                try {
+                    $category = app(CompetitionCategoryFinishService::class)->finishLeague($this->selectedCategory(), $this->actor());
+                    Notification::make()->success()->title('Juara ditetapkan')
+                        ->body('Juara: ' . ($category->champion?->participantLabel() ?? '—') . '. Podium tampil di halaman publik.')
+                        ->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Liga belum bisa ditutup')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    public function finishLeagueManuallyAction(): Action
+    {
+        return Action::make('finishLeagueManually')
+            ->label('Tetapkan juara manual')
+            ->icon('heroicon-o-trophy')
+            ->color('success')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->leagueCategoryForFinish()?->isFinished() === false
+                && $this->leagueCategoryForFinish()?->format() === CompetitionCategoryFormat::League
+                && $this->leagueCategoryForFinish()?->groups()->exists() === true)
+            ->disabled(fn (): bool => $this->finishBlocker() !== null)
+            ->tooltip(fn (): ?string => $this->finishBlocker())
+            ->modalHeading('Tetapkan juara')
+            ->modalDescription('Liga ini memakai grup, jadi juara dipilih sendiri oleh penyelenggara. Podium tampil di halaman publik.')
+            ->modalSubmitActionLabel('Tetapkan juara')
+            ->schema([
+                Select::make('champion_entry_id')->label('Juara')->options(fn (): array => $this->approvedEntryOptions())->required(),
+                Select::make('runner_up_entry_id')->label('Runner-up')->options(fn (): array => $this->approvedEntryOptions())->required(),
+                Select::make('third_place_entry_id')->label('Juara 3')->options(fn (): array => $this->approvedEntryOptions()),
+            ])
+            ->action(function (array $data): void {
+                try {
+                    $category = app(CompetitionCategoryFinishService::class)->finishLeagueManually(
+                        $this->selectedCategory(),
+                        $this->actor(),
+                        (string) $data['champion_entry_id'],
+                        (string) $data['runner_up_entry_id'],
+                        filled($data['third_place_entry_id'] ?? null) ? (string) $data['third_place_entry_id'] : null,
+                    );
+                    Notification::make()->success()->title('Juara ditetapkan')
+                        ->body('Juara: ' . ($category->champion?->participantLabel() ?? '—') . '. Podium tampil di halaman publik.')
+                        ->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Juara belum bisa ditetapkan')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    /** @return array<string, string> */
+    private function approvedEntryOptions(): array
+    {
+        $category = $this->leagueCategoryForFinish();
+
+        if ($category === null) {
+            return [];
+        }
+
+        return $category->entries()->approved()->with(['tenant', 'tournamentTeam'])->orderBy('display_name')->get()
+            ->mapWithKeys(fn (CompetitionEntry $entry): array => [(string) $entry->getKey() => $entry->participantLabel()])
+            ->all();
+    }
+
+    public function reopenLeagueAction(): Action
+    {
+        return Action::make('reopenLeague')
+            ->label('Buka kembali liga')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->leagueCategoryForFinish()?->isFinished() === true
+                && $this->leagueCategoryForFinish()?->format() === CompetitionCategoryFormat::League
+                && $this->leagueCategoryForFinish()?->competition->status !== CompetitionStatus::Completed)
+            ->requiresConfirmation()
+            ->modalHeading('Buka kembali liga?')
+            ->modalDescription('Juara yang sudah ditetapkan akan dihapus. Tutup liga lagi setelah koreksi selesai.')
+            ->modalSubmitActionLabel('Ya, buka kembali')
+            ->action(function (): void {
+                try {
+                    app(CompetitionCategoryFinishService::class)->reopenLeague($this->selectedCategory(), $this->actor());
+                    Notification::make()->warning()->title('Liga dibuka kembali')->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Liga tidak dapat dibuka kembali')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    public function closePhaseAction(): Action
+    {
+        return Action::make('closePhase')
+            ->label(fn (): string => 'Tutup fase ' . $this->firstPhaseName())
+            ->icon('heroicon-o-flag')
+            ->color('success')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->twoPhaseCategory()?->isFirstPhaseClosed() === false)
+            ->disabled(fn (): bool => $this->phaseCloseBlocker() !== null)
+            ->tooltip(fn (): ?string => $this->phaseCloseBlocker())
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-flag')
+            ->modalHeading(fn (): string => 'Tutup fase ' . $this->firstPhaseName() . '?')
+            ->modalDescription(fn (): string => $this->closePhasePreview())
+            ->modalSubmitActionLabel(fn (): string => 'Ya, tutup fase ' . $this->firstPhaseName())
+            ->action(function (): void {
+                try {
+                    $name = $this->firstPhaseName();
+                    app(CompetitionPhaseService::class)->closePhase($this->selectedCategory(), $this->actor());
+                    Notification::make()->success()->title("Fase {$name} ditutup")
+                        ->body("Bagan {$this->secondPhaseName()} sudah dibuat sebagai draf. Periksa susunannya di menu Bagan Knockout, lalu kunci.")
+                        ->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Fase ' . $this->firstPhaseName() . ' belum bisa ditutup')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    public function reopenPhaseAction(): Action
+    {
+        return Action::make('reopenPhase')
+            ->label(fn (): string => 'Buka kembali fase ' . $this->firstPhaseName())
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->twoPhaseCategory()?->isFirstPhaseClosed() === true
+                && $this->twoPhaseCategory()?->competition->status !== CompetitionStatus::Completed)
+            ->disabled(fn (): bool => $this->reopenPhaseBlocker() !== null)
+            ->tooltip(fn (): ?string => $this->reopenPhaseBlocker())
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => 'Buka kembali fase ' . $this->firstPhaseName() . '?')
+            ->modalDescription(fn (): string => "Bagan {$this->secondPhaseName()} draf akan dihapus dan hasil {$this->firstPhaseName()} bisa dikoreksi lagi. Tutup fase {$this->firstPhaseName()} lagi setelah koreksi selesai.")
+            ->modalSubmitActionLabel('Ya, buka kembali')
+            ->action(function (): void {
+                try {
+                    app(CompetitionPhaseService::class)->reopenPhase($this->selectedCategory(), $this->actor());
+                    Notification::make()->warning()->title('Fase ' . $this->firstPhaseName() . ' dibuka kembali')->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Fase ' . $this->firstPhaseName() . ' tidak dapat dibuka kembali')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    private function isGroupStageSelected(): bool
+    {
+        return $this->leagueCategoryForFinish()?->format() === CompetitionCategoryFormat::GroupKnockout;
+    }
+
+    private function reopenPhaseBlocker(): ?string
+    {
+        $category = $this->twoPhaseCategory();
+
+        if ($category === null || ! $category->bracket()->where('status', CompetitionBracketStatus::Locked->value)->exists()) {
+            return null;
+        }
+
+        return "Bagan {$this->secondPhaseName()} sudah dikunci. Buka kunci bagan di menu Bagan Knockout dulu.";
+    }
+
+    private function twoPhaseCategory(): ?CompetitionCategory
+    {
+        $category = $this->leagueCategoryForFinish();
+
+        return $category?->format()?->hasTwoPhases() === true ? $category : null;
+    }
+
+    private function firstPhaseName(): string
+    {
+        return $this->twoPhaseCategory()?->format()?->firstPhaseName() ?? 'liga';
+    }
+
+    private function secondPhaseName(): string
+    {
+        return $this->twoPhaseCategory()?->format()?->secondPhaseName() ?? 'playoff';
+    }
+
+    public function decideBestRankedAction(): Action
+    {
+        return Action::make('decideBestRanked')
+            ->label(fn (): string => 'Putuskan urutan peringkat ' . $this->bestRankedPosition() . ' terbaik')
+            ->icon('heroicon-o-arrows-up-down')
+            ->color('warning')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->bestRankedTiedEntries()->isNotEmpty())
+            ->modalHeading('Urutan hasil undian')
+            ->modalDescription('Tim-tim ini punya nilai sama persis. Tentukan urutannya setelah undian di lapangan.')
+            ->modalSubmitActionLabel('Simpan urutan')
+            ->fillForm(fn (): array => $this->bestRankedTiedEntries()->values()
+                ->mapWithKeys(fn (CompetitionEntry $entry, int $index): array => ['position_' . ($index + 1) => (string) $entry->getKey()])
+                ->all())
+            ->schema(fn (): array => $this->bestRankedTiedEntries()->values()
+                ->map(fn (CompetitionEntry $entry, int $index): Select => Select::make('position_' . ($index + 1))
+                    ->label('Peringkat ' . ($index + 1))
+                    ->options($this->bestRankedTiedEntries()->mapWithKeys(fn (CompetitionEntry $tied): array => [(string) $tied->getKey() => $tied->participantLabel()])->all())
+                    ->required())
+                ->all())
+            ->action(function (array $data): void {
+                $orderedEntryIds = collect($data)->sortKeys()->values()->map(fn (mixed $id): string => (string) $id)->all();
+
+                try {
+                    app(CompetitionGroupQualificationService::class)->decideBestRanked($this->selectedCategory(), $orderedEntryIds, $this->actor());
+                    Notification::make()->success()->title('Urutan diputuskan')->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Urutan belum bisa disimpan')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    public function clearBestRankedDecisionAction(): Action
+    {
+        return Action::make('clearBestRankedDecision')
+            ->label('Batalkan keputusan urutan')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('danger')
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->visible(fn (): bool => $this->hasBestRankedDecision())
+            ->requiresConfirmation()
+            ->modalHeading('Batalkan keputusan urutan?')
+            ->modalDescription('Urutan peringkat terbaik kembali mengikuti perhitungan otomatis. Kalau masih ada tim yang sama persis, urutannya harus diputuskan lagi.')
+            ->action(function (): void {
+                try {
+                    app(CompetitionGroupQualificationService::class)->clearBestRankedDecision($this->selectedCategory(), $this->actor());
+                    Notification::make()->success()->title('Keputusan urutan dibatalkan')->send();
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title('Keputusan urutan belum bisa dibatalkan')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))->send();
+                }
+            });
+    }
+
+    private function groupStageCategory(): ?CompetitionCategory
+    {
+        $category = $this->leagueCategoryForFinish();
+
+        return $category !== null && $category->format() === CompetitionCategoryFormat::GroupKnockout && ! $category->isFirstPhaseClosed() ? $category : null;
+    }
+
+    private function bestRankedPosition(): int
+    {
+        $category = $this->groupStageCategory();
+
+        return $category === null ? 0 : app(CompetitionGroupQualificationService::class)->quotaSplit($category)->perGroup + 1;
+    }
+
+    /** @return Collection<int, CompetitionEntry> */
+    private function bestRankedTiedEntries(): Collection
+    {
+        $category = $this->groupStageCategory();
+
+        if ($category === null || $category->competition->status !== CompetitionStatus::Active) {
+            return collect();
+        }
+
+        return app(CompetitionGroupQualificationService::class)->tiedAtBestRankedLine($category);
+    }
+
+    private function hasBestRankedDecision(): bool
+    {
+        $category = $this->groupStageCategory();
+
+        return $category !== null
+            && $category->competition->status === CompetitionStatus::Active
+            && CompetitionStandingOverride::query()->where('competition_category_id', $category->getKey())->whereNull('competition_group_id')->exists();
+    }
+
+    private function phaseCloseBlocker(): ?string
+    {
+        $category = $this->twoPhaseCategory();
+
+        return $category === null ? null : app(CompetitionPhaseService::class)->closeBlocker($category);
+    }
+
+    private function closePhasePreview(): string
+    {
+        $category = $this->twoPhaseCategory();
+
+        if ($category === null) {
+            return '';
+        }
+
+        if ($category->format() === CompetitionCategoryFormat::GroupKnockout) {
+            $teams = app(CompetitionPhaseService::class)->qualifiers($category)
+                ->map(fn (array $qualifier): string => $qualifier['rank'] . '. ' . $qualifier['entry']->participantLabel()
+                    . ' (' . $qualifier['reason'] . ($qualifier['advances_directly'] ? ', lolos langsung' : '') . ')');
+
+            return 'Tim yang lolos ke knockout: ' . $teams->implode(' · ') . '. Unggulan 1 bertemu lawan terlemah, dan unggulan 1 dan 2 baru bertemu di final. Dua tim dari grup yang sama dihindari bertemu di babak pertama. Setelah ini hasil grup tidak bisa dikoreksi kecuali fase grup dibuka kembali.';
+        }
+
+        $qualifiers = app(CompetitionPhaseService::class)->qualifiers($category)
+            ->map(function (array $qualifier): string {
+                $label = $qualifier['rank'] . '. ' . $qualifier['entry']->participantLabel();
+
+                return $qualifier['advances_directly']
+                    ? $label . ' (unggulan ' . $qualifier['rank'] . ', lolos langsung)'
+                    : $label;
+            });
+
+        return 'Tim yang lolos ke playoff: ' . $qualifiers->implode(' · ') . '. Unggulan 1 bertemu lawan terlemah, dan unggulan 1 dan 2 baru bertemu di final. Setelah ini hasil liga tidak bisa dikoreksi kecuali fase liga dibuka kembali.';
+    }
+
+    private function leagueCategoryForFinish(): ?CompetitionCategory
+    {
+        if ($this->categoryId === null) {
+            return null;
+        }
+
+        return CompetitionCategory::query()
+            ->whereKey($this->categoryId)
+            ->withLeaguePageFormat()
+            ->with('competition')
+            ->first();
+    }
+
+    private function finishBlocker(): ?string
+    {
+        $category = $this->leagueCategoryForFinish();
+
+        if ($category === null) {
+            return null;
+        }
+
+        $service = app(CompetitionCategoryFinishService::class);
+
+        return $category->groups()->exists() ? $service->manualFinishBlocker($category) : $service->leagueFinishBlocker($category);
+    }
+
+    private function podiumPreview(): string
+    {
+        $category = $this->leagueCategoryForFinish();
+
+        if ($category === null) {
+            return '';
+        }
+
+        $labels = ['Juara', 'Runner-up', 'Juara 3'];
+        $podium = $category->standings()->whereNull('competition_group_id')->where('rank', '<=', 3)
+            ->with('entry.tenant', 'entry.tournamentTeam')->orderBy('rank')->get()
+            ->map(fn ($standing, int $index): string => $labels[$index] . ': ' . $standing->entry->participantLabel());
+
+        return 'Sesuai klasemen akhir — ' . $podium->implode(' · ') . '. Podium akan tampil di halaman publik.';
     }
 
     public function clearGroupsAction(): Action
@@ -371,12 +775,12 @@ class CompetitionLeague extends Page
     public function generateGroupsAction(): Action
     {
         return Action::make('generateGroups')
-            ->label('Generate grup otomatis')
+            ->label('Buat grup otomatis')
             ->authorize(fn (): bool => $this->actor()->hasPermission('competitions.manage'))
             ->modalWidth('md')
-            ->modalHeading('Generate grup Liga otomatis')
+            ->modalHeading('Buat grup otomatis')
             ->modalDescription('Pilih jumlah grup. Sistem akan membuat grup dan membagikan seluruh tim yang disetujui secara otomatis.')
-            ->modalSubmitActionLabel('Generate grup')
+            ->modalSubmitActionLabel('Buat grup')
             ->schema(function (): array {
                 $category = $this->selectedCategory();
                 $approvedCount = $category->entries()->approved()->count();
@@ -513,7 +917,7 @@ class CompetitionLeague extends Page
                     $schedule = $match->status === CompetitionMatchStatus::Draft ? 'schedule' : 'reschedule';
                     $matchService->{$schedule}(
                         $match,
-                        $data['kickoff_date'] . ' ' . $data['kickoff_time'],
+                        TenantTimezone::fromLocal($data['kickoff_date'] . ' ' . $data['kickoff_time']),
                         $venue,
                         isset($data['matchday']) ? (int) $data['matchday'] : $match->matchday,
                         $actor,
@@ -622,9 +1026,9 @@ class CompetitionLeague extends Page
         if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
             return [
                 Grid::make(['default' => 1, 'sm' => 2])->schema([
-                    DatePicker::make('kickoff_date')->label('Tanggal pertandingan')->native(false)
+                    DatePicker::make('kickoff_date')->label('Tanggal pertandingan (WIB)')->native(false)
                         ->displayFormat('d M Y')->format('Y-m-d')->required(),
-                    TimePicker::make('kickoff_time')->label('Jam mulai')->native(false)->seconds(false)
+                    TimePicker::make('kickoff_time')->label('Jam mulai (WIB)')->native(false)->seconds(false)
                         ->format('H:i')->required(),
                 ]),
                 Select::make('venue_id')->label('Venue')->options(fn (): array => Venue::query()
@@ -696,8 +1100,8 @@ class CompetitionLeague extends Page
     {
         if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
             return [
-                'kickoff_date' => $match->kickoff_at?->toDateString(),
-                'kickoff_time' => $match->kickoff_at?->format('H:i'),
+                'kickoff_date' => TenantTimezone::local($match->kickoff_at)?->toDateString(),
+                'kickoff_time' => TenantTimezone::local($match->kickoff_at)?->format('H:i'),
                 'venue_id' => $match->venue_id,
                 'matchday' => $match->matchday,
             ];
@@ -792,8 +1196,8 @@ class CompetitionLeague extends Page
     {
         return CompetitionCategory::query()
             ->whereKey($this->categoryId)
-            ->whereHas('competition', fn (Builder $query): Builder => $query->where('type', CompetitionType::League->value))
-            ->with(['competition', 'competitionTemplate'])
+            ->withLeaguePageFormat()
+            ->with(['competition', 'competitionTemplate', 'phaseTemplate'])
             ->firstOrFail();
     }
 

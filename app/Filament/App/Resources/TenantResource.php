@@ -269,6 +269,11 @@ abstract class TenantResource extends Resource
             && static::allows(static::$deletePermission);
     }
 
+    public static function canDeleteAny(): bool
+    {
+        return static::$deletePermission !== null && static::allows(static::$deletePermission);
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
         return static::canViewAny();

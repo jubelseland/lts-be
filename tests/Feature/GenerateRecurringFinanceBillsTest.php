@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    $this->travelTo(Carbon::parse('2026-10-10 12:00:00'));
     $this->tenant = Tenant::factory()->create();
     $this->trainingPeriod = TrainingPeriod::factory()->active()->create([
         'tenant_id' => $this->tenant->id,

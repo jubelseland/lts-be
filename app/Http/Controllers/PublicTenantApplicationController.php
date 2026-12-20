@@ -6,9 +6,11 @@ use App\Contracts\AdministrativeRegionProvider;
 use App\Http\Requests\StoreTenantApplicationRequest;
 use App\Models\TenantApplication;
 use App\Services\AdministrativeAddressValidator;
+use App\Services\LtsWorkflowNotificationService;
 use App\Services\PhoneNumberNormalizer;
+use App\Services\PlatformWorkflowNotificationService;
 use App\Services\SubscriptionService;
-use App\Services\TenantSubdomainRegistry;
+use App\Services\TenantSlugRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,21 +53,21 @@ class PublicTenantApplicationController extends Controller
             ->header('Cache-Control', 'private, max-age=3600');
     }
 
-    public function checkSubdomainAvailability(Request $request, TenantSubdomainRegistry $subdomains): JsonResponse
+    public function checkSlugAvailability(Request $request, TenantSlugRegistry $slugs): JsonResponse
     {
         $validated = $request->validate([
-            'subdomain' => ['required', 'string', 'max:63'],
+            'slug' => ['required', 'string', 'max:63'],
         ]);
-        $subdomain = $subdomains->normalize($validated['subdomain']);
-        $valid = $subdomains->isValid($subdomain);
-        $available = $valid && $subdomains->isAvailable($subdomain);
+        $slug = $slugs->normalize($validated['slug']);
+        $valid = $slugs->isValid($slug);
+        $available = $valid && $slugs->isAvailable($slug);
 
         return response()->json([
             'available' => $available,
             'message' => $available
-                ? 'Subdomain tersedia.'
-                : ($valid ? 'Subdomain sudah digunakan atau tidak dapat dipakai.' : 'Gunakan 1–63 huruf kecil, angka, atau tanda hubung; tanpa tanda hubung di awal atau akhir.'),
-            'portal' => $valid ? $subdomain . '.' . config('tenancy.base_domain') : null,
+                ? 'Alamat tersedia.'
+                : ($valid ? 'Alamat sudah digunakan atau tidak dapat dipakai.' : 'Gunakan 1–63 huruf kecil, angka, atau tanda hubung; tanpa tanda hubung di awal atau akhir.'),
+            'url' => $valid ? route('ssb.detail', ['slug' => $slug]) : null,
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -92,9 +94,9 @@ class PublicTenantApplicationController extends Controller
             ? $regions->findVillage($validated['village_code'])
             : null;
 
-        TenantApplication::query()->create([
+        $application = TenantApplication::query()->create([
             'academy_name' => trim($validated['academy_name']),
-            'subdomain' => $validated['subdomain'],
+            'slug' => $validated['slug'],
             'contact_name' => trim($validated['contact_name']),
             'email' => $validated['email'],
             'phone' => $phoneNormalizer->normalize($validated['phone'], 'ID'),
@@ -115,6 +117,9 @@ class PublicTenantApplicationController extends Controller
             'subscription_plan_id' => $validated['subscription_plan_id'] ?? null,
             'month_count' => $validated['month_count'] ?? null,
         ]);
+
+        app(LtsWorkflowNotificationService::class)->tenantApplicationSubmitted((string) $application->getKey());
+        app(PlatformWorkflowNotificationService::class)->tenantApplicationSubmitted((string) $application->getKey());
 
         return to_route('tenant-applications.submitted')->with('submitted_email', $validated['email']);
     }

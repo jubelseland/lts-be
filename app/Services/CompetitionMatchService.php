@@ -147,7 +147,10 @@ class CompetitionMatchService
             $this->assertSchedulable($locked, $venue, $matchday);
             $locked->fill(['kickoff_at' => $kickoff, 'venue_id' => $venue?->getKey(), 'matchday' => $matchday]);
 
-            return $this->transition($locked, CompetitionMatchStatus::Scheduled, null);
+            $scheduled = $this->transition($locked, CompetitionMatchStatus::Scheduled, null);
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $scheduled->getKey(), 'scheduled');
+
+            return $scheduled;
         });
     }
 
@@ -172,11 +175,15 @@ class CompetitionMatchService
             if ($locked->status === CompetitionMatchStatus::Scheduled) {
                 $locked->status_reason = null;
                 $locked->save();
+                app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $locked->getKey(), 'rescheduled');
 
                 return $locked;
             }
 
-            return $this->transition($locked, CompetitionMatchStatus::Scheduled, null);
+            $rescheduled = $this->transition($locked, CompetitionMatchStatus::Scheduled, null);
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $rescheduled->getKey(), 'rescheduled');
+
+            return $rescheduled;
         });
     }
 
@@ -278,7 +285,10 @@ class CompetitionMatchService
             $this->lockCompetitionForMatch($locked);
             $this->ensureStatus($locked, CompetitionMatchStatus::Scheduled);
 
-            return $this->transition($locked, CompetitionMatchStatus::Postponed, $this->requireReason($reason));
+            $postponed = $this->transition($locked, CompetitionMatchStatus::Postponed, $this->requireReason($reason));
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $postponed->getKey(), 'postponed');
+
+            return $postponed;
         });
     }
 
@@ -297,7 +307,10 @@ class CompetitionMatchService
                 throw ValidationException::withMessages(['match' => 'Pertandingan ini menjadi sumber bagi pertandingan lain yang belum dibatalkan.']);
             }
 
-            return $this->transition($locked, CompetitionMatchStatus::Cancelled, $this->requireReason($reason));
+            $cancelled = $this->transition($locked, CompetitionMatchStatus::Cancelled, $this->requireReason($reason));
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $cancelled->getKey(), 'cancelled');
+
+            return $cancelled;
         });
     }
 
@@ -496,7 +509,7 @@ class CompetitionMatchService
         }
 
         try {
-            return CarbonImmutable::parse($kickoffAt);
+            return CarbonImmutable::parse($kickoffAt)->utc();
         } catch (InvalidFormatException) {
             throw ValidationException::withMessages(['kickoff_at' => 'Waktu mulai pertandingan tidak valid.']);
         }

@@ -8,6 +8,7 @@ use App\Rules\ValidStudentPhoneNumber;
 use App\Services\PhoneNumberNormalizer;
 use App\Support\EmailNormalizer;
 use App\Support\ImageStorage;
+use App\Support\StudentLoginCredentials;
 use App\Support\StudentPhotoStorage;
 use App\Support\StudentValueLabel;
 use App\Support\TenantTimezone;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -250,6 +252,32 @@ class StudentForm
     private static function accountSetupFields(bool $allowAccountEmailEdit = false): array
     {
         return [
+            ...($allowAccountEmailEdit ? [
+                Grid::make(3)
+                    ->schema([
+                        TextEntry::make('login_username')
+                            ->label('Username login')
+                            ->state(fn (?Student $record): string => $record instanceof Student
+                                ? (StudentLoginCredentials::for($record)['username'] ?? '-')
+                                : '-')
+                            ->copyable(),
+                        TextEntry::make('login_password')
+                            ->label('Kata sandi awal')
+                            ->state(fn (?Student $record): string => $record instanceof Student
+                                ? StudentLoginCredentials::passwordLabel($record)
+                                : '-'),
+                        TextEntry::make('login_status')
+                            ->label('Status akun')
+                            ->badge()
+                            ->state(fn (?Student $record): string => $record instanceof Student
+                                && (StudentLoginCredentials::for($record)['is_active'] ?? false)
+                                    ? 'Aktif'
+                                    : 'Menunggu aktivasi pemain')
+                            ->color(fn (string $state): string => $state === 'Aktif' ? 'success' : 'warning'),
+                    ])
+                    ->visible(fn (?Student $record): bool => $record?->user_id !== null)
+                    ->columnSpanFull(),
+            ] : []),
             Select::make('account_mode')
                 ->label('Pilihan akun')
                 ->options([

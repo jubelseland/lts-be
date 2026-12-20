@@ -123,7 +123,7 @@
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-600 sm:px-5 sm:text-sm">
         <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             @if ($match->kickoff_at)
-                <time class="font-semibold text-[#172033]" datetime="{{ $match->kickoff_at->toIso8601String() }}">{{ $match->kickoff_at->locale('id')->translatedFormat('d M Y, H:i') }}</time>
+                <time class="font-semibold text-[#172033]" datetime="{{ $match->kickoff_at->toIso8601String() }}">{{ \App\Support\TenantTimezone::local($match->kickoff_at)->locale('id')->translatedFormat('d M Y, H:i') }} WIB</time>
             @else
                 <span>Jadwal belum ditentukan</span>
             @endif

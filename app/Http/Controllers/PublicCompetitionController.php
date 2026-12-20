@@ -60,7 +60,8 @@ class PublicCompetitionController extends Controller
     {
         $data = $this->context($competition, $request, $read, 'standings');
 
-        if ($data['competition']->type === CompetitionType::Friendly) {
+        if ($data['competition']->type === CompetitionType::Friendly
+            || ($data['category'] !== null && $data['category']->format()?->showsStandings() !== true)) {
             abort(404);
         }
 
@@ -75,6 +76,19 @@ class PublicCompetitionController extends Controller
         $data['standings'] = $data['category'] && $data['groups']->isEmpty() ? $read->standings($data['category']) : null;
         $data['selectedGroupId'] = $groupId;
         $data['canonicalUrl'] = $this->canonicalUrl('public.competitions.standings', $data['competition'], $data['category'], $groupId);
+
+        return view('competitions.show', $data);
+    }
+
+    public function bracket(Competition $competition, Request $request, PublicCompetitionReadService $read): View
+    {
+        $data = $this->context($competition, $request, $read, 'bracket');
+
+        if ($data['category'] === null || $data['category']->format()?->showsBracket() !== true) {
+            abort(404);
+        }
+
+        $data['bracket'] = $read->bracket($data['category']);
 
         return view('competitions.show', $data);
     }
@@ -108,6 +122,7 @@ class PublicCompetitionController extends Controller
             'matches' => 'public.competitions.matches',
             'results' => 'public.competitions.results',
             'standings' => 'public.competitions.standings',
+            'bracket' => 'public.competitions.bracket',
             'top-scorers' => 'public.competitions.top-scorers',
             'teams' => 'public.competitions.teams',
             default => 'public.competitions.show',
@@ -115,7 +130,8 @@ class PublicCompetitionController extends Controller
         $title = match ($activeTab) {
             'matches' => 'Jadwal Pertandingan',
             'results' => 'Hasil Pertandingan',
-            'standings' => 'Klasemen',
+            'standings' => $category?->format()?->standingsTabLabel() ?? 'Klasemen',
+            'bracket' => $category?->format()?->bracketTabLabel() ?? 'Bagan',
             'top-scorers' => 'Top Skor',
             'teams' => 'Peserta',
             default => 'Info Kompetisi',
@@ -127,11 +143,44 @@ class PublicCompetitionController extends Controller
             'categories' => $categories,
             'category' => $category,
             'activeTab' => $activeTab,
+            'competitionTabs' => $this->tabs($category),
             'metaTitle' => $title . ' — ' . $competition->name . ' | Liga TopSkor',
             'metaDescription' => $competition->plainDescription(160)
                 ?? $title . ' ' . $competition->name . ' di Liga TopSkor.',
             'canonicalUrl' => $canonicalUrl,
         ];
+    }
+
+    /**
+     * League age groups show their table, knockout age groups their bracket.
+     *
+     * @return list<array{key: string, label: string, route: string}>
+     */
+    private function tabs(?CompetitionCategory $category): array
+    {
+        $tabs = [
+            ['key' => 'overview', 'label' => 'Ringkasan', 'route' => 'public.competitions.show'],
+            ['key' => 'matches', 'label' => 'Pertandingan', 'route' => 'public.competitions.matches'],
+            ['key' => 'results', 'label' => 'Hasil', 'route' => 'public.competitions.results'],
+            ['key' => 'top-scorers', 'label' => 'Top Skor', 'route' => 'public.competitions.top-scorers'],
+            ['key' => 'teams', 'label' => 'Peserta', 'route' => 'public.competitions.teams'],
+        ];
+        $format = $category?->format();
+        $formatTabs = [];
+
+        if ($format?->showsStandings() === true) {
+            $formatTabs[] = ['key' => 'standings', 'label' => $format->standingsTabLabel(), 'route' => 'public.competitions.standings'];
+        }
+
+        if ($format?->showsBracket() === true) {
+            $formatTabs[] = ['key' => 'bracket', 'label' => $format->bracketTabLabel(), 'route' => 'public.competitions.bracket'];
+        }
+
+        if ($formatTabs !== []) {
+            array_splice($tabs, 3, 0, $formatTabs);
+        }
+
+        return $tabs;
     }
 
     private function canonicalUrl(string $routeName, Competition $competition, ?CompetitionCategory $category, ?string $groupId = null): string

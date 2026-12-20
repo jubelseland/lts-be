@@ -4,7 +4,6 @@ use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages\ViewCompetitionMatchOperations;
-use App\Models\Club;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -16,8 +15,6 @@ use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\MatchResult;
-use App\Models\Player;
-use App\Models\PlayerClubMembership;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
@@ -348,6 +345,7 @@ it('ignores cancelled matches when completing a competition', function (): void 
         $actor
     );
     app(CompetitionMatchService::class)->cancel($cancelled, 'Pertandingan dibatalkan.', $actor);
+    CompetitionCategory::query()->whereKey($category->getKey())->update(['finished_at' => now()]);
 
     expect(app(CompetitionLifecycleService::class)->transition($category->competition, CompetitionStatus::Completed)->status)
         ->toBe(CompetitionStatus::Completed);
@@ -438,8 +436,7 @@ it('prevents direct edits and hard deletion of a confirmed result', function ():
 });
 
 it('allows competition completion when there are no matches', function (): void {
-    $competition = app(CompetitionLifecycleService::class)->transition(Competition::factory()->create(), CompetitionStatus::Registration);
-    $competition = app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    $competition = setCompetitionStatus(Competition::factory()->create(), CompetitionStatus::Active);
 
     expect(app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Completed)->status)
         ->toBe(CompetitionStatus::Completed);
@@ -523,7 +520,7 @@ function task14AwaitingFixture(bool $withGoalEvent = false): array
     $role->permissions()->attach($permissions);
     $actor->roles()->attach($role->getKey());
 
-    $competition = app(CompetitionLifecycleService::class)->transition(Competition::factory()->create(), CompetitionStatus::Registration);
+    $competition = setCompetitionStatus(Competition::factory()->create(), CompetitionStatus::Registration);
     $category = CompetitionCategory::factory()->for($competition)->create();
     $home = task14ApprovedEntry($competition, $category, $actor, 'Home');
     $away = task14ApprovedEntry($competition, $category, $actor, 'Away');
@@ -534,7 +531,7 @@ function task14AwaitingFixture(bool $withGoalEvent = false): array
     $homeRoster = task14VerifiedRoster($home, $actor);
     $awayRoster = task14VerifiedRoster($away, $actor);
     $thirdRoster = task14VerifiedRoster($third, $actor);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
     $matches = app(CompetitionMatchService::class);
     $match = $matches->createDraft(
         $category,
@@ -569,7 +566,7 @@ function task14AwaitingFixture(bool $withGoalEvent = false): array
 function task14ApprovedEntry(Competition $competition, CompetitionCategory $category, LtsUser $actor, string $name): CompetitionEntry
 {
     $service = app(CompetitionEntryLifecycleService::class);
-    $entry = $service->createDraft($competition, $category, Club::factory()->create(), 'Task 14 ' . $name);
+    $entry = competitionEntryDraft($competition, $category, 'Task 14 ' . $name);
     $service->submit($entry);
     $service->startReview($entry);
 
@@ -578,13 +575,10 @@ function task14ApprovedEntry(Competition $competition, CompetitionCategory $cate
 
 function task14VerifiedRoster(CompetitionEntry $entry, LtsUser $actor): CompetitionRoster
 {
-    $player = Player::factory()->create();
-    PlayerClubMembership::factory()->create([
-        'player_id' => $player->getKey(), 'club_id' => $entry->club_id, 'started_at' => '2020-01-01', 'ended_at' => null,
-    ]);
+    $student = competitionEligibleStudent($entry);
     $service = app(CompetitionRosterService::class);
 
-    return $service->verify($service->add($entry, $player, $actor), $actor);
+    return $service->verify($service->add($entry, $student, $actor), $actor);
 }
 
 it('shows clear modal validation errors and saves confirmed match results cleanly', function (): void {
@@ -599,13 +593,13 @@ it('shows clear modal validation errors and saves confirmed match results cleanl
 
     $competition = Competition::factory()->create(['type' => CompetitionType::League]);
     $category = CompetitionCategory::factory()->for($competition)->create(['is_active' => true]);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Registration);
+    setCompetitionStatus($competition, CompetitionStatus::Registration);
     $home = task14ApprovedEntry($competition, $category, $actor, 'Home');
     $away = task14ApprovedEntry($competition, $category, $actor, 'Away');
     $round = CompetitionRound::factory()->for($category, 'category')->create(['sort_order' => 1]);
     $homeRoster = task14VerifiedRoster($home, $actor);
     $awayRoster = task14VerifiedRoster($away, $actor);
-    app(CompetitionLifecycleService::class)->transition($competition, CompetitionStatus::Active);
+    setCompetitionStatus($competition, CompetitionStatus::Active);
 
     $matches = app(CompetitionMatchService::class);
     $match = $matches->createDraft(
@@ -635,43 +629,38 @@ it('shows clear modal validation errors and saves confirmed match results cleanl
     $this->actingAs($actor, 'lts');
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
-    // Differing score from event projection (1-0 -> 1-1) requires discrepancy_reason on confirmResult
+    // Skor 1-1 berasal dari kronologi; skor penalti yang sama ditolak dengan pesan jelas pada away_penalty_score
     Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
         ->callAction('confirmResult', [
             'actual_started_at' => now()->subMinutes(90)->format('Y-m-d H:i:s'),
             'actual_ended_at' => now()->format('Y-m-d H:i:s'),
-            'home_score' => 1,
-            'away_score' => 1,
-            'penalties_played' => false,
-            'discrepancy_reason' => null,
-        ])
-        ->assertHasActionErrors(['discrepancy_reason']);
-
-    // Equal penalty scores are rejected clearly on away_penalty_score
-    Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
-        ->callAction('confirmResult', [
-            'actual_started_at' => now()->subMinutes(90)->format('Y-m-d H:i:s'),
-            'actual_ended_at' => now()->format('Y-m-d H:i:s'),
-            'home_score' => 1,
-            'away_score' => 1,
+            'goals' => [[
+                'type' => 'goal',
+                'competition_entry_id' => $away->getKey(),
+                'competition_roster_id' => $awayRoster->getKey(),
+                'period' => 'regular_time',
+                'minute' => 80,
+            ]],
             'penalties_played' => true,
             'home_penalty_score' => 4,
             'away_penalty_score' => 4,
-            'discrepancy_reason' => 'Gol penyeimbang disahkan pengawas.',
         ])
         ->assertHasActionErrors(['away_penalty_score']);
 
-    // Valid discrepancy reason + different penalty scores confirms cleanly
     Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
         ->callAction('confirmResult', [
             'actual_started_at' => now()->subMinutes(90)->format('Y-m-d H:i:s'),
             'actual_ended_at' => now()->format('Y-m-d H:i:s'),
-            'home_score' => 1,
-            'away_score' => 1,
+            'goals' => [[
+                'type' => 'goal',
+                'competition_entry_id' => $away->getKey(),
+                'competition_roster_id' => $awayRoster->getKey(),
+                'period' => 'regular_time',
+                'minute' => 80,
+            ]],
             'penalties_played' => true,
             'home_penalty_score' => 5,
             'away_penalty_score' => 4,
-            'discrepancy_reason' => 'Gol penyeimbang disahkan pengawas.',
         ])
         ->assertHasNoActionErrors();
 

@@ -1,6 +1,6 @@
 <div>
     <header class="max-w-3xl">
-        <h2 class="mt-1 text-2xl font-extrabold text-[#172033]">Klasemen</h2>
+        <h2 class="mt-1 text-2xl font-extrabold text-[#172033]">{{ $category->format()?->standingsTabLabel() ?? 'Klasemen' }}</h2>
         <p class="mt-2 text-sm leading-relaxed text-slate-600">Klasemen mengikuti proyeksi resmi yang tersedia untuk kategori ini.</p>
     </header>
 

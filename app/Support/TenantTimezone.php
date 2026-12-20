@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Carbon;
 
 final class TenantTimezone
@@ -62,6 +64,22 @@ final class TenantTimezone
             'from' => filled($from) ? Carbon::parse($from, $timezone)->startOfDay()->utc() : null,
             'until' => filled($until) ? Carbon::parse($until, $timezone)->endOfDay()->utc() : null,
         ];
+    }
+
+    /**
+     * Express a stored (UTC) moment in the tenant timezone for display.
+     */
+    public static function local(?DateTimeInterface $moment, string $timezone = self::DEFAULT): ?CarbonImmutable
+    {
+        return $moment === null ? null : CarbonImmutable::instance($moment)->timezone($timezone);
+    }
+
+    /**
+     * Read a wall-clock value typed in the tenant timezone and return the UTC moment to store.
+     */
+    public static function fromLocal(string $wallClock, string $timezone = self::DEFAULT): CarbonImmutable
+    {
+        return CarbonImmutable::parse($wallClock, $timezone)->utc();
     }
 
     private static function isValid(?string $timezone): bool

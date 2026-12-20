@@ -69,7 +69,7 @@ test('tenant admin can create a complete CMS profile as a draft', function (): v
         ->and($profile->tenant_id)->toBe($this->tenant->id);
 });
 
-test('editing a published profile autosaves changes and returns it to draft', function (): void {
+test('editing a published profile keeps it published and applies changes only when saved', function (): void {
     $profile = TenantCmsProfile::query()->create([
         'tenant_id' => $this->tenant->id,
         'vision' => 'Visi lama',
@@ -80,11 +80,61 @@ test('editing a published profile autosaves changes and returns it to draft', fu
     Livewire::actingAs($this->admin)
         ->test(EditTenantCmsProfile::class, ['record' => $profile->getRouteKey()])
         ->set('data.vision', 'Visi yang diperbarui')
-        ->assertHasNoFormErrors();
+        ->tap(fn () => expect($profile->fresh()->vision)->toBe('Visi lama'))
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified('Perubahan tersimpan dan sudah tampil di halaman publik');
 
     expect($profile->fresh()->vision)->toBe('Visi yang diperbarui')
-        ->and($profile->fresh()->status)->toBe(CmsPublicationStatus::Draft)
-        ->and($profile->fresh()->published_at)->toBeNull();
+        ->and($profile->fresh()->status)->toBe(CmsPublicationStatus::Published)
+        ->and($profile->fresh()->published_at)->not->toBeNull();
+
+    $this->followingRedirects()->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
+        ->assertOk()
+        ->assertSee('Visi yang diperbarui');
+});
+
+test('a published profile can be turned back into a draft, which autosaves again', function (): void {
+    $profile = TenantCmsProfile::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'vision' => 'Visi tayang',
+        'status' => CmsPublicationStatus::Published,
+        'published_at' => now()->subDay(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditTenantCmsProfile::class, ['record' => $profile->getRouteKey()])
+        ->assertActionHidden('publish')
+        ->callAction('unpublish')
+        ->assertActionVisible('publish')
+        ->set('data.vision', 'Visi draf');
+
+    expect($profile->fresh()->status)->toBe(CmsPublicationStatus::Draft)
+        ->and($profile->fresh()->published_at)->toBeNull()
+        ->and($profile->fresh()->vision)->toBe('Visi draf');
+
+    $this->followingRedirects()->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
+        ->assertOk()
+        ->assertDontSee('Visi draf');
+});
+
+test('an invalid change to a published profile is rejected and the public content stays', function (): void {
+    $profile = TenantCmsProfile::query()->create([
+        'tenant_id' => $this->tenant->id,
+        'trial_enabled' => true,
+        'trial_duration_days' => 7,
+        'status' => CmsPublicationStatus::Published,
+        'published_at' => now()->subDay(),
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditTenantCmsProfile::class, ['record' => $profile->getRouteKey()])
+        ->set('data.trial_duration_days', null)
+        ->call('save')
+        ->assertHasFormErrors(['trial_duration_days']);
+
+    expect($profile->fresh()->trial_duration_days)->toBe(7)
+        ->and($profile->fresh()->status)->toBe(CmsPublicationStatus::Published);
 });
 
 test('draft profile is available in owner preview but hidden from public page and other tenants', function (): void {
@@ -94,7 +144,7 @@ test('draft profile is available in owner preview but hidden from public page an
         'status' => CmsPublicationStatus::Draft,
     ]);
 
-    $this->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
+    $this->followingRedirects()->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
         ->assertOk()
         ->assertDontSee('Visi rahasia draft');
 
@@ -144,7 +194,7 @@ test('publishing a profile makes its latest content available on the public SSB 
     expect($profile->fresh()->status)->toBe(CmsPublicationStatus::Published)
         ->and($profile->fresh()->published_at)->not->toBeNull();
 
-    $this->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
+    $this->followingRedirects()->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
         ->assertOk()
         ->assertSee('Visi siap tayang');
 });

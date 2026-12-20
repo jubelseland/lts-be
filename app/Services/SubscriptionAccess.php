@@ -198,6 +198,6 @@ final class SubscriptionAccess
 
     private function settings(): PlatformSetting
     {
-        return PlatformSetting::query()->findOrFail(1);
+        return PlatformSetting::current() ?? PlatformSetting::query()->findOrFail(1);
     }
 }

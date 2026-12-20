@@ -12,6 +12,7 @@ use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
 use App\Models\CompetitionRound;
 use App\Models\Venue;
+use App\Support\TenantTimezone;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -137,7 +138,7 @@ class CompetitionMatchForm
                 ->icon(Heroicon::OutlinedCalendarDays)
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 3])->schema([
-                        DateTimePicker::make('kickoff_at')->label('Waktu mulai')->seconds(false)->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
+                        DateTimePicker::make('kickoff_at')->label('Waktu mulai (WIB)')->seconds(false)->timezone(TenantTimezone::DEFAULT)->helperText('Waktu dalam WIB.')->disabled(fn (?CompetitionMatch $record): bool => $record !== null && $record->status !== CompetitionMatchStatus::Draft),
                         Select::make('venue_id')->label('Venue')->searchable()->nullable()
                             ->getSearchResultsUsing(fn (string $search): array => Venue::query()->where('is_active', true)
                                 ->whereRaw('LOWER(name) LIKE ?', [self::searchPattern($search)])->orderBy('name')->limit(50)->pluck('name', 'id')->all())

@@ -30,6 +30,10 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'pwa' => [
+        'url' => env('PWA_URL', 'https://dev-app-lts.jubelse.com'),
+    ],
+
     'google_maps' => [
         'key' => env('GOOGLE_MAPS_API_KEY'),
     ],
@@ -43,6 +47,7 @@ return [
     'firebase' => [
         'enabled' => filter_var(env('FIREBASE_ENABLED', env('VITE_FIREBASE_ENABLED', false)), FILTER_VALIDATE_BOOL),
         'project_id' => env('FIREBASE_PROJECT_ID', env('VITE_FIREBASE_PROJECT_ID')),
+        'push_max_age_minutes' => (int) env('FIREBASE_PUSH_MAX_AGE_MINUTES', 60),
         'credentials' => env('FIREBASE_CREDENTIALS', env('GOOGLE_APPLICATION_CREDENTIALS')),
         'web' => [
             'enabled' => filter_var(env('VITE_FIREBASE_ENABLED', env('FIREBASE_WEB_ENABLED', false)), FILTER_VALIDATE_BOOL),

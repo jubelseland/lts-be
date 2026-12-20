@@ -11,11 +11,11 @@
         <div class="landing-cloud-sky-canopy absolute inset-0 mix-blend-screen opacity-45" data-cloud-canopy>
             <div
                 class="landing-cloud-strip landing-cloud-strip-header"
-                style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+                style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
             ></div>
             <div
                 class="landing-cloud-strip landing-cloud-strip-slow landing-cloud-strip-header-slow"
-                style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+                style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
             ></div>
         </div>
     @else
@@ -24,7 +24,7 @@
             {{-- 1. Real Daytime Sky Photo with Subtle Panoramic Floating Drift --}}
             <div class="absolute -inset-x-6 -inset-y-3 overflow-hidden">
                 <img
-                    src="{{ asset('images/landing/sky-hero.jpg') }}"
+                    src="{{ asset('images/landing/sky-hero.webp') }}"
                     alt=""
                     class="absolute inset-0 size-full object-cover object-[center_top] opacity-75 transform-gpu motion-safe:animate-[sky-photo-breathe_80s_ease-in-out_infinite_alternate]"
                 >
@@ -38,13 +38,13 @@
             <div class="absolute inset-0 mix-blend-screen opacity-45">
                 <div
                     class="landing-cloud-strip"
-                    style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+                    style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
                 ></div>
             </div>
             <div class="absolute inset-0 mix-blend-screen opacity-30">
                 <div
                     class="landing-cloud-strip landing-cloud-strip-slow"
-                    style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+                    style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
                 ></div>
             </div>
 

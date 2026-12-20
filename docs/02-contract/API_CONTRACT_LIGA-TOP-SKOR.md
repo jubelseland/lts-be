@@ -13,16 +13,10 @@ REST API berisi auth dan PWA. Panel tenant/Platform menggunakan Filament dan ses
 | POST | `/auth/login` | Password login dengan field `login` (email, username, atau NISN) dan `password` |
 | POST | `/auth/forgot-password` | Membuat token reset untuk email |
 | POST | `/auth/reset-password` | Reset password memakai token |
-| POST | `/auth/passkeys/login/options` | Opsi login passkey |
-| POST | `/auth/passkeys/login` | Login passkey |
 | POST | `/auth/logout` | Cabut token aktif |
 | GET | `/auth/me` | Akun, role, permission, actor contexts, profil |
-| POST | `/auth/passkeys/register/options` | Opsi registrasi passkey |
-| POST | `/auth/passkeys/register` | Simpan passkey |
-| GET | `/auth/passkeys` | Passkey milik akun |
-| DELETE | `/auth/passkeys/{id}` | Hapus passkey sendiri |
 
-Login password/passkey mengeluarkan Sanctum bearer token. Password reset memakai broker Laravel; respons forgot-password pada lingkungan lokal dapat mengembalikan token. Endpoint auth yang terautentikasi memakai tenant scope. `active_actor` bernilai `student`, `coach`, atau `employee` dan bisa dibawa pada request atau header `X-Active-Actor`; bila akun punya beberapa konteks, endpoint domain mewajibkannya.
+Login password mengeluarkan Sanctum bearer token. Password reset memakai broker Laravel; respons forgot-password pada lingkungan lokal dapat mengembalikan token. Endpoint auth yang terautentikasi memakai tenant scope. `active_actor` bernilai `student`, `coach`, atau `employee` dan bisa dibawa pada request atau header `X-Active-Actor`; bila akun punya beberapa konteks, endpoint domain mewajibkannya.
 
 Admin dapat menerima token dan mengakses route shared yang mengizinkan admin. Middleware `EnsureApiAccess` juga mengizinkan admin pada path `/pwa/employee/*` melalui pengecualian path walaupun route memakai `api-access` biasa; controller masih memeriksa actor dan permission per aksi. Route Marketplace berada di group shared tetapi setiap endpoint Marketplace memeriksa buyer Student/Coach. `GET /auth/me` dan `POST /auth/logout` tidak mendapat pengecualian admin, sedangkan `GET /pwa/me` mendapatkannya.
 

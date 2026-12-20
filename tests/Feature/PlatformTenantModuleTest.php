@@ -57,9 +57,10 @@ test('platform user can approve an application and is recorded as the reviewer',
     Livewire::test(ListTenantApplications::class)
         ->assertCanSeeTableRecords([$application])
         ->callTableAction('approve', $application, data: [
-            'subdomain' => $application->subdomain,
+            'slug' => $application->slug,
             'admin_name' => 'Budi Santoso',
             'admin_email' => 'admin@ssb-baru.test',
+            'admin_password' => 'KataSandiAwal1',
         ])
         ->assertHasNoTableActionErrors();
 
@@ -90,7 +91,7 @@ test('platform user can create an SSB, manage its status and Super Admins, and d
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'SSB Rajawali Timur',
-            'subdomain' => 'rajawali-timur',
+            'slug' => 'rajawali-timur',
             'status' => 'active',
             'admin_name' => 'Budi Rajawali',
             'admin_email' => 'admin@rajawali.test',
@@ -99,11 +100,11 @@ test('platform user can create an SSB, manage its status and Super Admins, and d
         ->call('create')
         ->assertHasNoFormErrors();
 
-    $tenant = Tenant::query()->where('subdomain', 'rajawali-timur')->firstOrFail();
+    $tenant = Tenant::query()->where('slug', 'rajawali-timur')->firstOrFail();
 
     Livewire::test(ListTenants::class)
         ->assertCanSeeTableRecords([$tenant])
-        ->assertTableActionHidden('enterDashboard', $tenant)
+        ->assertTableActionVisible('enterDashboard', $tenant)
         ->callTableAction('toggleStatus', $tenant)
         ->assertHasNoTableActionErrors();
 
@@ -112,7 +113,7 @@ test('platform user can create an SSB, manage its status and Super Admins, and d
     Livewire::test(TenantAdminUsersRelationManager::class, ['ownerRecord' => $tenant, 'pageClass' => EditTenant::class])
         ->callTableAction('create', data: ['name' => 'Admin Kedua', 'email' => 'admin2@rajawali.test', 'password' => '', 'is_active' => true])
         ->assertHasNoTableActionErrors()
-        ->assertTableActionHidden('impersonateAdmin', User::query()->where('email', 'admin@rajawali.test')->firstOrFail());
+        ->assertTableActionVisible('impersonateAdmin', User::query()->where('email', 'admin@rajawali.test')->firstOrFail());
 
     expect(User::query()->where('email', 'admin2@rajawali.test')->value('tenant_id'))->toBe($tenant->getKey());
 

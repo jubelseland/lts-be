@@ -14,6 +14,7 @@ use App\Models\CompetitionMatch;
 use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\FriendlyMatchService;
+use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -83,7 +84,7 @@ class FriendlyMatches extends Page implements HasTable
                     ->state(fn (CompetitionMatch $record): string => $record->awayEntry?->participantLabel() ?? 'Peserta belum ditentukan')
                     ->wrap(),
                 TextColumn::make('status')->label('Status')->badge(),
-                TextColumn::make('kickoff_at')->label('Jadwal')->dateTime('d M Y H:i')->placeholder('Belum dijadwalkan')->sortable(),
+                TextColumn::make('kickoff_at')->label('Jadwal (WIB)')->dateTime('d M Y H:i', TenantTimezone::DEFAULT)->placeholder('Belum dijadwalkan')->sortable(),
                 TextColumn::make('venue.name')->label('Venue')->placeholder('Belum ditentukan')->wrap(),
             ])
             ->filters([
@@ -178,7 +179,7 @@ class FriendlyMatches extends Page implements HasTable
                     ->getSearchResultsUsing(fn (Get $get, string $search): array => self::approvedEntryOptions($get, $search, $get('home_entry_id')))
                     ->getOptionLabelUsing(fn (Get $get, $value): ?string => self::approvedEntryLabel($get, $value)),
                 TextInput::make('match_number')->label('Nomor pertandingan')->required()->integer()->minValue(1),
-                DateTimePicker::make('kickoff_at')->label('Jadwal mulai')->native(false)->seconds(false),
+                DateTimePicker::make('kickoff_at')->label('Jadwal mulai (WIB)')->native(false)->seconds(false)->timezone(TenantTimezone::DEFAULT)->helperText('Waktu dalam WIB.'),
                 Select::make('venue_id')
                     ->label('Venue')
                     ->searchable()

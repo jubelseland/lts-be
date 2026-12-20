@@ -24,10 +24,10 @@ test('second tenant seeder creates an idempotent admin account for another tenan
 
     $primaryTenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     $secondTenant = Tenant::query()->where('slug', 'development-alt')->firstOrFail();
-    $admin = User::query()->where('email', 'binnabanua@ssb.com')->firstOrFail();
-    $coach = User::query()->where('email', 'budi.santoso@ssb.com')->firstOrFail();
-    $student = User::query()->where('email', 'raka.aditya@ssb.com')->firstOrFail();
-    $official = User::query()->where('email', 'official@ssb.com')->firstOrFail();
+    $admin = User::query()->where('email', 'admin@tunascakrawala.id')->firstOrFail();
+    $coach = User::query()->where('email', 'andri.firmansyah@tunascakrawala.id')->firstOrFail();
+    $student = User::query()->where('email', 'rafi.nugraha@tunascakrawala.id')->firstOrFail();
+    $official = User::query()->where('email', 'official@tunascakrawala.id')->firstOrFail();
     $adminEmployee = Employee::query()->where('user_id', $admin->id)->firstOrFail();
     $employee = Employee::query()->where('user_id', $coach->id)->firstOrFail();
     $studentProfile = Student::query()->where('user_id', $student->id)->firstOrFail();
@@ -38,25 +38,25 @@ test('second tenant seeder creates an idempotent admin account for another tenan
         ->and($admin->roleNames())->toBe(['admin'])
         ->and($admin->hasPermission('dashboard.view'))->toBeTrue()
         ->and(Hash::check('password', $admin->password))->toBeTrue()
-        ->and($adminEmployee->employee_number)->toBe('ALT-ADMIN-001')
-        ->and($adminEmployee->full_name)->toBe('Binna Banua Administrator')
+        ->and($adminEmployee->employee_number)->toBe('TCB-ADMIN-001')
+        ->and($adminEmployee->full_name)->toBe('Fajar Nugraha')
         ->and($coach->tenant_id)->toBe($secondTenant->id)
         ->and($coach->roleNames())->toBe(['pelatih'])
-        ->and($employee->full_name)->toBe('Budi Santoso')
-        ->and(CoachProfile::query()->where('employee_id', $employee->id)->value('license_number'))->toBe('KTA-PSSI-ALT-001')
+        ->and($employee->full_name)->toBe('Andri Firmansyah')
+        ->and(CoachProfile::query()->where('employee_id', $employee->id)->value('license_number'))->toBe('PSSI-JBR-2024-0187')
         ->and($student->tenant_id)->toBe($secondTenant->id)
         ->and($student->roleNames())->toBe(['siswa'])
-        ->and($student->username)->toMatch('/^raka.pratama\d{5}$/')
+        ->and($student->username)->toMatch('/^rafi.nugraha\d{5}$/')
         ->and(Hash::check('170413', $student->password))->toBeTrue()
-        ->and($studentProfile->name)->toBe('Raka Aditya Pratama')
+        ->and($studentProfile->name)->toBe('Rafi Alfarizi Nugraha')
         ->and($studentProfile->player_status)->toBe('active')
         ->and($official->tenant_id)->toBe($secondTenant->id)
         ->and($official->roleNames())->toBe(['official'])
         ->and($officialProfile->full_name)->toBe('Siti Rahmawati')
-        ->and(User::query()->where('email', 'binnabanua@ssb.com')->count())->toBe(1)
-        ->and(User::query()->where('email', 'budi.santoso@ssb.com')->count())->toBe(1)
-        ->and(User::query()->where('email', 'raka.aditya@ssb.com')->count())->toBe(1)
-        ->and(User::query()->where('email', 'official@ssb.com')->count())->toBe(1)
+        ->and(User::query()->where('email', 'admin@tunascakrawala.id')->count())->toBe(1)
+        ->and(User::query()->where('email', 'andri.firmansyah@tunascakrawala.id')->count())->toBe(1)
+        ->and(User::query()->where('email', 'rafi.nugraha@tunascakrawala.id')->count())->toBe(1)
+        ->and(User::query()->where('email', 'official@tunascakrawala.id')->count())->toBe(1)
         ->and(Permission::query()->count())->toBeGreaterThan(0);
 });
 
@@ -81,6 +81,6 @@ test('second tenant seeder upgrades the legacy admin email instead of creating a
         DevelopmentSecondTenantSeeder::class,
     ]);
 
-    expect($legacyAdmin->refresh()->email)->toBe('binnabanua@ssb.com')
+    expect($legacyAdmin->refresh()->email)->toBe('admin@tunascakrawala.id')
         ->and(User::query()->where('tenant_id', $tenant->id)->count())->toBe(4);
 });

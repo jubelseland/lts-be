@@ -1,9 +1,5 @@
 @php
-    $isTenantPortal = request()->routeIs('tenant-portal.*');
-    $platformOrigin = $isTenantPortal ? request()->getScheme() . '://' . config('tenancy.base_domain') : null;
-    $platformRoute = function (string $routeName) use ($isTenantPortal, $platformOrigin): string {
-        return $isTenantPortal ? $platformOrigin . route($routeName, [], false) : route($routeName);
-    };
+    $platformRoute = fn (string $routeName): string => route($routeName);
     $homePrefix = request()->routeIs('home') ? '' : $platformRoute('home');
     $links = [
         ['href' => $homePrefix . '#fitur', 'label' => 'Fitur'],
@@ -38,7 +34,7 @@
                     <h3 class="mb-3 text-xs font-bold tracking-wider text-slate-400 uppercase">Sekretariat & Kontak</h3>
                     <div class="flex items-center gap-3">
                         <div class="flex items-center justify-center rounded-lg bg-white p-1 shadow-xs shrink-0">
-                            <img src="{{ asset('images/landing/logo-lts.png') }}" alt="Liga TopSkor Logo" class="h-7 w-auto object-contain">
+                            <img loading="lazy" decoding="async" src="{{ asset('images/landing/logo-lts.png') }}" alt="Liga TopSkor Logo" class="h-7 w-auto object-contain">
                         </div>
                         <span class="text-sm sm:text-base font-bold text-white tracking-wide">LIGA TOPSKOR INDONESIA</span>
                     </div>
@@ -85,7 +81,7 @@
                 <div class="footer-col footer-col-3 space-y-3 md:col-span-5 md:text-right">
                     <h3 class="mb-3 text-xs font-bold tracking-wider text-slate-400 uppercase">Developed By • Technology Partner</h3>
                     <div class="flex items-center gap-2.5 md:justify-end">
-                        <img src="{{ asset('images/lts/image.png') }}" alt="Jubelse Logo" class="size-8 rounded-full object-contain shrink-0 shadow-sm">
+                        <img loading="lazy" decoding="async" src="{{ asset('images/lts/image.png') }}" alt="Jubelse Logo" class="size-8 rounded-full object-contain shrink-0 shadow-sm">
                         <span class="text-sm sm:text-base font-bold text-white tracking-wide">PT. JUBELSE LAND INDONESIA</span>
                     </div>
                     <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">

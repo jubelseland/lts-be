@@ -4,7 +4,7 @@
 
 ## 1. Prinsip dan relasi inti
 
-Mayoritas tabel domain menggunakan PK UUID dan `tenant_id`. `permissions` adalah katalog global; `platform_users` tidak terhubung tenant. Relasi lintas tabel dalam satu tenant juga divalidasi di service/policy, karena FK UUID sendiri tidak menjamin tenant yang sama. `passkeys` memakai ID numerik bawaan paket.
+Mayoritas tabel domain menggunakan PK UUID dan `tenant_id`. `permissions` adalah katalog global; `platform_users` tidak terhubung tenant. Relasi lintas tabel dalam satu tenant juga divalidasi di service/policy, karena FK UUID sendiri tidak menjamin tenant yang sama.
 
 ```mermaid
 erDiagram
@@ -56,7 +56,6 @@ Untuk `training_schedule_templates` dan `training_sessions`, pemiliknya adalah s
 | `permissions` | code unik global, module, action, description |
 | `user_roles` | user_id + role_id unik; satu User bisa beberapa role |
 | `role_permissions` | role_id + permission_id unik |
-| `passkeys` | ID numerik, authenticatable_id → users, name, credential_id unik, data JSON, last_used_at |
 | `personal_access_tokens`, `password_resets` | Infrastruktur Sanctum dan reset password |
 | `canonical_identities` | UUID identity person/organization untuk registry nomor telepon lintas tabel |
 | `identity_phones` | Klaim telepon E.164, input asal, region, status active/reserved/released, dan penanda primary; nomor unik seumur hidup |
@@ -168,7 +167,6 @@ Inventaris di bawah melengkapi peta tabel di atas. `id` UUID dan timestamp `crea
 | `users` | `tenant_id uuid`, `name varchar(150)`, `username varchar(150)?`, `email varchar(150)?`, `password varchar(255)`, `avatar_path varchar(255)?`, `remember_token varchar(100)?`, `is_active bool`, `last_login_at timestamp?` | `username` dan `email` unik dalam tenant bila terisi |
 | `roles` / `permissions` | `roles(tenant_id, code, name, is_system)`; `permissions(code, module, action, description?)` | unik (`tenant_id`, `code`) untuk role; `permissions.code` unik global |
 | `user_roles` / `role_permissions` | pasangan `user_id, role_id` dan `role_id, permission_id` | masing-masing pasangan unik |
-| `passkeys` | `id bigint`, `authenticatable_id` → users, `credential_id text`, `name text`, `data json`, `last_used_at timestamp?` | `credential_id` unik; ID tidak mengikuti UUID domain |
 
 ### 8.2 Siswa, personel, dan latihan
 

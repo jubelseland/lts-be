@@ -2,6 +2,7 @@
 
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
+use App\Models\Notification;
 use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
@@ -40,11 +41,14 @@ beforeEach(function (): void {
 it('extends from the old end when a renewal is paid before expiry', function (): void {
     $subscription = activeSubscription();
     $proof = SubscriptionPaymentProof::factory()->forRenewal($subscription, price: 100_000)->create();
+    $admin = subscriptionAdmin($proof->tenant_id);
 
     approveProof($proof);
 
     $subscription->refresh();
     $proof->refresh();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_approved')->exists())->toBeTrue();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_approved')->firstOrFail()->message_id)->toContain($proof->invoice->number);
     expect($subscription->active_until->toDateString())->toBe('2027-01-30')
         ->and($subscription->period_starts_on->toDateString())->toBe('2026-12-16')
         ->and($subscription->period_value)->toBe(150_000)
@@ -136,8 +140,12 @@ it('stores a private proof and waits for verification', function (): void {
     $qris = subscriptionQris();
     $invoice = app(SubscriptionInvoiceService::class)->issueRenewal(activeSubscription());
     $user = subscriptionAdmin($invoice->tenant_id);
+    $platformAdmin = PlatformUser::factory()->create();
 
     $proof = app(SubscriptionPaymentService::class)->submit($user, $invoice, UploadedFile::fake()->image('bukti.jpg'));
+
+    expect($platformAdmin->notifications()->sole()->data['viewData']['category'])->toBe('subscription')
+        ->and($platformAdmin->notifications()->sole()->data['body'])->toContain($invoice->invoice_number);
 
     expect($proof->status)->toBe(SubscriptionPaymentProof::STATUS_PENDING)
         ->and($proof->proof_path)->toStartWith('subscription-payment-proofs/' . $invoice->tenant_id . '/' . $invoice->id . '/')
@@ -189,9 +197,12 @@ it('reopens the invoice and keeps the reason when a proof is rejected', function
 
     expect(fn () => $service->reject($proof, $actor, '   '))->toThrow(ValidationException::class);
 
+    $admin = subscriptionAdmin($proof->tenant_id);
+
     $service->reject($proof, $actor, 'Nominal tidak sesuai.');
 
     $proof->refresh();
+    expect(Notification::query()->where('user_id', $admin->id)->where('type', 'subscription_payment_rejected')->exists())->toBeTrue();
     expect($proof->status)->toBe(SubscriptionPaymentProof::STATUS_REJECTED)
         ->and($proof->rejection_reason)->toBe('Nominal tidak sesuai.')
         ->and($proof->reviewed_by_platform_user_id)->toBe($actor->id)

@@ -15,6 +15,7 @@ use App\Services\AttendanceSummaryService;
 use App\Services\PlayerReportService;
 use App\Support\AttendancePercentageColor;
 use App\Support\DocumentStorage;
+use App\Support\QueryMemo;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -107,11 +108,18 @@ class PlayerReportResource extends TenantResource
             return null;
         }
 
-        return TrainingPeriod::query()
+        return app(QueryMemo::class)->remember('training_periods', "active:{$tenantId}", fn (): ?TrainingPeriod => TrainingPeriod::query()
             ->where('tenant_id', $tenantId)
             ->active()
             ->orderByDesc('start_date')
-            ->first();
+            ->first());
+    }
+
+    private static function findTrainingPeriod(?string $tenantId, string $periodId): ?TrainingPeriod
+    {
+        return app(QueryMemo::class)->remember('training_periods', "find:{$tenantId}:{$periodId}", fn (): ?TrainingPeriod => TrainingPeriod::query()
+            ->where('tenant_id', $tenantId)
+            ->find($periodId));
     }
 
     public static function defaultRosterPeriod(): ?TrainingPeriod
@@ -123,11 +131,11 @@ class PlayerReportResource extends TenantResource
         }
 
         return static::activeTrainingPeriod()
-            ?? TrainingPeriod::query()
+            ?? app(QueryMemo::class)->remember('training_periods', "latest:{$tenantId}", fn (): ?TrainingPeriod => TrainingPeriod::query()
                 ->where('tenant_id', $tenantId)
                 ->orderByDesc('start_date')
                 ->orderByDesc('id')
-                ->first();
+                ->first());
     }
 
     public static function getNavigationBadge(): ?string
@@ -196,9 +204,7 @@ class PlayerReportResource extends TenantResource
     private static function trainingPeriodLabel(?string $periodId): string
     {
         $period = filled($periodId)
-            ? TrainingPeriod::query()
-                ->where('tenant_id', auth()->user()?->tenant_id)
-                ->find($periodId)
+            ? static::findTrainingPeriod(auth()->user()?->tenant_id, $periodId)
             : null;
 
         if ($period === null) {
@@ -519,10 +525,10 @@ class PlayerReportResource extends TenantResource
         }
 
         if (blank($periodId)) {
-            $bounds = TrainingPeriod::query()
+            $bounds = app(QueryMemo::class)->remember('training_periods', "bounds:{$user->tenant_id}", fn (): ?TrainingPeriod => TrainingPeriod::query()
                 ->where('tenant_id', $user->tenant_id)
                 ->selectRaw('MIN(start_date) as min_start, MAX(end_date) as max_end')
-                ->first();
+                ->first());
 
             if ($bounds === null || blank($bounds->min_start) || blank($bounds->max_end)) {
                 return null;
@@ -538,9 +544,7 @@ class PlayerReportResource extends TenantResource
             );
         }
 
-        $period = TrainingPeriod::query()
-            ->where('tenant_id', $user->tenant_id)
-            ->find($periodId);
+        $period = static::findTrainingPeriod($user->tenant_id, $periodId);
 
         if ($period === null) {
             return null;

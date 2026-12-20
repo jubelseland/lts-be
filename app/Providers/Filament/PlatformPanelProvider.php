@@ -11,16 +11,20 @@ use App\Filament\Platform\Pages\DeploymentModePreflight;
 use App\Filament\Platform\Pages\DeploymentModeSettings;
 use App\Filament\Platform\Pages\PaymentFeeConfiguration;
 use App\Filament\Platform\Pages\WalletReconciliation;
+use App\Livewire\PlatformDatabaseNotifications;
+use App\Services\LtsTenantImpersonationService;
 use App\Support\FilamentPanelChrome;
 use App\Support\PanelNavigationSearch;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use CharrafiMed\GlobalSearchModal\GlobalSearchResults;
+use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\UserMenuPosition;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
@@ -32,6 +36,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class PlatformPanelProvider extends PanelProvider
@@ -54,9 +59,25 @@ class PlatformPanelProvider extends PanelProvider
             ->sidebarWidth('18rem')
             ->collapsedSidebarWidth('4rem')
             ->globalSearch(position: GlobalSearchPosition::Sidebar)
+            ->databaseNotifications(
+                livewireComponent: PlatformDatabaseNotifications::class,
+                isLazy: false,
+                position: DatabaseNotificationsPosition::Topbar,
+            )
+            ->databaseNotificationsPolling('30s')
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn (): string => view('filament.ssb.page-toolbar')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_START,
+                fn (): string => LtsTenantImpersonationService::mayImpersonate(auth('platform')->user())
+                    ? view('filament.platform.sidebar-tenant-switcher')->render()
+                    : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => Vite::withEntryPoints(['resources/js/lts-tenant-switcher.js', 'resources/js/filament-firebase-messaging.js'])->toHtml(),
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_BEFORE,
@@ -69,6 +90,12 @@ class PlatformPanelProvider extends PanelProvider
             ->plugins([
                 GlobalSearchModalPlugin::make()
                     ->searchUsing(fn (string $query, GlobalSearchResults $results): GlobalSearchResults => app(PanelNavigationSearch::class)->search($query, $results)),
+            ])
+            ->navigationItems([
+                NavigationItem::make('Halaman Beranda')
+                    ->icon(Heroicon::OutlinedGlobeAlt)
+                    ->url(fn (): string => route('home'))
+                    ->sort(-1),
             ])
             ->pages([
                 Dashboard::class,
@@ -88,6 +115,7 @@ class PlatformPanelProvider extends PanelProvider
                 NavigationGroup::make('Langganan SaaS')->icon(Heroicon::OutlinedCube),
                 NavigationGroup::make('Dompet & Transaksi')->icon(Heroicon::OutlinedWallet),
                 NavigationGroup::make('Pengaturan Pembayaran')->icon(Heroicon::OutlinedAdjustmentsHorizontal),
+                NavigationGroup::make('CMS')->icon(Heroicon::OutlinedMegaphone),
                 NavigationGroup::make('Operasional Platform')->icon(Heroicon::OutlinedCog6Tooth),
             ])
             ->middleware([

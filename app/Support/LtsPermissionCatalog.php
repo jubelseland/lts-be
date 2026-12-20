@@ -37,7 +37,8 @@ class LtsPermissionCatalog
             self::permission('cms.news.manage', 'Manage news', 'CMS'),
             self::permission('cms.pages.manage', 'Manage pages', 'CMS'),
             self::permission('cms.banners.manage', 'Manage banners', 'CMS'),
-            self::permission('cms.sponsors.manage', 'Manage sponsors', 'CMS'),
+            self::permission('cms.ecosystem-partners.manage', 'Manage ecosystem partners', 'CMS'),
+            self::permission('cms.featured-ssbs.manage', 'Manage featured SSBs', 'CMS'),
             self::permission('competition-finance.view', 'View competition finance', 'Competition Finance'),
             self::permission('competition-finance.manage', 'Manage competition finance', 'Competition Finance'),
             self::permission('lts-users.view', 'View LTS users', 'Users & Access'),
@@ -82,7 +83,7 @@ class LtsPermissionCatalog
                 'description' => 'Manages LTS public content.',
                 'permissions' => [
                     'dashboard.view', 'cms.view', 'cms.news.manage', 'cms.pages.manage', 'cms.banners.manage',
-                    'cms.sponsors.manage',
+                    'cms.ecosystem-partners.manage', 'cms.featured-ssbs.manage',
                 ],
             ],
             'finance-admin' => [

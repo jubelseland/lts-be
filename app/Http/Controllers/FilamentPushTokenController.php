@@ -10,6 +10,9 @@ use Illuminate\Http\Request;
 
 final class FilamentPushTokenController extends Controller
 {
+    /** The session remembers which browser registered, so any logout can release exactly that one. */
+    public const string SESSION_KEY = 'filament_push_fid';
+
     public function store(Request $request, PushRegistrationService $registrations): JsonResponse
     {
         $user = $request->user();
@@ -25,15 +28,18 @@ final class FilamentPushTokenController extends Controller
             UserPushToken::CLIENT_FILAMENT,
         );
 
+        $registration = $registrations->registerFirebaseInstallation(
+            $user,
+            $data['fid'],
+            $data['platform'],
+            UserPushToken::CLIENT_FILAMENT,
+        );
+        $request->session()->put(self::SESSION_KEY, $data['fid']);
+
         return response()->json([
             'success' => true,
             'requires_firebase_refresh' => $requiresFirebaseRefresh,
-            'data' => $registrations->registerFirebaseInstallation(
-                $user,
-                $data['fid'],
-                $data['platform'],
-                UserPushToken::CLIENT_FILAMENT,
-            )->toArray(),
+            'data' => $registration->toArray(),
         ]);
     }
 

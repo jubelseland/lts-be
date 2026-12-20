@@ -49,10 +49,7 @@ class CompetitionEntriesRelationManager extends RelationManager
         }
 
         return (string) $ownerRecord->entries()
-            ->whereNotIn('competition_entries.status', [
-                CompetitionEntryStatus::Rejected->value,
-                CompetitionEntryStatus::Withdrawn->value,
-            ])
+            ->where('competition_entries.status', CompetitionEntryStatus::Approved->value)
             ->distinct()
             ->count('competition_entries.tenant_id');
     }
@@ -60,11 +57,13 @@ class CompetitionEntriesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
-                'tenant',
-                'category.ageGroup',
-                'tournamentTeam',
-            ]))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->where('competition_entries.status', CompetitionEntryStatus::Approved->value)
+                ->with([
+                    'tenant',
+                    'category.ageGroup',
+                    'tournamentTeam',
+                ]))
             ->columns([
                 TextColumn::make('tenant.name')->label('SSB')->searchable()->sortable()->weight('bold'),
                 TextColumn::make('category.ageGroup.name')->label('Kategori')->searchable()->sortable(),
@@ -82,7 +81,7 @@ class CompetitionEntriesRelationManager extends RelationManager
                     ->icon(Heroicon::OutlinedUserPlus)
                     ->schema($this->assignmentSchema())
                     ->modalHeading('Assign SSB ke kompetisi')
-                    ->modalDescription('Pilih kategori, lalu pilih satu atau beberapa tim SSB yang memenuhi syarat. Setiap pendaftaran masuk ke alur peninjauan yang berlaku.')
+                    ->modalDescription('Pilih kategori, lalu pilih satu atau beberapa tim SSB yang memenuhi syarat. Tab ini hanya menampilkan SSB yang sudah diterima; pendaftaran yang belum diterima ada di menu Pendaftaran & Tagihan.')
                     ->modalWidth('3xl')
                     ->modalSubmitActionLabel('Assign SSB terpilih')
                     ->visible(fn (): bool => ! $this->isReadOnly() && $this->hasFreeCategory())
@@ -146,12 +145,11 @@ class CompetitionEntriesRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
-                CompetitionEntriesTable::reviewAction(iconOnly: false),
+                CompetitionEntriesTable::reviewAction(iconOnly: false, allowWithdrawal: false),
             ])
-            ->toolbarActions(CompetitionEntriesTable::bulkActions())
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading('Belum ada SSB terdaftar')
-            ->emptyStateDescription('Assign SSB ke kategori kompetisi untuk mulai mengisi daftar peserta.');
+            ->emptyStateDescription('SSB muncul di sini setelah pendaftarannya diterima.');
     }
 
     private function canApproveOnAssign(): bool
@@ -219,7 +217,7 @@ class CompetitionEntriesRelationManager extends RelationManager
                 ->helperText(fn (Get $get): string => $this->teamHelperText($get)),
             Toggle::make('auto_approve')
                 ->label('Langsung terima pendaftaran')
-                ->helperText('Pendaftaran langsung berstatus Terdaftar. Kalau dimatikan, tetap Diajukan dan bisa diterima lewat "Terima terpilih".')
+                ->helperText('Pendaftaran langsung berstatus Terdaftar. Kalau dimatikan, tetap Diajukan dan diterima lewat menu Pendaftaran & Tagihan.')
                 ->default(true)
                 ->visible(fn (): bool => $this->canApproveOnAssign()),
         ];

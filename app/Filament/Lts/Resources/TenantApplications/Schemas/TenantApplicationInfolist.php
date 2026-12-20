@@ -15,9 +15,9 @@ class TenantApplicationInfolist
             Section::make('Informasi akademi')
                 ->schema([
                     TextEntry::make('academy_name')->label('Nama SSB'),
-                    TextEntry::make('subdomain')
-                        ->label('Subdomain portal')
-                        ->formatStateUsing(fn (string $state): string => $state . '.' . config('tenancy.base_domain')),
+                    TextEntry::make('slug')
+                        ->label('Alamat halaman SSB')
+                        ->formatStateUsing(fn (string $state): string => route('ssb.detail', ['slug' => $state], false)),
                     TextEntry::make('website')->label('Website / media sosial')
                         ->url(fn (?string $state): ?string => filled($state) ? $state : null)
                         ->placeholder('Tidak dicantumkan'),

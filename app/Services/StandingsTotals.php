@@ -20,5 +20,7 @@ final class StandingsTotals
 
     public int $points = 0;
 
+    public int $fairPlayPoints = 0;
+
     public function __construct(public CompetitionEntry $entry) {}
 }

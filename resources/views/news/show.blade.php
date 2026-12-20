@@ -121,7 +121,7 @@
                                 <span class="font-bold text-[#C91D2E]">{{ $article->category->name }}</span>
                                 <span class="size-1 rounded-full bg-slate-300" aria-hidden="true"></span>
                             @endif
-                            <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->locale('id')->translatedFormat('d F Y') }}</time>
+                            <time datetime="{{ $article->published_at?->toIso8601String() }}">{{ $article->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d F Y') }}</time>
                         </div>
                         <h1 class="max-w-4xl text-balance font-editorial text-[2.25rem] font-bold leading-[1.12] tracking-[-0.035em] text-[#20252D] sm:text-5xl lg:text-[3.25rem]">{{ $article->title }}</h1>
                         @if ($article->excerpt)
@@ -272,7 +272,7 @@
                                         <div class="min-w-0 flex-1">
                                             @if ($relatedArticle->category)<span class="mb-1 inline-block rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#293B91]">{{ $relatedArticle->category->name }}</span>@endif
                                             <h3 class="line-clamp-2 text-sm font-bold leading-snug text-[#172033] transition group-hover:text-[#293B91]"><a href="{{ route('news.detail', ['slug' => $relatedArticle->slug]) }}">{{ $relatedArticle->title }}</a></h3>
-                                            <time datetime="{{ $relatedArticle->published_at?->toIso8601String() }}" class="mt-1 block text-xs text-slate-400">{{ $relatedArticle->published_at?->locale('id')->translatedFormat('d F Y') }}</time>
+                                            <time datetime="{{ $relatedArticle->published_at?->toIso8601String() }}" class="mt-1 block text-xs text-slate-400">{{ $relatedArticle->published_at?->timezone(\App\Support\TenantTimezone::DEFAULT)->locale('id')->translatedFormat('d F Y') }}</time>
                                         </div>
                                     </article>
                                 @endforeach

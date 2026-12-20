@@ -7,8 +7,7 @@ use App\Actions\TenantApplications\ReviewTenantApplication;
 use App\Filament\Lts\Resources\TenantApplications\TenantApplicationResource;
 use App\Models\TenantApplication;
 use App\Models\User;
-use App\Services\LocalTenantDomainRegistrar;
-use App\Services\TenantSubdomainRegistry;
+use App\Services\TenantSlugRegistry;
 use App\Support\EmailNormalizer;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -24,6 +23,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class TenantApplicationsTable
@@ -34,8 +34,8 @@ class TenantApplicationsTable
         return $table
             ->columns([
                 TextColumn::make('academy_name')->label('Nama SSB')->searchable()->sortable()->weight('bold'),
-                TextColumn::make('subdomain')->label('Subdomain')->searchable()
-                    ->formatStateUsing(fn (string $state): string => $state . '.' . config('tenancy.base_domain')),
+                TextColumn::make('slug')->label('Alamat halaman')->searchable()
+                    ->formatStateUsing(fn (string $state): string => route('ssb.detail', ['slug' => $state], false)),
                 TextColumn::make('contact_name')->label('Narahubung')->searchable()->sortable(),
                 TextColumn::make('email')->label('Email')->searchable()->copyable(),
                 TextColumn::make('phone')->label('WhatsApp')->searchable()->copyable(),
@@ -53,9 +53,9 @@ class TenantApplicationsTable
                         TenantApplication::STATUS_REJECTED => 'danger',
                         default => 'warning',
                     }),
-                TextColumn::make('tenant_id')->label('Portal & Akun')->badge()
+                TextColumn::make('tenant_id')->label('Halaman & Akun')->badge()
                     ->formatStateUsing(fn (?string $state, TenantApplication $record): string => filled($state)
-                        ? 'Portal Siap'
+                        ? 'Halaman Siap'
                         : ($record->status === TenantApplication::STATUS_APPROVED ? 'Perlu Aktivasi' : 'Menunggu ACC'))
                     ->color(fn (?string $state, TenantApplication $record): string => filled($state)
                         ? 'success'
@@ -108,25 +108,27 @@ class TenantApplicationsTable
                             ->default(fn (TenantApplication $record): string => $record->email)
                             ->required()
                             ->maxLength(150)
-                            ->helperText('Tautan pengaturan kata sandi dikirim ke email ini. Email harus belum digunakan akun SSB lain.')
+                            ->helperText('Email harus belum digunakan akun SSB lain.')
                             ->rules([Rule::unique(User::class, 'email')])
                             ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state)),
+                        self::initialPasswordInput('password'),
                     ])
                     ->modalHeading('Buat akun admin SSB')
-                    ->modalDescription('Tenant SSB dan akun admin akan dibuat. Tautan untuk mengatur kata sandi dikirim melalui email.')
-                    ->modalSubmitActionLabel('Buat akun dan kirim tautan')
+                    ->modalDescription('Tenant SSB dan akun admin akan dibuat. Email akun dan kata sandi dikirim manual oleh operator.')
+                    ->modalSubmitActionLabel('Buat akun')
                     ->action(function (array $data, TenantApplication $record) use ($resource): void {
                         abort_unless($resource::canEdit($record), 403);
 
                         app(ProvisionTenantAccount::class)($record, [
                             'name' => (string) ($data['name'] ?? ''),
                             'email' => (string) ($data['email'] ?? ''),
+                            'password' => (string) ($data['password'] ?? ''),
                         ]);
 
                         Notification::make()
                             ->title('Akun admin SSB berhasil dibuat')
-                            ->body('Tautan pengaturan kata sandi telah dikirim ke email admin.')
+                            ->body('Kirim email akun dan kata sandi awal ke admin SSB secara manual.')
                             ->success()
                             ->send();
                     })
@@ -138,20 +140,20 @@ class TenantApplicationsTable
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->schema([
-                        TextInput::make('subdomain')
-                            ->label('Subdomain portal')
-                            ->default(fn (TenantApplication $record): string => $record->subdomain)
-                            ->suffix('.' . config('tenancy.base_domain'))
+                        TextInput::make('slug')
+                            ->label('Alamat halaman SSB (slug)')
+                            ->default(fn (TenantApplication $record): string => $record->slug)
+                            ->prefix(url('/ssb') . '/')
                             ->required()
                             ->maxLength(63)
-                            ->mutateStateForValidationUsing(fn (?string $state): string => app(TenantSubdomainRegistry::class)->normalize((string) $state))
-                            ->dehydrateStateUsing(fn (?string $state): string => app(TenantSubdomainRegistry::class)->normalize((string) $state))
+                            ->mutateStateForValidationUsing(fn (?string $state): string => app(TenantSlugRegistry::class)->normalize((string) $state))
+                            ->dehydrateStateUsing(fn (?string $state): string => app(TenantSlugRegistry::class)->normalize((string) $state))
                             ->rule(static function (TenantApplication $record): Closure {
                                 return static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
-                                    $registry = app(TenantSubdomainRegistry::class);
+                                    $registry = app(TenantSlugRegistry::class);
 
                                     if (! $registry->isAvailableForProvisioning((string) $value, exceptApplicationId: (string) $record->getKey())) {
-                                        $fail('Subdomain tidak valid atau sudah digunakan oleh SSB lain.');
+                                        $fail('Slug tidak valid atau sudah digunakan oleh SSB lain.');
                                     }
                                 };
                             }),
@@ -166,14 +168,15 @@ class TenantApplicationsTable
                             ->default(fn (TenantApplication $record): string => $record->email)
                             ->required()
                             ->maxLength(150)
-                            ->helperText('Tautan atur kata sandi dikirim ke email ini dan otomatis dijadikan Super Admin SSB.')
+                            ->helperText('Akun ini otomatis dijadikan Super Admin SSB.')
                             ->rules([Rule::unique(User::class, 'email')])
                             ->mutateStateForValidationUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state))
                             ->dehydrateStateUsing(fn (?string $state): ?string => EmailNormalizer::normalize($state)),
+                        self::initialPasswordInput('admin_password'),
                     ])
                     ->modalHeading('Setujui & Aktifkan SSB')
-                    ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, menyiapkan portal publik, dan mendaftarkan subdomain.')
-                    ->modalSubmitActionLabel('Setujui & Aktifkan Portal')
+                    ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, dan menyiapkan halaman publik. Email akun dan kata sandi dikirim manual oleh operator.')
+                    ->modalSubmitActionLabel('Setujui & Aktifkan SSB')
                     ->action(function (array $data, TenantApplication $record) use ($resource): void {
                         $reviewer = $resource::operator();
                         abort_unless($reviewer !== null && $resource::canEdit($record), 403);
@@ -186,13 +189,8 @@ class TenantApplicationsTable
                             $data,
                         );
 
-                        $portalHost = $updated->subdomain . '.' . config('tenancy.base_domain');
-                        $registrar = app(LocalTenantDomainRegistrar::class);
-                        $body = "Portal {$portalHost} dan akun Super Admin SSB telah disiapkan.";
-
-                        if ($registrar->isEnabled() && ! $registrar->resolvesLocally((string) $updated->subdomain)) {
-                            $body .= ' Catatan lokal: DNS/hosts Windows belum memetakan host baru secara otomatis; jalankan sinkronisasi domain lokal.';
-                        }
+                        $pageUrl = route('ssb.detail', ['slug' => $updated->slug]);
+                        $body = "Halaman {$pageUrl} dan akun Super Admin SSB telah disiapkan. Kirim email akun dan kata sandi awal ke {$updated->email} secara manual.";
 
                         Notification::make()
                             ->title('Pengajuan SSB disetujui')
@@ -234,5 +232,16 @@ class TenantApplicationsTable
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading('Belum ada pendaftaran SSB')
             ->emptyStateDescription('Pengajuan SSB dari formulir publik akan muncul di sini.');
+    }
+
+    private static function initialPasswordInput(string $name): TextInput
+    {
+        return TextInput::make($name)
+            ->label('Kata sandi awal')
+            ->default(fn (): string => Str::password(12, symbols: false))
+            ->required()
+            ->minLength(8)
+            ->maxLength(100)
+            ->helperText('Disalin dan dikirim manual bersama email akun ke admin SSB. Admin dapat mengubahnya setelah masuk.');
     }
 }

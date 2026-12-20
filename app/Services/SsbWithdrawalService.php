@@ -26,6 +26,7 @@ final class SsbWithdrawalService
     public function __construct(
         private readonly SsbWalletLedger $wallets,
         private readonly NotificationService $notifications,
+        private readonly PlatformWorkflowNotificationService $platformNotifications,
     ) {}
 
     public function canManage(User $user): bool
@@ -104,7 +105,7 @@ final class SsbWithdrawalService
     {
         return match (true) {
             $tenantId !== null && Tenant::query()->whereKey($tenantId)->value($column) !== null => 'tenant',
-            PlatformSetting::query()->whereKey(1)->value($column) !== null => 'platform',
+            PlatformSetting::current()?->getAttribute($column) !== null => 'platform',
             default => 'default',
         };
     }
@@ -121,7 +122,7 @@ final class SsbWithdrawalService
     {
         $tenantValue = $tenantId === null ? null : Tenant::query()->whereKey($tenantId)->value($column);
 
-        return (int) ($tenantValue ?? PlatformSetting::query()->whereKey(1)->value($column) ?? $default);
+        return (int) ($tenantValue ?? PlatformSetting::current()?->getAttribute($column) ?? $default);
     }
 
     public function hasOpenRequest(string $tenantId): bool
@@ -300,6 +301,8 @@ final class SsbWithdrawalService
             return $withdrawal;
         });
 
+        $this->platformNotifications->withdrawalRequested((string) $withdrawal->getKey());
+
         return $withdrawal;
     }
 
@@ -307,7 +310,7 @@ final class SsbWithdrawalService
     {
         $this->authorize($user);
 
-        return DB::transaction(function () use ($user, $withdrawal): SsbWithdrawal {
+        $cancelled = DB::transaction(function () use ($user, $withdrawal): SsbWithdrawal {
             $this->wallets->lockedWallet((string) $user->tenant_id);
             $locked = SsbWithdrawal::query()
                 ->where('tenant_id', $user->tenant_id)
@@ -325,6 +328,10 @@ final class SsbWithdrawalService
 
             return $locked;
         });
+
+        $this->platformNotifications->withdrawalCancelled((string) $cancelled->getKey());
+
+        return $cancelled;
     }
 
     public function markPaid(PlatformUser $reviewer, SsbWithdrawal $withdrawal, UploadedFile $proof, ?string $notes = null): SsbWithdrawal

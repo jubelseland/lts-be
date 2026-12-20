@@ -15,6 +15,7 @@ use App\Services\PaymentFeeSimulator;
 use App\Services\SsbWithdrawalService;
 use App\Support\BasisPointFormatter;
 use App\Support\PaymentFeeFormState;
+use App\Support\QueryMemo;
 use App\Support\RupiahFormatter;
 use BackedEnum;
 use Closure;
@@ -518,7 +519,11 @@ class PaymentFeeConfiguration extends Page implements HasTable
     protected function effectivePolicy(Tenant $tenant): PaymentFeePolicy
     {
         return $tenant->studentBillFeePolicy
-            ?? app(PaymentFeePolicyResolver::class)->resolve(PaymentFeePurpose::StudentBill);
+            ?? app(QueryMemo::class)->remember(
+                'payment_fee_policies',
+                'global:student-bill',
+                fn (): PaymentFeePolicy => app(PaymentFeePolicyResolver::class)->resolve(PaymentFeePurpose::StudentBill),
+            );
     }
 
     /**

@@ -4,10 +4,12 @@ namespace App\Filament\App\Resources\Announcements;
 
 use App\Actions\Announcement\PublishAnnouncement;
 use App\Actions\Announcement\SaveAnnouncementTarget;
+use App\Actions\Announcement\SyncAnnouncementNotifications;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\AgeClass;
 use App\Models\Announcement;
 use App\Models\Employee;
+use App\Models\Notification as NotificationRecord;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Student;
@@ -16,6 +18,8 @@ use App\Support\ImageStorage;
 use App\Support\RichEditorStorage;
 use App\Support\TenantTimezone;
 use BackedEnum;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -29,6 +33,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -166,21 +171,7 @@ class AnnouncementResource extends TenantResource
                     ->tooltip('Lihat pengumuman')
                     ->url(fn (Announcement $record): string => static::getUrl('view', ['record' => $record]))
                     ->visible(fn (Announcement $record): bool => static::canView($record)),
-                Action::make('publish')
-                    ->label('Publikasikan')
-                    ->color('success')
-                    ->icon(Heroicon::OutlinedPaperAirplane)
-                    ->iconButton()
-                    ->tooltip('Publikasikan pengumuman')
-                    ->requiresConfirmation()
-                    ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canPublish())
-                    ->action(function (Announcement $record): void {
-                        $user = auth()->user();
-                        abort_unless($user instanceof User && static::canPublish() && static::belongsToCurrentTenant($record), 403);
-
-                        app(PublishAnnouncement::class)($record, $user);
-                        Notification::make()->success()->title('Pengumuman dipublikasikan')->send();
-                    }),
+                static::publishAnnouncementAction(),
                 static::deleteAnnouncementAction(),
             ])
             ->toolbarActions([
@@ -193,73 +184,164 @@ class AnnouncementResource extends TenantResource
     }
 
     /** @return array<int, Component> */
-    public static function announcementFormComponents(bool $isCreate = false): array
+    public static function announcementFormComponents(bool $isCreate = false, ?CarbonInterface $savedExpiry = null): array
     {
-        $statusComponent = Select::make('status')
-            ->label('Status')
-            ->options([
-                'draft' => 'Draf',
-                'published' => 'Terbit',
-            ])
-            ->default('draft')
-            ->disabled()
-            ->required()
-            ->hidden(fn (?Model $record): bool => $record === null);
-
         return [
-            ...($isCreate ? [] : [$statusComponent]),
-            TextInput::make('title_id')->label('Judul')->required()->maxLength(200),
-            RichEditorStorage::configure(
-                RichEditor::make('content_id')->label('Konten')->required()->columnSpanFull(),
-                'rich-editor/announcements',
-            ),
-            FileUpload::make('attachment_path')
-                ->label('Gambar')
-                ->disk('s3')
-                ->visibility('private')
-                ->image()
-                ->previewable(false)
-                ->maxSize(ImageStorage::MAX_SIZE_KB)
-                ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
-                ->helperText(ImageStorage::uploadHelperText())
-                ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))
-                ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'announcements/attachments')),
-            DateTimePicker::make('expires_at')
-                ->label('Berakhir')
-                ->timezone(fn (): string => static::announcementTimezone())
-                ->minDate(fn (): string => now(static::announcementTimezone())->addDay()->startOfDay()->format('Y-m-d H:i'))
-                ->helperText('Masa berlaku paling cepat satu hari setelah hari ini.')
-                ->nullable(),
-            Repeater::make('targets')
-                ->label('Target Pengumuman')
+            Section::make('1. Isi pengumuman')
                 ->schema([
-                    Select::make('target_type')
-                        ->label('Target')
-                        ->options(fn (Get $get): array => static::targetTypeOptions($get))
+                    TextInput::make('title_id')
+                        ->label('Judul')
+                        ->placeholder('Contoh: Jadwal latihan libur akhir tahun')
+                        ->helperText('Tampil sebagai judul notifikasi di aplikasi. Maksimal 200 karakter.')
                         ->required()
-                        ->live()
-                        ->afterStateUpdated(fn (Set $set): mixed => $set('target_id', null)),
-                    Select::make('target_id')->label('Pilih Target')
-                        ->nullable()
-                        ->searchable()
-                        ->multiple(fn (Get $get): bool => in_array($get('target_type'), self::MULTI_TARGET_TYPES, true))
-                        ->options(fn (Get $get): array => static::targetOptions($get))
-                        ->required(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null)
-                        ->live()
-                        ->visible(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null),
+                        ->maxLength(200),
+                    RichEditorStorage::configure(
+                        RichEditor::make('content_id')->label('Isi pengumuman')->required()->columnSpanFull(),
+                        'rich-editor/announcements',
+                    ),
+                    FileUpload::make('attachment_path')
+                        ->label('Gambar (opsional)')
+                        ->disk('s3')
+                        ->visibility('private')
+                        ->image()
+                        ->previewable(false)
+                        ->maxSize(ImageStorage::MAX_SIZE_KB)
+                        ->acceptedFileTypes(ImageStorage::acceptedMimeTypes())
+                        ->helperText(ImageStorage::uploadHelperText())
+                        ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file): string => static::storeAttachment($file))
+                        ->dehydrateStateUsing(fn (mixed $state): mixed => ImageStorage::guardPath($state, 'announcements/attachments')),
                 ])
-                ->defaultItems(1)
-                ->addActionLabel('Tambah Target')
-                ->addable(fn (Repeater $component): bool => ! static::hasGlobalAllTargetValues($component->getRawState())),
-            ...($isCreate ? [
-                Toggle::make('publish_now')
-                    ->label('Publikasikan sekarang')
-                    ->helperText('Aktifkan untuk langsung menerbitkan pengumuman setelah disimpan. Jika nonaktif, pengumuman disimpan sebagai draft.')
-                    ->default(false)
-                    ->visible(fn (): bool => static::canPublish())
-                    ->columnSpanFull(),
-            ] : []),
+                ->columnSpanFull(),
+            Section::make('2. Penerima')
+                ->description('Hanya pengguna yang dipilih di sini yang menerima notifikasi dan bisa membaca pengumuman.')
+                ->schema([
+                    Repeater::make('targets')
+                        ->hiddenLabel()
+                        ->schema([
+                            Select::make('target_type')
+                                ->label('Kirim ke')
+                                ->options(fn (Get $get): array => static::targetTypeOptions($get))
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn (Set $set): mixed => $set('target_id', null)),
+                            Select::make('target_id')->label('Pilih penerima')
+                                ->nullable()
+                                ->searchable()
+                                ->multiple(fn (Get $get): bool => in_array($get('target_type'), self::MULTI_TARGET_TYPES, true))
+                                ->options(fn (Get $get): array => static::targetOptions($get))
+                                ->required(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null)
+                                ->live()
+                                ->visible(fn (Get $get): bool => $get('target_type') !== 'all' && $get('target_type') !== null),
+                        ])
+                        ->columns(2)
+                        ->defaultItems(1)
+                        ->minItems(1)
+                        ->reorderable(false)
+                        ->validationMessages([
+                            'min' => 'Pilih minimal satu target pengumuman.',
+                        ])
+                        ->disabled(fn (?Model $record): bool => $record instanceof Announcement
+                            && $record->status === 'published'
+                            && ! static::canPublish())
+                        ->addActionLabel('Tambah penerima')
+                        ->addable(fn (Repeater $component): bool => ! static::hasGlobalAllTargetValues($component->getRawState())),
+                ])
+                ->columnSpanFull(),
+            Section::make('3. Waktu tayang')
+                ->schema([
+                    DateTimePicker::make('expires_at')
+                        ->label('Tampil sampai (opsional)')
+                        ->timezone(fn (): string => static::announcementTimezone())
+                        ->seconds(false)
+                        ->minDate(fn (): string => static::minimumExpiry($savedExpiry))
+                        ->validationMessages([
+                            'after_or_equal' => 'Masa berlaku paling cepat satu hari setelah hari ini.',
+                        ])
+                        ->helperText('Kosongkan jika tidak ada batas waktu. Paling cepat besok.')
+                        ->nullable(),
+                    ...($isCreate ? [
+                        Toggle::make('publish_now')
+                            ->label('Publikasikan sekarang')
+                            ->helperText('Aktif: langsung dikirim ke penerima. Nonaktif: disimpan sebagai draf dan bisa diterbitkan nanti.')
+                            ->default(false)
+                            ->visible(fn (): bool => static::canPublish()),
+                    ] : []),
+                ])
+                ->columnSpanFull(),
         ];
+    }
+
+    public static function publishAnnouncementAction(bool $iconButton = true): Action
+    {
+        $action = Action::make('publish')
+            ->label('Publikasikan')
+            ->color('success')
+            ->icon(Heroicon::OutlinedPaperAirplane)
+            ->tooltip('Publikasikan pengumuman')
+            ->requiresConfirmation()
+            ->modalHeading('Publikasikan pengumuman?')
+            ->modalDescription(fn (Announcement $record): string => static::publishDescription($record))
+            ->visible(fn (Announcement $record): bool => $record->status === 'draft' && static::canPublish())
+            ->action(function (Announcement $record): void {
+                $user = auth()->user();
+                abort_unless($user instanceof User && static::canPublish() && static::belongsToCurrentTenant($record), 403);
+
+                if ($record->expires_at?->isPast()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Pengumuman belum dipublikasikan')
+                        ->body('Masa berlakunya sudah lewat. Ubah tanggal "Tampil sampai" lalu simpan dulu.')
+                        ->send();
+
+                    return;
+                }
+
+                app(PublishAnnouncement::class)($record, $user);
+                $record->refresh();
+
+                Notification::make()
+                    ->success()
+                    ->title('Pengumuman dipublikasikan')
+                    ->body('Dikirim ke ' . static::notifiedCount($record) . ' pengguna.')
+                    ->send();
+            });
+
+        return $iconButton ? $action->iconButton() : $action;
+    }
+
+    public static function notifiedCount(Announcement $record): int
+    {
+        return NotificationRecord::query()
+            ->where('tenant_id', $record->tenant_id)
+            ->where('source_type', Announcement::class)
+            ->where('source_id', $record->getKey())
+            ->count();
+    }
+
+    private static function publishDescription(Announcement $record): string
+    {
+        $count = app(SyncAnnouncementNotifications::class)->recipients($record)->count();
+
+        if ($count === 0) {
+            return 'Belum ada pengguna yang cocok dengan penerima yang dipilih, jadi tidak ada yang akan menerima pengumuman ini.';
+        }
+
+        return "Pengumuman akan dikirim ke {$count} pengguna dan tidak bisa dikembalikan menjadi draf.";
+    }
+
+    /**
+     * Tomorrow at the earliest, except that an already saved expiry may be kept so old announcements stay editable.
+     */
+    private static function minimumExpiry(?CarbonInterface $savedExpiry): string
+    {
+        $timezone = static::announcementTimezone();
+        $minimum = CarbonImmutable::now($timezone)->addDay()->startOfDay();
+
+        if ($savedExpiry !== null && $savedExpiry->lt($minimum)) {
+            $minimum = CarbonImmutable::instance($savedExpiry)->setTimezone($timezone);
+        }
+
+        return $minimum->format('Y-m-d H:i');
     }
 
     /**
@@ -338,25 +420,43 @@ class AnnouncementResource extends TenantResource
         }
 
         DB::transaction(function () use ($announcementData, $record, $shouldSyncTargets, $targets, $user): void {
+            $previousTargets = static::targetSignature($record);
             $record->update($announcementData);
 
-            if (! $shouldSyncTargets) {
-                return;
+            if ($shouldSyncTargets) {
+                $record->targets()->delete();
+
+                foreach ($targets as $target) {
+                    if (! is_array($target) || blank($target['target_type'] ?? null)) {
+                        continue;
+                    }
+
+                    app(SaveAnnouncementTarget::class)($user, $record, [
+                        'target_type' => (string) $target['target_type'],
+                        'target_id' => $target['target_id'] ?? null,
+                    ]);
+                }
             }
 
-            $record->targets()->delete();
-
-            foreach ($targets as $target) {
-                if (! is_array($target) || blank($target['target_type'] ?? null)) {
-                    continue;
-                }
-
-                app(SaveAnnouncementTarget::class)($user, $record, [
-                    'target_type' => (string) $target['target_type'],
-                    'target_id' => $target['target_id'] ?? null,
-                ]);
+            if ($record->status === 'published') {
+                app(SyncAnnouncementNotifications::class)(
+                    $record,
+                    $user,
+                    syncRecipients: $previousTargets !== static::targetSignature($record),
+                );
             }
         });
+    }
+
+    /** @return array<int, string> */
+    private static function targetSignature(Announcement $record): array
+    {
+        return $record->targets()
+            ->get()
+            ->map(fn (Model $target): string => $target->getAttribute('target_type') . ':' . $target->getAttribute('target_id'))
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /** @return array<string, string> */
@@ -365,10 +465,10 @@ class AnnouncementResource extends TenantResource
         $currentType = (string) ($get('target_type') ?? '');
         $targets = static::repeaterTargets($get);
         $options = [
-            'all' => 'Semua',
+            'all' => 'Semua pengguna',
             'squad' => 'Tim',
             'student' => 'Siswa',
-            'employee' => 'Official',
+            'employee' => 'Official / Pelatih',
         ];
 
         $hasAllTarget = collect($targets)->contains(fn (mixed $target): bool => is_array($target) && ($target['target_type'] ?? null) === 'all');

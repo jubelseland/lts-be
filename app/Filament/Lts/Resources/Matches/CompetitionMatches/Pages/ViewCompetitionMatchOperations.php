@@ -11,6 +11,7 @@ use App\Models\Venue;
 use App\Services\CompetitionMatchService;
 use App\Services\MatchResultService;
 use App\Support\MatchResultFormSupport;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
@@ -45,7 +46,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->color('success')
                 ->icon('heroicon-o-calendar-days')
                 ->schema([
-                    DateTimePicker::make('kickoff_at')->label('Tanggal dan waktu mulai')->seconds(false)->required(),
+                    DateTimePicker::make('kickoff_at')->label('Tanggal dan waktu mulai (WIB)')->seconds(false)->required()->timezone(TenantTimezone::DEFAULT)->helperText('Waktu dalam WIB.'),
                     Select::make('venue_id')->label('Venue')->options(fn (): array => Venue::query()->where('is_active', true)->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                         ->searchable()->nullable(),
                     TextInput::make('matchday')->label('Pekan (opsional)')->numeric()->integer()->minValue(1)->nullable(),
@@ -179,14 +180,16 @@ class ViewCompetitionMatchOperations extends ViewRecord
     {
         return [
             DateTimePicker::make('actual_started_at')
-                ->label('Waktu mulai pertandingan')
+                ->label('Waktu mulai pertandingan (WIB)')
+                ->timezone(TenantTimezone::DEFAULT)
                 ->seconds(false)
                 ->required()
                 ->validationMessages([
                     'required' => 'Waktu mulai pertandingan wajib diisi.',
                 ]),
             DateTimePicker::make('actual_ended_at')
-                ->label('Waktu selesai pertandingan')
+                ->label('Waktu selesai pertandingan (WIB)')
+                ->timezone(TenantTimezone::DEFAULT)
                 ->seconds(false)
                 ->required()
                 ->rules(['after_or_equal:actual_started_at'])

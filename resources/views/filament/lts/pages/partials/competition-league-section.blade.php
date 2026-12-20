@@ -101,7 +101,7 @@
                                 <span @class(['truncate text-right', 'font-bold text-gray-950 dark:text-white' => $awayWon, 'font-semibold text-gray-700 dark:text-gray-300' => ! $awayWon])>{{ $match->awayEntry?->participantLabel() ?? 'Menunggu tim' }}</span>
                             </div>
                             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
-                                <span>{{ $match->kickoff_at?->format('d M Y, H:i') ?? 'Belum dijadwalkan' }}{{ $match->venue ? ' · ' . $match->venue->name : '' }}</span>
+                                <span>{{ $match->kickoff_at ? \App\Support\TenantTimezone::local($match->kickoff_at)->format('d M Y, H:i') . ' WIB' : 'Belum dijadwalkan' }}{{ $match->venue ? ' · ' . $match->venue->name : '' }}</span>
                                 @if ($this->canManageMatch($match))
                                     @php
                                         $matchActionLabel = match ($match->status->value) {

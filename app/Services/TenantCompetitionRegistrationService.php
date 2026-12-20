@@ -13,9 +13,7 @@ use App\Models\LtsZone;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
-use App\Support\StudentAge;
 use App\Support\TenantTimezone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -148,49 +146,28 @@ class TenantCompetitionRegistrationService
         $rosters = $team->rosters;
 
         if ($rosters->isEmpty()) {
-            throw ValidationException::withMessages(['tournament_team_id' => 'Tambahkan siswa ke roster tim sebelum mendaftar.']);
+            throw ValidationException::withMessages(['tournament_team_id' => 'Tambahkan pemain ke tim ini sebelum mendaftar.']);
         }
 
         if ($category->max_roster_size !== null && $rosters->count() > $category->max_roster_size) {
-            throw ValidationException::withMessages(['tournament_team_id' => 'Jumlah siswa pada roster melebihi batas kategori.']);
+            throw ValidationException::withMessages(['tournament_team_id' => 'Jumlah pemain pada tim ini melebihi batas kategori.']);
         }
 
         $team->loadMissing('tenant.settings', 'squad');
         $today = TenantTimezone::todayForTenant($team->tenant instanceof Tenant ? $team->tenant : null);
         $referenceDate = $competition->starts_on?->toDateString() ?? $today->toDateString();
+        $issues = app(TournamentTeamReadiness::class)->issues($team, $today, $referenceDate);
         $problems = [];
 
         foreach ($rosters as $roster) {
-            $student = $roster->student;
+            $issue = $issues[(string) $roster->getKey()] ?? null;
 
-            if ($student === null) {
-                $problems[] = 'Ada data siswa pada roster yang sudah tidak ditemukan. Keluarkan dari roster tim.';
-
+            if ($issue === null) {
                 continue;
             }
 
-            $name = $student->name;
-
-            if ((string) $student->tenant_id !== (string) $team->tenant_id) {
-                $problems[] = "{$name}: bukan siswa SSB ini. Keluarkan dari roster tim.";
-            } elseif ($student->registration_status !== 'accepted') {
-                $problems[] = "{$name}: pendaftaran siswa belum diterima (status: {$student->registration_status}). Selesaikan penerimaan siswa atau keluarkan dari roster.";
-            } elseif ($student->player_status !== 'active') {
-                $problems[] = "{$name}: status pemain tidak aktif (status: {$student->player_status}). Aktifkan kembali atau keluarkan dari roster.";
-            } elseif ($team->squad_id !== null) {
-                $inSquad = $student->squadMemberships()->active()
-                    ->where('squad_id', $team->squad_id)
-                    ->whereDate('starts_at', '<=', $referenceDate)
-                    ->where(fn (Builder $query): Builder => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', $referenceDate))
-                    ->exists();
-
-                if (! $inSquad) {
-                    $squadName = $team->squad?->name ?? 'tim ini';
-                    $problems[] = "{$name}: tidak lagi tergabung di skuad {$squadName} (mungkin sudah dipindah atau keanggotaannya berakhir). Masukkan kembali ke skuad tersebut, atau keluarkan dari roster tim.";
-                }
-            } elseif (StudentAge::fromBirthDate($student->birth_date, $today) !== $ageClass->age) {
-                $problems[] = "{$name}: usianya tidak sesuai kelompok usia tim ({$ageClass->name}, {$ageClass->age} tahun). Perbaiki tanggal lahir atau keluarkan dari roster.";
-            }
+            $name = $roster->student?->name;
+            $problems[] = $name !== null ? "{$name}: {$issue}" : $issue;
         }
 
         if ($problems !== []) {
@@ -198,7 +175,7 @@ class TenantCompetitionRegistrationService
             $lines = implode("\n", array_map(fn (string $problem): string => '• ' . $problem, $problems));
 
             throw ValidationException::withMessages([
-                'tournament_team_id' => "Roster tim \"{$team->name}\" belum memenuhi syarat. Perbaiki {$count} data berikut di menu Tim Kompetisi (roster) atau Siswa/Skuad:\n{$lines}",
+                'tournament_team_id' => "Daftar pemain tim \"{$team->name}\" belum memenuhi syarat. Perbaiki {$count} data berikut di menu Tim Kompetisi (daftar pemain) atau Siswa/Skuad:\n{$lines}",
             ]);
         }
     }

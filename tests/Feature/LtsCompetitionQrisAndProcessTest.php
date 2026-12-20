@@ -218,6 +218,13 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         ->and($entryA->invoice->payments->first()->method)->toBe(CompetitionPaymentMethod::Qris)
         ->and($entryA->invoice->payments->first()->status)->toBe(CompetitionPaymentStatus::PendingVerification);
 
+    $ltsNotification = $ltsAdmin->notifications()->sole();
+
+    expect($ltsNotification->data['title'])->toBe('Pendaftaran baru menunggu peninjauan')
+        ->and($ltsNotification->data['body'])->toContain($entryA->invoice->invoice_number)
+        ->and($ltsNotification->data['body'])->toContain('Bukti bayar')
+        ->and($ltsNotification->data['body'])->toContain('250.000');
+
     // SSB B registers first without proof via service, then checks submitPaymentProof modal shows QRIS
     $entryB = app(TenantCompetitionRegistrationService::class)->register($tenantB, [
         'competition_id' => $competition->getKey(),
@@ -244,6 +251,11 @@ test('ssb sees static qris when registering or paying and lts superadmin process
         now()->toDateTimeString(),
         method: CompetitionPaymentMethod::Qris,
     );
+
+    expect($ltsAdmin->notifications()->get()->countBy(fn ($notification): string => $notification->data['title'])->all())->toEqual([
+        'Pendaftaran baru menunggu peninjauan' => 2,
+        'Bukti pembayaran menunggu verifikasi' => 1,
+    ]);
 
     // LTS Superadmin views proof directly and processes entries directly with Terima / Tolak (no Mulai tinjau!)
     $this->actingAs($ltsAdmin, 'lts');

@@ -9,6 +9,7 @@ use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResour
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages\ListCompetitionMatches;
 use App\Models\Competition;
 use App\Models\CompetitionMatch;
+use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -106,7 +107,7 @@ class CompetitionMatchesTable
                 ->wrap()->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('awayEntry', fn (Builder $entry): Builder => self::participantSearch($entry, $search))),
             TextColumn::make('status')->label('Status')->badge()
                 ->description(fn (CompetitionMatch $record): ?string => $record->status_reason),
-            TextColumn::make('kickoff_at')->label('Kickoff')->dateTime('d M Y H:i')->sortable()->placeholder('Belum dijadwalkan'),
+            TextColumn::make('kickoff_at')->label('Kickoff (WIB)')->dateTime('d M Y H:i', TenantTimezone::DEFAULT)->sortable()->placeholder('Belum dijadwalkan'),
             TextColumn::make('venue.name')->label('Venue')->placeholder('—')->toggleable(),
         ];
     }

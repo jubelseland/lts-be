@@ -21,7 +21,7 @@
             <div class="sky-login-cloud-layer" aria-hidden="true">
                 <div
                     class="sky-login-cloud-strip"
-                    style="background-image: url('{{ asset('images/landing/clouds-photo.jpg') }}')"
+                    style="background-image: url('{{ asset('images/landing/clouds-photo.webp') }}')"
                 ></div>
             </div>
             <div class="sky-login-sky-veil-left" aria-hidden="true"></div>

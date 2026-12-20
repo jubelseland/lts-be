@@ -37,6 +37,8 @@ test('admin student registration reaches an authenticatable accepted student exa
     $student->refresh();
     $user = User::query()->findOrFail($student->user_id);
     $user->update(['password' => Hash::make('student-password')]);
+    expect($student->player_status)->toBe('pending');
+    $student->update(['player_status' => 'active']);
 
     $usersAfterAccept = User::query()->where('id', $user->id)->count();
     app(ReviewStudentRegistration::class)($student->refresh(), $this->admin, 'accept');
