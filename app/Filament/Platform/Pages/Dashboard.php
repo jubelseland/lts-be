@@ -20,7 +20,7 @@ class Dashboard extends BaseDashboard
 {
     use HasFiltersForm;
 
-    protected static ?string $title = 'Dasbor';
+    protected static ?string $title = 'Dashboard';
 
     public function filtersForm(Schema $schema): Schema
     {
