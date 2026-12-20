@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Services\LtsAuthorizationSynchronizer;
+use App\Support\DemoSeedingGuard;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -13,13 +14,13 @@ class LtsDevelopmentAccountSeeder extends Seeder
 {
     public function run(LtsAuthorizationSynchronizer $synchronizer): void
     {
-        if (! app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('The LTS development account seeder may only run in local or testing environments.');
-        }
+        DemoSeedingGuard::assertAllowed('The LTS development account seeder');
+
+        $password = DemoSeedingGuard::password('lts_password');
 
         $synchronizer->sync();
 
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($password): void {
             $role = LtsRole::query()
                 ->where('key', 'superadmin')
                 ->lockForUpdate()
@@ -38,7 +39,7 @@ class LtsDevelopmentAccountSeeder extends Seeder
 
             $user = LtsUser::query()->firstOrNew(['email' => $email]);
             $user->name = 'LTS Developer';
-            $user->password = 'password';
+            $user->password = $password;
             $user->is_active = true;
             $user->save();
             $user->roles()->syncWithoutDetaching([$role->getKey()]);
