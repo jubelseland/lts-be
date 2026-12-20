@@ -36,17 +36,17 @@ class EcosystemPartnerResource extends CmsResource
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static ?string $navigationLabel = 'Mitra Ekosistem';
+    protected static ?string $navigationLabel = 'Sponsor';
 
-    protected static ?string $modelLabel = 'Mitra ekosistem';
+    protected static ?string $modelLabel = 'Sponsor';
 
-    protected static ?string $pluralModelLabel = 'Mitra ekosistem';
+    protected static ?string $pluralModelLabel = 'Sponsor';
 
     protected static ?int $navigationSort = 5;
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([Section::make('Mitra ekosistem')
+        return $schema->components([Section::make('Sponsor')
             ->description('Logo tampil berjalan pada strip tepat di bawah judul "Dirancang untuk ekosistem sepak bola Indonesia" di halaman utama.')
             ->schema([
                 TextInput::make('name')->label('Nama')->required()->maxLength(180),
@@ -87,8 +87,8 @@ class EcosystemPartnerResource extends CmsResource
                 EditAction::make()->visible(fn (EcosystemPartner $record): bool => static::canEdit($record)),
                 DeleteAction::make()->label('Hapus')->visible(fn (EcosystemPartner $record): bool => static::canDelete($record)),
             ])
-            ->emptyStateHeading('Belum ada mitra ekosistem')
-            ->emptyStateDescription('Tambahkan mitra agar logonya tampil pada strip ekosistem di halaman utama.')
+            ->emptyStateHeading('Belum ada sponsor')
+            ->emptyStateDescription('Tambahkan sponsor agar logonya tampil pada strip sponsor di halaman utama.')
             ->defaultSort('sort_order');
     }
 

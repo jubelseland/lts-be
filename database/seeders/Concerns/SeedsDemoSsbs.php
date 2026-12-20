@@ -3,7 +3,6 @@
 namespace Database\Seeders\Concerns;
 
 use App\Models\AgeClass;
-use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Squad;
 use App\Models\Student;
@@ -13,6 +12,7 @@ use App\Models\Tournament;
 use App\Models\TournamentRoster;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Services\TenantSystemRoleProvisioner;
 use App\Support\DemoSeedingGuard;
 use Illuminate\Support\Facades\Hash;
 
@@ -56,7 +56,7 @@ trait SeedsDemoSsbs
             $ssbs = array_slice($ssbs, 0, $limit);
         }
 
-        $adminPermissionIds = Permission::query()->pluck('id')->all();
+        $roleProvisioner = app(TenantSystemRoleProvisioner::class);
         $adminPassword = Hash::make(DemoSeedingGuard::password('ssb_admin_password'));
 
         $result = [];
@@ -72,11 +72,11 @@ trait SeedsDemoSsbs
                 'main_city' => $ssb['city'],
                 'status' => 'active',
             ])->save();
-            $adminRole = Role::query()->updateOrCreate(
-                ['tenant_id' => $tenant->getKey(), 'code' => 'admin'],
-                ['name' => 'Administrator', 'is_system' => true],
-            );
-            $adminRole->permissions()->sync($adminPermissionIds);
+            $roleProvisioner->provision($tenant);
+            $adminRole = Role::query()
+                ->where('tenant_id', $tenant->getKey())
+                ->where('code', 'admin')
+                ->firstOrFail();
             $assignedBy = User::query()->firstOrCreate(
                 ['tenant_id' => $tenant->getKey(), 'email' => 'admin@' . $ssb['slug'] . '.test'],
                 ['password' => $adminPassword, 'is_active' => true],

@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Students\Pages;
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Filament\App\Resources\Students\Schemas\StudentForm;
 use App\Filament\App\Resources\Students\StudentResource;
+use App\Filament\Concerns\ShowsActionValidationErrors;
 use App\Models\Student;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class EditStudent extends EditRecord
 {
+    use ShowsActionValidationErrors;
+
     protected static string $resource = StudentResource::class;
 
     public function form(Schema $schema): Schema
@@ -65,7 +68,9 @@ class EditStudent extends EditRecord
 
         abort_unless($user instanceof User && $record instanceof Student, 403);
 
-        $student = app(CreateStudentWithAccount::class)->update($user, $record, $data);
+        $student = $this->showActionValidationErrors(
+            fn (): Student => app(CreateStudentWithAccount::class)->update($user, $record, $data),
+        );
 
         if ((string) $student->user_id === (string) $user->getKey()) {
             $updatedUser = $user->fresh('roles');
