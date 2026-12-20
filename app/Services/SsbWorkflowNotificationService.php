@@ -4,9 +4,14 @@ namespace App\Services;
 
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionPaymentStatus;
+use App\Enums\CompetitionRosterStatus;
+use App\Enums\CompetitionStatus;
+use App\Models\Competition;
 use App\Models\CompetitionEntry;
+use App\Models\CompetitionInvoice;
 use App\Models\CompetitionMatch;
 use App\Models\CompetitionPayment;
+use App\Models\CompetitionRoster;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\Student;
@@ -14,6 +19,8 @@ use App\Models\SubscriptionPaymentProof;
 use App\Models\User;
 use App\Support\RupiahFormatter;
 use App\Support\TenantTimezone;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -101,6 +108,206 @@ class SsbWorkflowNotificationService
                 $entry,
             );
         });
+    }
+
+    /**
+     * The competition an SSB takes part in started or was cancelled. Every SSB hears it once, however many teams it fields.
+     */
+    public function competitionStatusChanged(string $competitionId): void
+    {
+        DB::afterCommit(function () use ($competitionId): void {
+            $competition = Competition::query()->find($competitionId);
+
+            if (! $competition || ! in_array($competition->status, [CompetitionStatus::Active, CompetitionStatus::Cancelled], true)) {
+                return;
+            }
+
+            $cancelled = $competition->status === CompetitionStatus::Cancelled;
+            $involvedStatuses = $cancelled
+                ? [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview, CompetitionEntryStatus::Approved]
+                : [CompetitionEntryStatus::Approved];
+            $tenantIds = CompetitionEntry::query()
+                ->whereHas('category', fn (Builder $query): Builder => $query->where('competition_id', $competition->getKey()))
+                ->whereIn('status', $involvedStatuses)
+                ->whereNotNull('tenant_id')
+                ->distinct()
+                ->pluck('tenant_id');
+
+            foreach ($tenantIds as $tenantId) {
+                $this->notifications->createForUsers(
+                    $this->notifications->admins((string) $tenantId),
+                    $cancelled ? 'competition_cancelled' : 'competition_started',
+                    $cancelled
+                        ? ['id' => 'Kompetisi dibatalkan', 'en' => 'Competition cancelled']
+                        : ['id' => 'Kompetisi dimulai', 'en' => 'Competition started'],
+                    $cancelled
+                        ? ['id' => $competition->name . ' dibatalkan oleh LTS.', 'en' => $competition->name . ' was cancelled by LTS.']
+                        : ['id' => $competition->name . ' sudah dimulai.', 'en' => $competition->name . ' has started.'],
+                    ['competition_id' => (string) $competition->getKey(), 'status' => $cancelled ? 'cancelled' : 'started'],
+                    $competition,
+                );
+            }
+        });
+    }
+
+    public function competitionRegistrationOpened(Competition $competition, string $tenantId): void
+    {
+        $this->notifications->createForUsers(
+            $this->notifications->admins($tenantId),
+            'competition_registration_opened',
+            ['id' => 'Pendaftaran kompetisi dibuka', 'en' => 'Competition registration open'],
+            ['id' => $competition->name . ' sudah membuka pendaftaran.', 'en' => $competition->name . ' is open for registration.'],
+            ['competition_id' => (string) $competition->getKey(), 'status' => 'registration', 'subject_name' => $competition->name],
+            $competition,
+        );
+    }
+
+    /**
+     * LTS rejected or withdrew one player, so the team fields fewer players than the SSB registered.
+     */
+    public function competitionRosterRemoved(string $rosterId): void
+    {
+        DB::afterCommit(function () use ($rosterId): void {
+            $roster = CompetitionRoster::query()->with(['student', 'entry.category.competition', 'entry.tenant', 'entry.tournamentTeam'])->find($rosterId);
+            $entry = $roster?->entry;
+
+            if (! $roster || ! $entry || blank($entry->tenant_id)) {
+                return;
+            }
+
+            $rejected = $roster->status === CompetitionRosterStatus::Rejected;
+            $reason = $rejected ? $roster->rejection_reason : $roster->withdrawal_reason;
+            $context = ($roster->student->name ?? 'Pemain') . ' · ' . $this->entryContext($entry);
+
+            $this->notifications->createForUsers(
+                $this->notifications->admins((string) $entry->tenant_id),
+                $rejected ? 'competition_roster_rejected' : 'competition_roster_withdrawn',
+                $rejected
+                    ? ['id' => 'Pemain ditolak dari roster', 'en' => 'Player rejected from roster']
+                    : ['id' => 'Pemain ditarik dari roster', 'en' => 'Player withdrawn from roster'],
+                $rejected
+                    ? ['id' => $context . ' ditolak LTS: ' . $reason, 'en' => $context . ' was rejected by LTS: ' . $reason]
+                    : ['id' => $context . ' ditarik LTS: ' . $reason, 'en' => $context . ' was withdrawn by LTS: ' . $reason],
+                ['competition_entry_id' => (string) $entry->getKey(), 'status' => $rejected ? 'rejected' : 'withdrawn'],
+                $roster,
+            );
+        });
+    }
+
+    /** @param  'issued'|'cancelled'  $change */
+    public function competitionInvoiceChanged(string $invoiceId, string $change): void
+    {
+        DB::afterCommit(function () use ($invoiceId, $change): void {
+            $invoice = CompetitionInvoice::query()->with(['entry.category.competition', 'entry.tenant', 'entry.tournamentTeam'])->find($invoiceId);
+            $entry = $invoice?->entry;
+
+            if (! $invoice || ! $entry || blank($entry->tenant_id)) {
+                return;
+            }
+
+            $issued = $change === 'issued';
+            $context = $invoice->invoice_number . ' · ' . $this->entryContext($entry) . ' · ' . RupiahFormatter::format((int) $invoice->amount);
+            $dueDate = $invoice->due_at?->setTimezone(TenantTimezone::forTenantId((string) $entry->tenant_id))->format('d M Y');
+
+            $this->notifications->createForUsers(
+                $this->notifications->admins((string) $entry->tenant_id),
+                'competition_invoice_' . $change,
+                $issued
+                    ? ['id' => 'Tagihan kompetisi baru', 'en' => 'New competition invoice']
+                    : ['id' => 'Tagihan kompetisi dibatalkan', 'en' => 'Competition invoice cancelled'],
+                $issued
+                    ? ['id' => $context . ($dueDate !== null ? ' · jatuh tempo ' . $dueDate : '') . '.', 'en' => $context . ($dueDate !== null ? ' · due ' . $dueDate : '') . '.']
+                    : ['id' => $context . ' dibatalkan LTS: ' . $invoice->cancellation_reason, 'en' => $context . ' was cancelled by LTS: ' . $invoice->cancellation_reason],
+                ['competition_entry_id' => (string) $entry->getKey(), 'status' => $change, 'subject_name' => $invoice->invoice_number],
+                $invoice,
+            );
+        });
+    }
+
+    /**
+     * LTS entered a payment itself, or took back one it had accepted, which leaves the SSB owing again.
+     */
+    public function competitionPaymentAdjusted(string $paymentId): void
+    {
+        DB::afterCommit(function () use ($paymentId): void {
+            $payment = CompetitionPayment::query()->with(['invoice.entry.category.competition'])->find($paymentId);
+            $invoice = $payment?->invoice;
+            $entry = $invoice?->entry;
+
+            if (! $payment || ! $invoice || ! $entry || blank($entry->tenant_id)) {
+                return;
+            }
+
+            $voided = $payment->voided_at !== null;
+            $context = $invoice->invoice_number . ' · ' . $entry->category->competition->name . ' · ' . RupiahFormatter::format((int) $payment->amount);
+
+            $this->notifications->createForUsers(
+                $this->notifications->admins((string) $entry->tenant_id),
+                $voided ? 'competition_payment_voided' : 'competition_payment_recorded',
+                $voided
+                    ? ['id' => 'Pembayaran kompetisi dibatalkan', 'en' => 'Competition payment voided']
+                    : ['id' => 'Pembayaran kompetisi dicatat', 'en' => 'Competition payment recorded'],
+                $voided
+                    ? ['id' => $context . ' dibatalkan LTS: ' . $payment->void_reason . '. Tagihan ini kembali belum lunas.', 'en' => $context . ' was voided by LTS: ' . $payment->void_reason . '. This invoice is unpaid again.']
+                    : ['id' => $context . ' sudah dicatat LTS.', 'en' => $context . ' was recorded by LTS.'],
+                ['competition_entry_id' => (string) $entry->getKey(), 'status' => $voided ? 'cancelled' : 'paid', 'subject_name' => $invoice->invoice_number],
+                $payment,
+            );
+        });
+    }
+
+    /** @param  array<int, string>  $entryIds */
+    public function competitionEntriesQualified(array $entryIds): void
+    {
+        $this->announceToEntries(
+            $entryIds,
+            'competition_entry_qualified',
+            ['id' => 'Tim Anda lolos ke fase gugur', 'en' => 'Your team reached the knockout phase'],
+            fn (string $context): array => ['id' => $context . ' lolos ke fase gugur.', 'en' => $context . ' reached the knockout phase.'],
+        );
+    }
+
+    /** @param  1|2|3  $place */
+    public function competitionPodiumDecided(string $entryId, int $place): void
+    {
+        $this->announceToEntries(
+            [$entryId],
+            'competition_entry_podium',
+            ['id' => 'Tim Anda meraih juara ' . $place, 'en' => 'Your team finished in place ' . $place],
+            fn (string $context): array => ['id' => $context . ' meraih juara ' . $place . '.', 'en' => $context . ' finished in place ' . $place . '.'],
+        );
+    }
+
+    /**
+     * @param  array<int, string>  $entryIds
+     * @param  array{id: string, en: string}  $title
+     * @param  Closure(string): array{id: string, en: string}  $message
+     */
+    private function announceToEntries(array $entryIds, string $type, array $title, Closure $message): void
+    {
+        DB::afterCommit(function () use ($entryIds, $type, $title, $message): void {
+            $entries = CompetitionEntry::query()
+                ->with(['category.competition', 'tenant', 'tournamentTeam'])
+                ->whereKey($entryIds)
+                ->whereNotNull('tenant_id')
+                ->get();
+
+            foreach ($entries as $entry) {
+                $this->notifications->createForUsers(
+                    $this->notifications->admins((string) $entry->tenant_id),
+                    $type,
+                    $title,
+                    $message($this->entryContext($entry)),
+                    ['competition_entry_id' => (string) $entry->getKey(), 'status' => 'completed'],
+                    $entry,
+                );
+            }
+        });
+    }
+
+    private function entryContext(CompetitionEntry $entry): string
+    {
+        return $entry->category->competition->name . ' · ' . $entry->category->name . ' · ' . $entry->participantLabel();
     }
 
     public function competitionPaymentReviewed(string $paymentId): void
@@ -200,7 +407,7 @@ class SsbWorkflowNotificationService
     /**
      * Tells every SSB that fields a team in the match about a schedule change or the official result.
      *
-     * @param  'scheduled'|'rescheduled'|'postponed'|'cancelled'|'completed'  $change
+     * @param  'scheduled'|'rescheduled'|'postponed'|'cancelled'|'completed'|'reopened'  $change
      * @param  string|null  $exceptEntryId  An entry whose SSB already knows, for example the one just disqualified.
      */
     public function competitionMatchChanged(string $matchId, string $change, ?string $exceptEntryId = null): void
@@ -241,6 +448,7 @@ class SsbWorkflowNotificationService
             'rescheduled' => ['id' => 'Jadwal pertandingan diubah', 'en' => 'Match rescheduled'],
             'postponed' => ['id' => 'Pertandingan ditunda', 'en' => 'Match postponed'],
             'cancelled' => ['id' => 'Pertandingan dibatalkan', 'en' => 'Match cancelled'],
+            'reopened' => ['id' => 'Hasil pertandingan dibuka kembali', 'en' => 'Match result reopened'],
             default => ['id' => 'Hasil pertandingan resmi', 'en' => 'Official match result'],
         };
     }
@@ -263,6 +471,10 @@ class SsbWorkflowNotificationService
             'postponed', 'cancelled' => [
                 'id' => $context . ': ' . $match->status_reason,
                 'en' => $context . ': ' . $match->status_reason,
+            ],
+            'reopened' => [
+                'id' => $context . ': ' . $match->result?->reopen_reason . '. Skor sebelumnya belum final.',
+                'en' => $context . ': ' . $match->result?->reopen_reason . '. The previous score is not final.',
             ],
             default => [
                 'id' => $context . ' · skor ' . ($match->result->home_score ?? '-') . '-' . ($match->result->away_score ?? '-'),

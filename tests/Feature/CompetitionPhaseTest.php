@@ -18,6 +18,7 @@ use App\Models\CompetitionTemplate;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\MatchResult;
+use App\Models\Notification;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Services\CompetitionBracketService;
@@ -320,4 +321,15 @@ test('the playoff champion finishes the age group', function (): void {
         ->and($category->runner_up_entry_id)->toBe($entries[1]->getKey())
         ->and($category->third_place_entry_id)->toBe($entries[3]->getKey())
         ->and($category->isFinished())->toBeTrue();
+});
+
+test('closing the phase tells only the SSBs that qualified', function (): void {
+    [$category, $entries] = phaseLeague(6, 4);
+    $admins = collect($entries)->map(fn (CompetitionEntry $entry) => subscriptionAdmin((string) $entry->tenant_id));
+
+    phaseService()->closePhase($category, phaseActor());
+
+    $notified = Notification::query()->where('type', 'competition_entry_qualified')->pluck('user_id');
+
+    expect($notified->sort()->values()->all())->toBe($admins->take(4)->map(fn ($admin) => $admin->getKey())->sort()->values()->all());
 });

@@ -16,6 +16,7 @@ use App\Models\CompetitionRound;
 use App\Models\CompetitionTemplate;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\Notification;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Services\CompetitionBracketService;
@@ -337,4 +338,41 @@ test('a cup category cannot be finished as a league', function (): void {
     $category = champCategory(CompetitionType::Tournament);
 
     expect(app(CompetitionCategoryFinishService::class)->leagueFinishBlocker($category))->toBe('Tutup liga hanya untuk format Liga.');
+});
+
+/** @return array<string, list<string>> Podium titles received, keyed by SSB name. */
+function champPodiumTitles(array $entries): array
+{
+    return collect($entries)->map(fn (CompetitionEntry $entry): array => Notification::query()
+        ->where('tenant_id', $entry->tenant_id)->where('type', 'competition_entry_podium')->get()
+        ->map(fn (Notification $notification): string => (string) $notification->title_id)->all())->filter()->all();
+}
+
+test('a finished league tells each SSB on the podium its place once', function (): void {
+    [$category, $entries, $actor] = champPlayedLeague();
+    collect($entries)->each(fn (CompetitionEntry $entry) => subscriptionAdmin((string) $entry->tenant_id));
+
+    app(CompetitionCategoryFinishService::class)->finishLeague($category, $actor);
+
+    expect(champPodiumTitles($entries))->toBe([
+        'A' => ['Tim Anda meraih juara 1'],
+        'B' => ['Tim Anda meraih juara 2'],
+        'C' => ['Tim Anda meraih juara 3'],
+    ]);
+});
+
+test('a cup final tells the finalists and repeating the same podium stays silent', function (): void {
+    $actor = champActor();
+    [, $entries, $ties] = champCupBracket();
+    collect($entries)->each(fn (CompetitionEntry $entry) => subscriptionAdmin((string) $entry->tenant_id));
+    champPlay(champTieMatch($ties['semiOne']), 2, 0, $actor);
+    champPlay(champTieMatch($ties['semiTwo']), 1, 0, $actor);
+    champPlay(champTieMatch($ties['final']->refresh()), 0, 3, $actor);
+
+    app(CompetitionCategoryFinishService::class)->syncKnockoutPodium($ties['final']->refresh());
+
+    expect(champPodiumTitles($entries))->toBe([
+        'A' => ['Tim Anda meraih juara 2'],
+        'C' => ['Tim Anda meraih juara 1'],
+    ]);
 });

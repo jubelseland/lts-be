@@ -65,6 +65,7 @@ class CompetitionFinanceService
                     'created_by_lts_user_id' => $actor->getKey(),
                 ]);
                 $invoice->save();
+                app(SsbWorkflowNotificationService::class)->competitionInvoiceChanged((string) $invoice->getKey(), 'issued');
 
                 return $invoice->refresh();
             });
@@ -99,6 +100,7 @@ class CompetitionFinanceService
                 'cancelled_by_lts_user_id' => $actor->getKey(),
                 'cancellation_reason' => $reason,
             ])->save();
+            app(SsbWorkflowNotificationService::class)->competitionInvoiceChanged((string) $locked->getKey(), 'cancelled');
 
             return $locked->refresh();
         });
@@ -156,6 +158,7 @@ class CompetitionFinanceService
                 'recorded_by_lts_user_id' => $actor->getKey(),
             ]);
             $payment->save();
+            app(SsbWorkflowNotificationService::class)->competitionPaymentAdjusted((string) $payment->getKey());
 
             if ($paidBefore < (int) $locked->amount && ($paidBefore + $amount) === (int) $locked->amount) {
                 $this->notifications->invoiceSettled((string) $locked->getKey(), $actor);
@@ -188,6 +191,7 @@ class CompetitionFinanceService
                 'voided_by_lts_user_id' => $actor->getKey(),
                 'void_reason' => $reason,
             ])->save();
+            app(SsbWorkflowNotificationService::class)->competitionPaymentAdjusted((string) $lockedPayment->getKey());
 
             $invoice->refresh();
 

@@ -227,6 +227,7 @@ class MatchResultService
             ]);
             $lockedResult->authorizeReopen();
             $lockedResult->save();
+            app(SsbWorkflowNotificationService::class)->competitionMatchChanged((string) $match->getKey(), 'reopened');
 
             $match->status = CompetitionMatchStatus::AwaitingResult;
             $match->authorizeResultLifecycleTransition();

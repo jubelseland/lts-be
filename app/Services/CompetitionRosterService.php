@@ -177,6 +177,7 @@ class CompetitionRosterService
             ]);
             $record->authorizeLifecycleTransition();
             $record->save();
+            app(SsbWorkflowNotificationService::class)->competitionRosterRemoved((string) $record->getKey());
 
             return $record;
         });
@@ -214,6 +215,7 @@ class CompetitionRosterService
             ]);
             $record->authorizeLifecycleTransition();
             $record->save();
+            app(SsbWorkflowNotificationService::class)->competitionRosterRemoved((string) $record->getKey());
 
             return $record;
         });

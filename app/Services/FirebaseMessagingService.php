@@ -251,6 +251,18 @@ class FirebaseMessagingService
             return 'Ada pembaruan jadwal atau hasil pertandingan.';
         }
 
+        if (str_starts_with($notification->type, 'competition_roster_')) {
+            return 'Ada perubahan pada daftar pemain kompetisi.';
+        }
+
+        if (str_starts_with($notification->type, 'competition_invoice_') || str_starts_with($notification->type, 'competition_payment_')) {
+            return 'Ada pembaruan terkait tagihan kompetisi.';
+        }
+
+        if (in_array($notification->type, ['competition_registration_opened', 'competition_started', 'competition_cancelled', 'competition_entry_qualified', 'competition_entry_podium'], true)) {
+            return 'Ada kabar terbaru tentang kompetisi.';
+        }
+
         if (str_starts_with($notification->type, 'competition_')) {
             return 'Ada pembaruan terkait pendaftaran kompetisi.';
         }
