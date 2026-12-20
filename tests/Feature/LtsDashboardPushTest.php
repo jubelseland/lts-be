@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\Lts\Resources\Entries\CompetitionEntries\Pages\ListCompetitionEntries;
+use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
 use App\Jobs\SendOperatorPush;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionInvoice;
@@ -11,7 +13,9 @@ use App\Models\OperatorPushToken;
 use App\Services\FirebaseMessagingService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\LtsWorkflowNotificationService;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Bus;
+use Livewire\Livewire;
 
 /*
  * LTS staff are told about what SSBs submit and what needs an official decision.
@@ -165,4 +169,80 @@ test('an LTS push carries the link that marks it read', function (): void {
     $this->actingAs($this->superadmin, 'lts')->get($sent['open_url'])->assertRedirect('/lts/tenant-applications');
 
     expect($notification->refresh()->unread())->toBeFalse();
+});
+
+function ltsNotificationUrl(LtsUser $staff): string
+{
+    return $staff->notifications()->sole()->data['actions'][0]['url'];
+}
+
+function ltsEntriesUrl(string $search): string
+{
+    return route('filament.lts.resources.entries.index', ['search' => $search], absolute: false);
+}
+
+test('payment and entry notifications open the entries table searched by invoice number', function (string $event): void {
+    $payment = ltsPushPendingPayment();
+    $invoice = $payment->invoice;
+    $service = app(LtsWorkflowNotificationService::class);
+
+    match ($event) {
+        'proof' => $service->paymentProofSubmitted((string) $payment->getKey()),
+        'settled' => $service->invoiceSettled((string) $invoice->getKey()),
+        'entry' => $service->entrySubmitted((string) $invoice->competition_entry_id),
+    };
+
+    expect(ltsNotificationUrl($this->superadmin))->toBe(ltsEntriesUrl($invoice->invoice_number));
+})->with(['proof', 'settled', 'entry']);
+
+test('an entry without an invoice is searched by its team name', function (): void {
+    $entry = CompetitionEntry::factory()->create();
+
+    app(LtsWorkflowNotificationService::class)->entrySubmitted((string) $entry->getKey());
+
+    expect(ltsNotificationUrl($this->superadmin))->toBe(ltsEntriesUrl($entry->display_name));
+});
+
+test('finance staff who cannot open the entries table still land on the invoice', function (): void {
+    $payment = ltsPushPendingPayment();
+
+    app(LtsWorkflowNotificationService::class)->paymentProofSubmitted((string) $payment->getKey());
+
+    $url = ltsNotificationUrl($this->financeAdmin);
+
+    expect($url)->toBe(CompetitionInvoiceResource::getUrl('view', ['record' => $payment->competition_invoice_id], isAbsolute: false, panel: 'lts'));
+    $this->actingAs($this->financeAdmin, 'lts')->get($url)->assertOk();
+});
+
+test('the link shows only the entry of that invoice', function (): void {
+    $invoice = CompetitionInvoice::factory()->create(['invoice_number' => 'INV/2026/12/001']);
+    $other = CompetitionInvoice::factory()->create(['invoice_number' => 'INV/2026/12/002']);
+    Filament::setCurrentPanel('lts');
+    $this->actingAs($this->superadmin, 'lts');
+
+    Livewire::withQueryParams(['search' => $invoice->invoice_number])
+        ->test(ListCompetitionEntries::class)
+        ->assertCanSeeTableRecords([$invoice->entry])
+        ->assertCanNotSeeTableRecords([$other->entry]);
+});
+
+test('a push is delivered by our worker before Firebase can drop it for a visible tab of another page', function (): void {
+    $worker = view('firebase-messaging-sw', ['firebase' => ['enabled' => true, 'project_id' => 'test-project']])->render();
+
+    expect(strpos($worker, "self.addEventListener('push'"))->toBeLessThan(strpos($worker, 'importScripts('))
+        ->and($worker)->toContain('event.stopImmediatePropagation()')
+        ->toContain('if (panelClients.some(isVisible)) {');
+});
+
+test('signing out of one panel keeps the browser registration another panel still uses', function (): void {
+    expect(file_get_contents(resource_path('js/filament-firebase-messaging.js')))
+        ->toContain('if (messaging && initialized && !isUsedByAnotherPanel()) {');
+});
+
+test('a browser subscription made with another VAPID key is replaced before registering', function (): void {
+    $client = file_get_contents(resource_path('js/filament-firebase-messaging.js'));
+
+    expect($client)
+        ->toContain('if (key === null || key === runtimeConfig.vapidKey) {')
+        ->toContain("await dropOutdatedSubscription(serviceWorkerRegistration)\n    await register(");
 });
