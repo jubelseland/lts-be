@@ -375,3 +375,53 @@ test('student edit form validates duplicates and join_date against birth_date wh
         ->and($student->nik)->toBe('0001010101010888')
         ->and($student->nisn)->toBe('0098765888');
 });
+
+test('student edit form creates a new account for a student without one', function (): void {
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => null,
+        'phone' => '+6281995000111',
+        'birth_date' => '2014-07-16',
+        'join_date' => '2025-01-10',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->getKey()])
+        ->fillForm(['account_mode' => 'create', 'account_email' => 'rafi.baru@example.com'])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    expect($student->refresh()->user?->email)->toBe('rafi.baru@example.com')
+        ->and($student->user->hasRole('siswa'))->toBeTrue();
+});
+
+test('student forms show the error on the field and as a notification when the account cannot be created', function (string $page, string $method): void {
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => null,
+        'phone' => '+6281995000222',
+        'birth_date' => '2014-07-16',
+        'join_date' => '2025-01-10',
+    ]);
+    Role::query()->where('tenant_id', $this->tenant->id)->where('code', 'siswa')->delete();
+
+    Livewire::actingAs($this->admin)
+        ->test($page, $page === EditStudent::class ? ['record' => $student->getKey()] : [])
+        ->fillForm([
+            'name' => 'Siswa Tanpa Role',
+            'birth_date' => '2014-07-16',
+            'phone' => $page === EditStudent::class ? '081995000222' : '081995000333',
+            'account_mode' => 'create',
+            'account_email' => 'tanpa.role@example.com',
+        ])
+        ->call($method)
+        ->assertHasFormErrors(['account_mode' => 'Role siswa belum tersedia.'])
+        ->assertNotified('Periksa kembali data siswa');
+
+    expect($student->refresh()->user_id)->toBeNull()
+        ->and(User::query()->where('email', 'tanpa.role@example.com')->exists())->toBeFalse();
+})->with([
+    'edit' => [EditStudent::class, 'save'],
+    'create' => [CreateStudent::class, 'create'],
+]);
