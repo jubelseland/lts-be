@@ -97,6 +97,34 @@ it('tells the SSB why its last proof was rejected', function (): void {
         ->assertActionVisible('payInvoice');
 });
 
+it('opens the Platform notification on the invoices table searched by the number, also after the review', function (): void {
+    $platformAdmin = PlatformUser::factory()->create();
+    $invoice = submittedProof()->invoice;
+    $other = SubscriptionInvoice::factory()->create(['status' => SubscriptionInvoiceStatus::PendingVerification]);
+
+    $notification = $platformAdmin->notifications()->sole();
+    $url = $notification->data['actions'][0]['url'];
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    expect($notification->data['body'])->toBe($invoice->tenant->name . ' · ' . $invoice->number . ' · Rp275.000')
+        ->and(parse_url($url, PHP_URL_PATH))->toBe('/platform/subscription-invoices')
+        ->and($query)->toBe(['search' => $invoice->number]);
+
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+    $this->actingAs($platformAdmin, 'platform')
+        ->get(route('platform.notifications.open', ['notification' => $notification->getKey()]))
+        ->assertRedirect($url);
+
+    foreach ([SubscriptionInvoiceStatus::PendingVerification, SubscriptionInvoiceStatus::Paid] as $status) {
+        SubscriptionInvoice::query()->whereKey($invoice->getKey())->update(['status' => $status]);
+
+        Livewire::withQueryParams($query)
+            ->test(ListSubscriptionInvoices::class)
+            ->assertCanSeeTableRecords([$invoice])
+            ->assertCanNotSeeTableRecords([$other]);
+    }
+});
+
 it('hides amounts and payment from staff who are not admins', function (): void {
     subscriptionQris();
     $invoice = billedSubscription();

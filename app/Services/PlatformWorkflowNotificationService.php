@@ -38,8 +38,8 @@ class PlatformWorkflowNotificationService
 
             $this->send(
                 'Bukti langganan menunggu verifikasi',
-                implode(' · ', [$invoice->tenant->name, $invoice->invoice_number, RupiahFormatter::format((int) $invoice->total_amount)]),
-                SubscriptionInvoiceResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                implode(' · ', [$invoice->tenant->name, $invoice->number, RupiahFormatter::format((int) $invoice->total_amount)]),
+                SubscriptionInvoiceResource::getUrl('index', ['search' => $invoice->number], isAbsolute: false, panel: 'platform'),
                 category: 'subscription',
             );
         });
