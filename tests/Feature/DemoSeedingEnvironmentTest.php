@@ -9,6 +9,7 @@ use App\Models\EcosystemPartner;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\PlatformUser;
+use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
@@ -93,7 +94,9 @@ test('staging with the opt-in seeds the complete demo data with secret passwords
         ->and($ssbAdmins)->toHaveCount(20)
         ->and($ssbAdmins->every(fn (User $user): bool => Hash::check(DEMO_SSB_ADMIN_SECRET, $user->password)))->toBeTrue()
         ->and($ssbAdmins->contains(fn (User $user): bool => Hash::check('password', $user->password)))->toBeFalse()
-        ->and(User::query()->where('email', 'demo@gmail.com')->exists())->toBeFalse();
+        ->and(User::query()->where('email', 'demo@gmail.com')->exists())->toBeFalse()
+        ->and(Role::query()->where('code', 'siswa')->distinct()->count('tenant_id'))->toBe(20)
+        ->and(Role::query()->where('code', 'pelatih')->distinct()->count('tenant_id'))->toBe(20);
 
     $first = demoSeedCounts();
 
