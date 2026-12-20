@@ -308,8 +308,9 @@ class CompetitionEntriesTable
 
     /**
      * The review/process modal shared by the entries list and a competition's registered SSB tab.
+     * Only the entries list takes back an accepted entry.
      */
-    public static function reviewAction(bool $iconOnly = true): Action
+    public static function reviewAction(bool $iconOnly = true, bool $allowWithdrawal = true): Action
     {
         return Action::make('review')
             ->label(fn (CompetitionEntry $record): string => self::isPendingReview($record) ? 'Proses' : 'Tinjau')
@@ -332,16 +333,16 @@ class CompetitionEntriesTable
             ))
             ->modalSubmitAction(false)
             ->modalCancelAction(fn (Action $action): Action => $action->label('Tutup'))
-            ->extraModalFooterActions(fn (): array => self::lifecycleActions())
+            ->extraModalFooterActions(fn (): array => self::lifecycleActions($allowWithdrawal))
             ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canView($record));
     }
 
     /**
-     * Bulk accept/reject with a review preview, shared by the entries list and a competition's SSB tab.
+     * Bulk accept/reject with a review preview.
      *
      * @return list<BulkAction>
      */
-    public static function bulkActions(): array
+    private static function bulkActions(): array
     {
         $visible = fn (): bool => auth('lts')->user() instanceof LtsUser
             && auth('lts')->user()->is_active
@@ -560,7 +561,7 @@ class CompetitionEntriesTable
     }
 
     /** @return list<Action> */
-    private static function lifecycleActions(): array
+    private static function lifecycleActions(bool $allowWithdrawal): array
     {
         return [
             Action::make('submit')
@@ -622,7 +623,8 @@ class CompetitionEntriesTable
                 ->schema([
                     Textarea::make('reason')->label('Alasan penarikan')->required()->maxLength(10000),
                 ])
-                ->visible(fn (CompetitionEntry $record): bool => CompetitionEntryResource::canEdit($record)
+                ->visible(fn (CompetitionEntry $record): bool => $allowWithdrawal
+                    && CompetitionEntryResource::canEdit($record)
                     && $record->status === CompetitionEntryStatus::Approved
                     && $record->competition->status === CompetitionStatus::Registration
                     && ! app(CompetitionEntryLifecycleService::class)->canBeDisqualified($record))

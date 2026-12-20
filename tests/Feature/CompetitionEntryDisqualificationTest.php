@@ -403,10 +403,7 @@ test('bulk approve previews proofs, skips entries without proof, and verifies pe
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
+        ->test(ListCompetitionEntries::class)
         ->assertActionExists(TestAction::make('review')->table($set['withProof']))
         ->selectTableRecords([$set['withProof']->getKey(), $set['noProof']->getKey(), $set['approved']->getKey()])
         ->mountAction(TestAction::make('approveSelected')->table()->bulk())
@@ -428,20 +425,14 @@ test('bulk reject requires a reason and only rejects processable entries', funct
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
+        ->test(ListCompetitionEntries::class)
         ->selectTableRecords([$set['withProof']->getKey(), $set['noProof']->getKey(), $set['approved']->getKey()])
         ->mountAction(TestAction::make('rejectSelected')->table()->bulk())
         ->callMountedAction()
         ->assertHasFormErrors(['reason' => 'required']);
 
     Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
+        ->test(ListCompetitionEntries::class)
         ->selectTableRecords([$set['withProof']->getKey(), $set['noProof']->getKey(), $set['approved']->getKey()])
         ->callAction(TestAction::make('rejectSelected')->table()->bulk(), ['reason' => 'Dokumen tidak lengkap.'])
         ->assertNotified();
@@ -451,24 +442,33 @@ test('bulk reject requires a reason and only rejects processable entries', funct
         ->and($set['approved']->fresh()->status)->toBe(CompetitionEntryStatus::Approved);
 });
 
-test('the entries list offers the same bulk actions and a labeled row action in the SSB tab', function (): void {
+test('the registered SSB tab lists only accepted entries and cannot take them back', function (): void {
     $set = bulkReviewEntries();
+    $rejected = dqEntry($set['category'], 'Ditolak FC');
+    CompetitionEntry::query()->whereKey($rejected->getKey())->update(['status' => CompetitionEntryStatus::Rejected->value]);
+    $competition = $set['category']->competition;
     $actor = dqSuperadmin();
 
     $this->actingAs($actor, 'lts');
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     Livewire::actingAs($actor, 'lts')
-        ->test(ListCompetitionEntries::class)
-        ->assertActionExists(TestAction::make('approveSelected')->table()->bulk())
-        ->assertActionExists(TestAction::make('rejectSelected')->table()->bulk());
+        ->test(CompetitionEntriesRelationManager::class, ['ownerRecord' => $competition, 'pageClass' => EditCompetition::class])
+        ->assertCanSeeTableRecords([$set['approved']])
+        ->assertCanNotSeeTableRecords([$set['withProof'], $set['noProof'], $rejected])
+        ->assertActionDoesNotExist(TestAction::make('approveSelected')->table()->bulk())
+        ->mountTableAction('review', $set['approved'])
+        ->assertMountedActionModalSee('Informasi pendaftaran')
+        ->assertMountedActionModalDontSee('Tarik pendaftaran');
+
+    expect(CompetitionEntriesRelationManager::getBadge($competition, EditCompetition::class))->toBe('1');
 
     Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
-        ->assertSee('Proses');
+        ->test(ListCompetitionEntries::class)
+        ->assertActionExists(TestAction::make('approveSelected')->table()->bulk())
+        ->assertActionExists(TestAction::make('rejectSelected')->table()->bulk())
+        ->mountTableAction('review', $set['approved'])
+        ->assertMountedActionModalSee('Tarik pendaftaran');
 });
 
 test('accepting an entry that breaks a registration rule explains why instead of silently staying open', function (): void {
@@ -479,10 +479,7 @@ test('accepting an entry that breaks a registration rule explains why instead of
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
+        ->test(ListCompetitionEntries::class)
         ->mountTableAction('review', $set['noProof'])
         ->callAction(TestAction::make('accept')->table($set['noProof']))
         ->assertNotified('Pendaftaran tidak dapat diproses')
@@ -524,10 +521,7 @@ test('the review modal states whether the entry is ready to be accepted and why 
     Filament::setCurrentPanel(Filament::getPanel('lts'));
 
     $manager = Livewire::actingAs($actor, 'lts')
-        ->test(CompetitionEntriesRelationManager::class, [
-            'ownerRecord' => $set['category']->competition,
-            'pageClass' => EditCompetition::class,
-        ])
+        ->test(ListCompetitionEntries::class)
         ->mountTableAction('review', $set['withProof'])
         ->assertMountedActionModalSee(['Siap diterima', 'Menunggu verifikasi', 'Bukti FC'])
         ->unmountAction()
