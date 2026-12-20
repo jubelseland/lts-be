@@ -30,6 +30,7 @@ class CompetitionPaymentProofService
         'image/webp',
     ];
 
+    /** @param  bool  $withRegistration  The proof is sent together with the registration, whose notification already covers it. */
     public function submit(
         CompetitionInvoice $invoice,
         User $submitter,
@@ -38,6 +39,7 @@ class CompetitionPaymentProofService
         ?string $reference = null,
         ?string $notes = null,
         CompetitionPaymentMethod $method = CompetitionPaymentMethod::BankTransfer,
+        bool $withRegistration = false,
     ): CompetitionPayment {
         $this->authorizeSubmission($submitter);
         $validated = validator([
@@ -64,7 +66,7 @@ class CompetitionPaymentProofService
         $disk = Storage::disk('s3');
 
         try {
-            return DB::transaction(function () use ($invoice, $submitter, $file, $validated, $disk, $method, &$storedPath): CompetitionPayment {
+            return DB::transaction(function () use ($invoice, $submitter, $file, $validated, $disk, $method, $withRegistration, &$storedPath): CompetitionPayment {
                 $entry = CompetitionEntry::query()->lockForUpdate()
                     ->with('category.competition')
                     ->whereKey($invoice->competition_entry_id)
@@ -131,7 +133,7 @@ class CompetitionPaymentProofService
                     'submitted_by_user_id' => $submitter->getKey(),
                 ]);
                 $payment->saveOrFail();
-                app(LtsWorkflowNotificationService::class)->paymentProofSubmitted((string) $payment->getKey());
+                app(LtsWorkflowNotificationService::class)->paymentProofSubmitted((string) $payment->getKey(), $withRegistration);
 
                 return $payment->refresh();
             });

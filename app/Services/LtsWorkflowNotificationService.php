@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionPaymentStatus;
 use App\Filament\Lts\Resources\Entries\CompetitionEntries\CompetitionEntryResource;
 use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionInvoiceResource;
 use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
@@ -25,7 +26,7 @@ class LtsWorkflowNotificationService
     public function entrySubmitted(string $entryId, ?LtsUser $actor = null): void
     {
         DB::afterCommit(function () use ($entryId, $actor): void {
-            $entry = CompetitionEntry::query()->with(['category.competition', 'tenant', 'tournamentTeam', 'invoice'])->find($entryId);
+            $entry = CompetitionEntry::query()->with(['category.competition', 'tenant', 'tournamentTeam', 'invoice.payments'])->find($entryId);
 
             if (! $entry) {
                 return;
@@ -33,11 +34,14 @@ class LtsWorkflowNotificationService
 
             $category = $entry->category;
             $competition = $category->competition;
-            $body = implode(' · ', [
+            $pendingPayment = $entry->invoice?->payments->firstWhere('status', CompetitionPaymentStatus::PendingVerification);
+            $body = implode(' · ', array_filter([
+                $entry->invoice?->invoice_number,
                 $competition->name,
                 $category->name,
                 $entry->participantLabel(),
-            ]);
+                $pendingPayment ? 'Bukti bayar ' . RupiahFormatter::format((int) $pendingPayment->amount) : null,
+            ]));
 
             $this->sendToPermission(
                 'entries.manage',
@@ -148,9 +152,13 @@ class LtsWorkflowNotificationService
         });
     }
 
-    public function paymentProofSubmitted(string $paymentId): void
+    /**
+     * A proof sent together with the registration is announced once: staff who review entries already got the
+     * registration notification, so only finance staff who did not are told about the payment.
+     */
+    public function paymentProofSubmitted(string $paymentId, bool $withRegistration = false): void
     {
-        DB::afterCommit(function () use ($paymentId): void {
+        DB::afterCommit(function () use ($paymentId, $withRegistration): void {
             $payment = CompetitionPayment::query()
                 ->with(['invoice.entry.category.competition', 'invoice.entry.tenant', 'invoice.entry.tournamentTeam'])
                 ->find($paymentId);
@@ -176,6 +184,7 @@ class LtsWorkflowNotificationService
                 null,
                 category: 'payment',
                 status: 'warning',
+                exceptPermission: $withRegistration ? 'entries.manage' : null,
             );
         });
     }
@@ -187,9 +196,13 @@ class LtsWorkflowNotificationService
     }
 
     /** @param  string|Closure(LtsUser): string  $url  A closure when the page depends on what the recipient may open. */
-    private function sendToPermission(string $permission, string $title, string $body, string | Closure $url, ?LtsUser $actor, string $category, string $status): void
+    private function sendToPermission(string $permission, string $title, string $body, string | Closure $url, ?LtsUser $actor, string $category, string $status, ?string $exceptPermission = null): void
     {
         foreach ($this->recipients->forPermission($permission, $actor ? (string) $actor->getKey() : null) as $recipient) {
+            if ($exceptPermission !== null && $recipient->hasPermission($exceptPermission)) {
+                continue;
+            }
+
             Notification::make()
                 ->title($title)
                 ->body($body)

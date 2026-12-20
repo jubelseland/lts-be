@@ -246,3 +246,12 @@ test('a browser subscription made with another VAPID key is replaced before regi
         ->toContain('if (key === null || key === runtimeConfig.vapidKey) {')
         ->toContain("await dropOutdatedSubscription(serviceWorkerRegistration)\n    await register(");
 });
+
+test('a proof sent with the registration reaches only finance staff the registration notification missed', function (): void {
+    $payment = ltsPushPendingPayment();
+
+    app(LtsWorkflowNotificationService::class)->paymentProofSubmitted((string) $payment->getKey(), withRegistration: true);
+
+    expect(ltsPushRecipients())->toBe([(string) $this->financeAdmin->getKey()])
+        ->and($this->superadmin->notifications()->count())->toBe(0);
+});

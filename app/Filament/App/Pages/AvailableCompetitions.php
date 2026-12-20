@@ -262,7 +262,7 @@ class AvailableCompetitions extends Page implements HasTable
                                     ? CompetitionPaymentMethod::Qris
                                     : CompetitionPaymentMethod::BankTransfer;
 
-                                $payment = $proofService->submit($invoice, $user, $proofFile, now()->toDateTimeString(), method: $method);
+                                $payment = $proofService->submit($invoice, $user, $proofFile, now()->toDateTimeString(), method: $method, withRegistration: true);
                             });
                         } catch (Throwable $exception) {
                             if ($payment !== null && filled($payment->proof_path)) {
