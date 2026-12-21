@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\Schemas;
 
 use App\Models\Competition;
+use App\Support\RupiahInput;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -23,7 +24,7 @@ class CompetitionExpenseForm
                     ->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->getOptionLabelUsing(fn (?string $value): ?string => $value ? Competition::query()->whereKey($value)->value('name') : null),
             TextInput::make('description')->label('Keterangan')->required()->maxLength(180),
-            TextInput::make('amount')->label('Nominal')->numeric()->integer()->minValue(1)->prefix('Rp')->required(),
+            RupiahInput::make('amount')->label('Nominal')->minValue(1)->required(),
             DatePicker::make('occurred_on')->label('Tanggal pengeluaran')->native(false)->default(today())->required(),
             TextInput::make('payee')->label('Penerima')->maxLength(180),
             TextInput::make('reference')->label('Referensi')->maxLength(180),

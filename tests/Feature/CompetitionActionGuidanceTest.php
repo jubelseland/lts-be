@@ -170,8 +170,8 @@ test('unlocking the bracket is explained once a knockout match has a result', fu
     ]);
 
     expect(gdnHtml(gdnPage(CompetitionBracket::class, $category)))
-        ->toContain('Buka kunci bagan')
-        ->toContain('Bagan tidak bisa dibuka kuncinya karena sudah ada hasil pertandingan.');
+        ->toContain('Susunan bagan sudah final karena ada pertandingan yang dijadwalkan atau dicatat.')
+        ->not->toContain('Buka kunci bagan');
 });
 
 test('no guidance text uses internal words', function (): void {

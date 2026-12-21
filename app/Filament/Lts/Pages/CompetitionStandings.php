@@ -5,6 +5,7 @@ namespace App\Filament\Lts\Pages;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
+use App\Filament\Concerns\AdvancesCompetitionStatus;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionGroup;
@@ -41,6 +42,7 @@ use UnitEnum;
  */
 class CompetitionStandings extends Page implements HasTable
 {
+    use AdvancesCompetitionStatus;
     use InteractsWithTable;
 
     protected static ?string $slug = 'standings';
@@ -66,6 +68,16 @@ class CompetitionStandings extends Page implements HasTable
         $user = Filament::auth()->user();
 
         return $user instanceof LtsUser && $user->is_active && $user->hasPermission('statistics.view');
+    }
+
+    public function statusCompetition(): ?Competition
+    {
+        $competitionId = $this->data['competition_id'] ?? null;
+
+        return blank($competitionId) ? null : Competition::query()
+            ->where('type', '!=', CompetitionType::Friendly->value)
+            ->whereKey($competitionId)
+            ->first();
     }
 
     public function mount(): void

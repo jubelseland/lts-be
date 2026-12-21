@@ -17,6 +17,8 @@ class MatchLineupService
 {
     public const DEFAULT_STARTERS = 11;
 
+    public const MAX_STARTERS = 11;
+
     /**
      * Fills the lineup of both sides from their verified roster: the lowest jersey numbers start, the rest are substitutes.
      *
@@ -26,8 +28,8 @@ class MatchLineupService
     {
         $this->authorize($actor);
 
-        if ($starters < 1) {
-            throw ValidationException::withMessages(['starters' => 'Jumlah starter minimal 1 pemain.']);
+        if ($starters < 1 || $starters > self::MAX_STARTERS) {
+            throw ValidationException::withMessages(['starters' => 'Jumlah starter harus 1 sampai ' . self::MAX_STARTERS . ' pemain.']);
         }
 
         return DB::transaction(function () use ($match, $actor, $starters, $replaceExisting): int {
@@ -128,6 +130,7 @@ class MatchLineupService
                 $this->validateRoster($lockedMatch, $lockedRoster);
                 $this->validateSortOrder($sortOrder);
                 $this->validateCaptain($lockedMatch, $lockedRoster, $isCaptain, null);
+                $this->validateStarterLimit($lockedMatch, $lockedRoster, $role);
 
                 $lineup = new MatchLineup([
                     'competition_roster_id' => $lockedRoster->getKey(),
@@ -173,6 +176,10 @@ class MatchLineupService
             $this->validateRoster($lockedMatch, $roster);
             $this->validateSortOrder($sortOrder);
             $this->validateCaptain($lockedMatch, $roster, $isCaptain, $lockedLineup->getKey());
+
+            if ($lockedLineup->role !== MatchLineupRole::Starter) {
+                $this->validateStarterLimit($lockedMatch, $roster, $role);
+            }
 
             $lockedLineup->forceFill([
                 'role' => $role,
@@ -247,6 +254,22 @@ class MatchLineupService
 
         if ($sameSideCaptainExists) {
             throw ValidationException::withMessages(['is_captain' => 'Setiap peserta hanya dapat memiliki satu kapten dalam susunan pertandingan.']);
+        }
+    }
+
+    private function validateStarterLimit(CompetitionMatch $match, CompetitionRoster $roster, MatchLineupRole $role): void
+    {
+        if ($role !== MatchLineupRole::Starter) {
+            return;
+        }
+
+        $starters = $match->lineups()
+            ->where('role', MatchLineupRole::Starter)
+            ->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $roster->competition_entry_id))
+            ->count();
+
+        if ($starters >= self::MAX_STARTERS) {
+            throw ValidationException::withMessages(['role' => 'Starter maksimal ' . self::MAX_STARTERS . ' pemain per tim. Jadikan pemain lain Cadangan terlebih dahulu.']);
         }
     }
 

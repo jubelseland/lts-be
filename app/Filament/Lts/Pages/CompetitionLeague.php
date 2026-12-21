@@ -8,7 +8,9 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
-use App\Filament\Lts\Resources\Matches\CompetitionMatches\CompetitionMatchResource;
+use App\Filament\Concerns\AdvancesCompetitionStatus;
+use App\Filament\Concerns\ManagesScheduledMatches;
+use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
@@ -26,6 +28,7 @@ use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
 use App\Support\CompetitionCategoryStepGuide;
+use App\Support\CompetitionStartReadiness;
 use App\Support\MatchResultFormSupport;
 use App\Support\TenantTimezone;
 use BackedEnum;
@@ -53,6 +56,9 @@ use UnitEnum;
 
 class CompetitionLeague extends Page
 {
+    use AdvancesCompetitionStatus;
+    use ManagesScheduledMatches;
+
     protected static ?string $slug = 'competition-league';
 
     protected static ?string $navigationLabel = 'Grup & Jadwal';
@@ -157,6 +163,16 @@ class CompetitionLeague extends Page
         $this->teamFilter = null;
         $this->teamFilterData = ['teamFilter' => null];
         $this->form->fill(['categoryId' => $categoryId]);
+    }
+
+    public function openStartTaskCategoryId(string $task): ?string
+    {
+        return in_array($task, [CompetitionStartReadiness::CREATE_GROUPS, CompetitionStartReadiness::CREATE_SCHEDULE], true) ? $this->categoryId : null;
+    }
+
+    public function statusCompetition(): ?Competition
+    {
+        return blank($this->categoryId) ? null : CompetitionCategory::query()->whereKey($this->categoryId)->first()?->competition;
     }
 
     public function getViewData(): array
@@ -898,6 +914,7 @@ class CompetitionLeague extends Page
             ->modalDescription(fn (array $arguments): string => $this->matchDescription($this->leagueMatch((string) $arguments['matchId'])))
             ->modalSubmitActionLabel(fn (array $arguments): string => $this->matchSubmitLabel($this->leagueMatch((string) $arguments['matchId'])))
             ->schema(fn (array $arguments): array => $this->matchInputSchema($this->leagueMatch((string) $arguments['matchId'])))
+            ->extraModalFooterActions(fn (array $arguments): array => $this->lineupFooterActions($this->leagueMatch((string) $arguments['matchId'])))
             ->fillForm(fn (array $arguments): array => $this->matchInputDefaults($this->leagueMatch((string) $arguments['matchId'])))
             ->action(function (
                 array $data,
@@ -920,7 +937,7 @@ class CompetitionLeague extends Page
                             $match,
                             TenantTimezone::fromLocal($data['kickoff_date'] . ' ' . $data['kickoff_time']),
                             $venue,
-                            isset($data['matchday']) ? (int) $data['matchday'] : $match->matchday,
+                            $match->hasFixedMatchday() || ! isset($data['matchday']) ? $match->matchday : (int) $data['matchday'],
                             $actor,
                         );
 
@@ -932,6 +949,7 @@ class CompetitionLeague extends Page
                     if ($match->status === CompetitionMatchStatus::Scheduled) {
                         $matchService->start($match, $actor);
                         Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol, kartu, dan pergantian pemain di formulir ini.')->send();
+                        $this->forceRender();
                         $this->replaceMountedAction('liveMatchInput', ['matchId' => (string) $match->getKey()]);
 
                         return;
@@ -941,7 +959,7 @@ class CompetitionLeague extends Page
                         DB::transaction(function () use ($data, $match, $actor, $eventService, $matchService, $projection, $resultService): void {
                             $extraTimePlayed = (bool) ($data['extra_time_played'] ?? false);
 
-                            foreach ($data['events'] ?? [] as $event) {
+                            foreach (MatchResultFormSupport::inTimelineOrder($data['events'] ?? []) as $event) {
                                 $minute = (int) $event['minute'];
                                 $period = $event['period'] ?? 'regular_time';
                                 [$minuteOffset, $periodLength, $requiresExtraTime] = match ($period) {
@@ -1027,9 +1045,9 @@ class CompetitionLeague extends Page
         };
     }
 
-    public function matchOperationsUrl(CompetitionMatch $match): string
+    protected function scheduledMatch(string $matchId): CompetitionMatch
     {
-        return CompetitionMatchResource::getUrl('operations', ['record' => $match], panel: 'lts');
+        return $this->leagueMatch($matchId);
     }
 
     public function participantLabel(?CompetitionEntry $entry): string
@@ -1051,7 +1069,9 @@ class CompetitionLeague extends Page
                 Select::make('venue_id')->label('Venue')->options(fn (): array => Venue::query()
                     ->where('is_active', true)->orderBy('name')->limit(100)->pluck('name', 'id')->all())
                     ->searchable()->nullable(),
-                TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable(),
+                TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable()
+                    ->disabled($match->hasFixedMatchday())
+                    ->helperText($match->hasFixedMatchday() ? 'Mengikuti jadwal yang sudah dibuat.' : null),
             ];
         }
 
@@ -1059,14 +1079,15 @@ class CompetitionLeague extends Page
             return [
                 Placeholder::make('scheduled_start_info')->label('Jadwal pertandingan')
                     ->content('Tanggal dan jam jadwal hanya sebagai acuan. Pertandingan bisa dimulai kapan saja.'),
+                $this->lineupReminder($match),
             ];
         }
 
         if ($match->status === CompetitionMatchStatus::Live) {
             return [
+                Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 MatchResultFormSupport::eventsRepeater($match),
                 MatchResultFormSupport::liveEventsPreview($match),
-                Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 Toggle::make('penalties_played')->label('Ada adu penalti')->default(false)->live()
                     ->visible(fn (Get $get): bool => MatchResultFormSupport::penaltiesApplicable($match, $get, 'events'))
                     ->afterStateUpdated(function (Get $get, Set $set): void {

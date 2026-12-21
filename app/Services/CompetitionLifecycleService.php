@@ -9,6 +9,7 @@ use App\Enums\CompetitionType;
 use App\Jobs\AnnounceOpenCompetitionRegistration;
 use App\Models\Competition;
 use App\Models\CompetitionEntry;
+use App\Support\CompetitionStartReadiness;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -31,11 +32,8 @@ class CompetitionLifecycleService
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
-                && CompetitionEntry::query()
-                    ->whereIn('status', [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview])
-                    ->whereHas('category', fn (Builder $query): Builder => $query->where('competition_id', $record->getKey()))
-                    ->exists()) {
-                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada pendaftaran yang menunggu peninjauan.']);
+                && ($blocker = $this->pendingEntriesBlocker($record)) !== null) {
+                throw ValidationException::withMessages(['status' => $blocker]);
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
@@ -57,13 +55,17 @@ class CompetitionLifecycleService
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
-                && $record->hasPendingRosterVerification()) {
-                throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada roster peserta yang menunggu verifikasi.']);
+                && ($blocker = $this->pendingRosterBlocker($record)) !== null) {
+                throw ValidationException::withMessages(['status' => $blocker]);
             }
 
             if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active
                 && $record->hasUnassignedApprovedEntriesInGroupedCategories()) {
                 throw ValidationException::withMessages(['status' => 'Kompetisi tidak dapat dimulai selama ada peserta disetujui dalam kategori bergrup yang belum ditetapkan.']);
+            }
+
+            if ($record->status === CompetitionStatus::Registration && $target === CompetitionStatus::Active) {
+                $this->ensureEveryAgeGroupHasSchedule($record);
             }
 
             if ($record->status === CompetitionStatus::Active && $target === CompetitionStatus::Completed
@@ -87,6 +89,36 @@ class CompetitionLifecycleService
 
             return $record;
         });
+    }
+
+    public function pendingEntriesBlocker(Competition $competition): ?string
+    {
+        $hasPendingEntries = CompetitionEntry::query()
+            ->whereIn('status', [CompetitionEntryStatus::Submitted, CompetitionEntryStatus::UnderReview])
+            ->whereHas('category', fn (Builder $query): Builder => $query->where('competition_id', $competition->getKey()))
+            ->exists();
+
+        return $hasPendingEntries ? 'Kompetisi tidak dapat dimulai selama ada pendaftaran yang menunggu peninjauan.' : null;
+    }
+
+    public function pendingRosterBlocker(Competition $competition): ?string
+    {
+        return $competition->hasPendingRosterVerification()
+            ? 'Kompetisi tidak dapat dimulai selama ada roster peserta yang menunggu verifikasi.'
+            : null;
+    }
+
+    private function ensureEveryAgeGroupHasSchedule(Competition $competition): void
+    {
+        $unscheduled = app(CompetitionStartReadiness::class)->categories($competition)
+            ->where('task', CompetitionStartReadiness::CREATE_SCHEDULE)
+            ->map(fn (array $item): string => $item['category']->ageGroup->name);
+
+        if ($unscheduled->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'status' => 'Buat jadwal pertandingan setiap kelompok usia sebelum kompetisi dimulai: ' . $unscheduled->implode(', ') . '.',
+            ]);
+        }
     }
 
     private function ensureEveryAgeGroupHasChampion(Competition $competition): void

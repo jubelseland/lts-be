@@ -31,7 +31,7 @@
                 @endif>
                 <span class="flex min-w-0 items-center gap-2">
                     @if ($entry?->tenant?->logo_path)
-                        <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($entry->tenant->logo_path) }}" alt="" class="size-8 shrink-0 rounded-full border border-gray-100 object-cover dark:border-gray-700">
+                        <img src="{{ \App\Support\TenantLogoStorage::url($entry->tenant->logo_path) }}" alt="" class="size-8 shrink-0 rounded-full border border-gray-100 object-cover dark:border-gray-700">
                     @endif
                     <span class="min-w-0 truncate">
                         <span class="block truncate">{{ $entry?->display_name ?? ($tie->home_source_tie_id || $tie->away_source_tie_id ? 'Menunggu hasil' : 'Lolos langsung') }}</span>
@@ -96,7 +96,14 @@
                             @endif
                         </p>
                     @endif
-                    @if ($page->canManageMatch($match))
+                    @if ($match->status->value === 'scheduled')
+                        <div class="mb-2 empty:hidden">
+                            @include('filament.lts.components.scheduled-match-actions', ['match' => $match, 'page' => $page])
+                        </div>
+                    @endif
+                    @if ($match->status->value === 'scheduled' && $selectedCategory->competition->status !== \App\Enums\CompetitionStatus::Active)
+                        <p class="rounded-lg bg-amber-50 px-3 py-2 text-center text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300">Menunggu kompetisi berjalan</p>
+                    @elseif ($page->canManageMatch($match))
                         @php
                             $matchActionLabel = match ($match->status->value) {
                                 'draft', 'postponed' => 'Atur jadwal',

@@ -9,6 +9,7 @@ use App\Filament\Lts\Resources\Finance\Invoices\CompetitionInvoices\CompetitionI
 use App\Models\CompetitionInvoice;
 use App\Models\LtsUser;
 use App\Services\CompetitionFinanceService;
+use App\Support\RupiahInput;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -29,7 +30,7 @@ class ViewCompetitionInvoice extends ViewRecord
         return [
             Action::make('recordPayment')->label('Catat Pembayaran')->color('success')
                 ->schema([
-                    TextInput::make('amount')->label('Nominal')->numeric()->integer()->minValue(1)->prefix('Rp')->required(),
+                    RupiahInput::make('amount')->label('Nominal')->minValue(1)->required(),
                     Select::make('method')->label('Metode')->options(CompetitionPaymentMethod::class)->required(),
                     DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran (WIB)')->timezone(TenantTimezone::DEFAULT)->default(now())->required(),
                     TextInput::make('reference')->label('Referensi')->maxLength(180),
