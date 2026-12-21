@@ -493,6 +493,39 @@ test('standings page falls back to valid filters when the url holds a mismatched
         ->assertSet('data.competition_category_id', (string) $category->getKey());
 });
 
+test('changing the group filter refreshes the standings table', function (): void {
+    $category = standingsLeagueCategory();
+    $entries = [];
+
+    foreach (['Grup A' => 'Elang', 'Grup B' => 'Garuda'] as $groupName => $teamName) {
+        $group = CompetitionGroup::factory()->for($category, 'category')->create(['name' => $groupName]);
+        $home = standingsApprovedEntry($category, $teamName . ' Satu');
+        $away = standingsApprovedEntry($category, $teamName . ' Dua');
+        DB::table('competition_group_entries')->insert(collect([$home, $away])->map(fn (CompetitionEntry $entry, int $index): array => [
+            'id' => (string) Str::uuid(),
+            'competition_group_id' => $group->getKey(),
+            'competition_entry_id' => $entry->getKey(),
+            'sort_order' => $index + 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ])->all());
+        standingsOfficialMatch($category, $home, $away, 1, 0, group: $group);
+        $entries[$groupName] = ['group' => $group, 'home' => $home];
+    }
+
+    app(StandingsService::class)->rebuildCategory($category);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::actingAs(standingsOperator(['statistics.view']), 'lts')->test(CompetitionStandingsPage::class)
+        ->set('data.competition_group_id', (string) $entries['Grup B']['group']->getKey());
+
+    $rows = $page->instance()->getTableRecords()->pluck('competition_entry_id');
+
+    expect($rows)->toContain($entries['Grup B']['home']->getKey())
+        ->not->toContain($entries['Grup A']['home']->getKey())
+        ->and($page->instance()->getSchema('form')->getFlatFields(withHidden: true)['competition_group_id']->isLive())->toBeTrue();
+});
+
 function standingsLeagueCategory(): CompetitionCategory
 {
     return CompetitionCategory::factory()

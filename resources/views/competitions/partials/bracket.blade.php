@@ -93,7 +93,7 @@
                     {{ $thirdPlaceTie->round->name }}
                 </h3>
                 <ol class="mt-3 flex flex-col">
-                    @include('competitions.partials.bracket-tie', ['tie' => $thirdPlaceTie])
+                    @include('competitions.partials.bracket-tie', ['tie' => $thirdPlaceTie, 'connector' => 'none', 'hasIncoming' => false, 'slotIndex' => 0])
                 </ol>
                 @if ($thirdPlaceWinner !== null)
                     <p class="mt-1 text-center text-xs font-bold text-orange-800">Juara 3: {{ $thirdPlaceWinner->tournamentTeam?->name ?? $thirdPlaceWinner->display_name }}</p>

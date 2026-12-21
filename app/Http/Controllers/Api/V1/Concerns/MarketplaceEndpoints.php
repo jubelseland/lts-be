@@ -57,10 +57,10 @@ trait MarketplaceEndpoints
             $term = '%' . addcslashes((string) $request->string('q'), '%_') . '%';
             $productQuery->where(function (Builder $searchQuery) use ($term): void {
                 $searchQuery
-                    ->where('name->id', 'like', $term)
-                    ->orWhere('name->en', 'like', $term)
-                    ->orWhere('description->id', 'like', $term)
-                    ->orWhere('description->en', 'like', $term);
+                    ->whereLike('name->id', $term)
+                    ->orWhereLike('name->en', $term)
+                    ->orWhereLike('description->id', $term)
+                    ->orWhereLike('description->en', $term);
             });
         });
 

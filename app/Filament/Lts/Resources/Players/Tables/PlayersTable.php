@@ -31,7 +31,7 @@ class PlayersTable
                 Filter::make('current_club')->label('Klub saat ini')->schema([
                     Select::make('club_id')->label('Klub')->searchable()
                         ->getSearchResultsUsing(fn (string $search): array => Club::query()->where('is_active', true)
-                            ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                            ->whereLike('name', '%' . addcslashes($search, '%_') . '%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                         ->getOptionLabelUsing(fn (?string $value): ?string => $value ? Club::query()->whereKey($value)->value('name') : null),
                 ])->query(function (Builder $query, array $data): Builder {
                     return filled($data['club_id'] ?? null)

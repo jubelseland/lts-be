@@ -17,8 +17,8 @@ class CompetitionCategoryOptions
             ->getSearchResultsUsing(fn (string $search): array => CompetitionCategory::query()
                 ->whereHas('competition', fn ($query) => $query->whereIn('status', [CompetitionStatus::Draft, CompetitionStatus::Registration]))
                 ->where(fn ($query) => $query
-                    ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
-                    ->orWhereHas('competition', fn ($competitionQuery) => $competitionQuery->where('name', 'like', '%' . addcslashes($search, '%_') . '%')))
+                    ->whereLike('name', '%' . addcslashes($search, '%_') . '%')
+                    ->orWhereHas('competition', fn ($competitionQuery) => $competitionQuery->whereLike('name', '%' . addcslashes($search, '%_') . '%')))
                 ->with('competition')
                 ->orderBy('name')
                 ->limit(50)

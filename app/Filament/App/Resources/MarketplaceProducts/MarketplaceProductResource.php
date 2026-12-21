@@ -392,10 +392,10 @@ class MarketplaceProductResource extends TenantResource
                     ->state(fn (MarketplaceProduct $record): ?string => $record->name_id)
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(function (Builder $searchQuery) use ($search): void {
                         $searchQuery
-                            ->where('marketplace_products.name->id', 'like', "%{$search}%")
-                            ->orWhere('marketplace_products.name->en', 'like', "%{$search}%")
-                            ->orWhere('marketplace_products.sku', 'like', "%{$search}%")
-                            ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('sku', 'like', "%{$search}%"));
+                            ->whereLike('marketplace_products.name->id', "%{$search}%")
+                            ->orWhereLike('marketplace_products.name->en', "%{$search}%")
+                            ->orWhereLike('marketplace_products.sku', "%{$search}%")
+                            ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery->whereLike('sku', "%{$search}%"));
                     })),
                 TextColumn::make('category.name_id')
                     ->label('Kategori')

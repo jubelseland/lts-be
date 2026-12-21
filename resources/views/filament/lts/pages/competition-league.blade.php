@@ -96,13 +96,19 @@
                 <h2 class="text-xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $selectedCategory->competition->name }} · {{ $selectedCategory->ageGroup->name }}</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal dibuat dari tim yang disetujui. Klasemen dihitung otomatis setelah hasil pertandingan dikonfirmasi.</p>
                 <div class="flex flex-wrap items-center gap-3 pt-2">
-                    {{ $this->closePhaseAction }}
-                    {{ $this->reopenPhaseAction }}
-                    {{ $this->decideBestRankedAction }}
-                    {{ $this->clearBestRankedDecisionAction }}
-                    {{ $this->finishLeagueAction }}
-                    {{ $this->finishLeagueManuallyAction }}
-                    {{ $this->reopenLeagueAction }}
+                    @foreach ([
+                        $this->closePhaseAction,
+                        $this->reopenPhaseAction,
+                        $this->decideBestRankedAction,
+                        $this->clearBestRankedDecisionAction,
+                        $this->finishLeagueAction,
+                        $this->finishLeagueManuallyAction,
+                        $this->reopenLeagueAction,
+                    ] as $headerAction)
+                        @if ($headerAction->isVisible())
+                            {{ $headerAction }}
+                        @endif
+                    @endforeach
                     @if ($finishBlocker)
                         <p class="text-sm text-amber-700 dark:text-amber-300">{{ $finishBlocker }}</p>
                     @endif

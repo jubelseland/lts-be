@@ -4,6 +4,7 @@ use App\Enums\CompetitionMatchSlotSource;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\MatchEventType;
+use App\Filament\Lts\Resources\Matches\CompetitionMatches\Pages\ViewCompetitionMatchOperations;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -21,9 +22,11 @@ use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchLineupService;
 use App\Services\MatchPlayerStateService;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 it('models live and awaiting result as operational match statuses without official completion', function (): void {
@@ -36,13 +39,16 @@ it('models live and awaiting result as operational match statuses without offici
         ->and(CompetitionMatchStatus::Live->canTransitionTo(CompetitionMatchStatus::Cancelled))->toBeFalse();
 });
 
-it('starts a match only while the competition is in registration or active phase and ends awaiting official result', function (): void {
+it('starts a match only while the competition is active and ends awaiting official result', function (): void {
     [$competition, $category, $home, $away, $homeRoster, $awayRoster, $manager] = matchOpsFixture();
     $match = matchOpsScheduledMatch($category, $home, $away, $manager);
     $matches = app(CompetitionMatchService::class);
 
-    setCompetitionStatus($competition, CompetitionStatus::Completed);
-    expect(fn () => $matches->start($match, $manager))->toThrow(ValidationException::class);
+    foreach ([CompetitionStatus::Registration, CompetitionStatus::Completed] as $blockedStatus) {
+        setCompetitionStatus($competition, $blockedStatus);
+        expect(fn () => $matches->start($match, $manager))->toThrow(ValidationException::class, 'Pertandingan baru bisa dimulai setelah kompetisi berstatus Berjalan.')
+            ->and($match->refresh()->status)->toBe(CompetitionMatchStatus::Scheduled);
+    }
 
     setCompetitionStatus($competition, CompetitionStatus::Active);
 
@@ -59,6 +65,26 @@ it('starts a match only while the competition is in registration or active phase
         ->and($ended->actual_ended_at)->not->toBeNull()
         ->and(Schema::hasTable('match_results'))->toBeTrue()
         ->and($ended->result()->exists())->toBeFalse();
+});
+
+it('tells the operator why a match cannot start during registration', function (): void {
+    [$competition, $category, $home, $away, , , $manager] = matchOpsFixture();
+    $match = matchOpsScheduledMatch($category, $home, $away, $manager);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::actingAs($manager, 'lts')->test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('startMatch')
+        ->assertNotified('Pertandingan belum bisa dimulai');
+
+    expect($match->refresh()->status)->toBe(CompetitionMatchStatus::Scheduled);
+
+    setCompetitionStatus($competition, CompetitionStatus::Active);
+
+    Livewire::actingAs($manager, 'lts')->test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('startMatch')
+        ->assertNotified('Pertandingan dimulai');
+
+    expect($match->refresh()->status)->toBe(CompetitionMatchStatus::Live);
 });
 
 it('exposes match operations only inside the LTS panel with provisional score and distinct lineup and event sections', function (): void {

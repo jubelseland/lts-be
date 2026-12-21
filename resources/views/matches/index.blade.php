@@ -61,9 +61,13 @@
                     </div>
                     <div class="min-w-0">
                         <label for="date-to-filter" class="mb-2 block text-sm font-bold text-[#172033]">Tanggal selesai</label>
-                        <input id="date-to-filter" type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91]">
+                        <input id="date-to-filter" type="date" name="date_to" value="{{ $enteredDateTo }}" @if ($filterErrors->has('date_to')) aria-invalid="true" aria-describedby="matches-filter-error" @endif class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91]">
                     </div>
                 </div>
+
+                @if ($filterErrors->isNotEmpty())
+                    <p id="matches-filter-error" role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium leading-relaxed text-red-800">{{ $filterErrors->first() }}</p>
+                @endif
 
                 <div class="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-xs leading-relaxed text-slate-500">

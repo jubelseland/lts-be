@@ -75,7 +75,7 @@
                     <div class="mb-2 flex items-center justify-between gap-2">
                         <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
                             {{ $tie->matches->count() === 2 ? 'Leg ' . $match->leg_number . ' · ' : '' }}
-                            {{ $match->kickoff_at ? \App\Support\TenantTimezone::local($match->kickoff_at)->format('d M Y, H:i') . ' WIB' : 'Belum dijadwalkan' }}
+                            {{ $match->kickoff_at ? \App\Support\TenantTimezone::local($match->kickoff_at)->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum dijadwalkan' }}
                         </span>
                         <span @class([
                             'rounded-md px-2 py-0.5 text-xs font-medium',
@@ -90,7 +90,11 @@
                         <p class="mb-2 truncate text-xs text-gray-500 dark:text-gray-400">{{ $match->venue->name }}</p>
                     @endif
                     @if ($match->result)
-                        <p class="mb-2 text-center text-base font-bold tabular-nums text-gray-950 dark:text-white">{{ $match->result->home_score }} – {{ $match->result->away_score }}</p>
+                        <p class="mb-2 text-center text-base font-bold tabular-nums text-gray-950 dark:text-white">{{ $match->result->home_score }} – {{ $match->result->away_score }}
+                            @if ($match->result->home_penalty_score !== null && $match->result->away_penalty_score !== null)
+                                <span class="block text-xs font-medium text-gray-500 dark:text-gray-400">Adu penalti {{ $match->result->home_penalty_score }} – {{ $match->result->away_penalty_score }}</span>
+                            @endif
+                        </p>
                     @endif
                     @if ($page->canManageMatch($match))
                         @php

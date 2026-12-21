@@ -28,7 +28,7 @@ class CompetitionEntryForm
                 ->disabled(fn (?CompetitionEntry $record): bool => $record !== null && $record->status !== CompetitionEntryStatus::Draft)
                 ->getSearchResultsUsing(fn (string $search): array => Competition::query()
                     ->whereIn('status', [CompetitionStatus::Draft, CompetitionStatus::Registration])
-                    ->where('name', 'like', "%{$search}%")
+                    ->whereLike('name', "%{$search}%")
                     ->orderBy('name')
                     ->limit(50)
                     ->pluck('name', 'id')
@@ -49,7 +49,7 @@ class CompetitionEntryForm
                     ->where('is_active', true)
                     ->whereHas('ageGroup', fn (Builder $query): Builder => $query
                         ->where('is_active', true)
-                        ->where('name', 'like', "%{$search}%"))
+                        ->whereLike('name', "%{$search}%"))
                     ->orderBy('sort_order')
                     ->with('ageGroup')
                     ->limit(50)
@@ -85,10 +85,10 @@ class CompetitionEntryForm
                         })
                         ->where(function (Builder $query) use ($pattern): void {
                             $query
-                                ->where('name', 'like', $pattern)
-                                ->orWhereHas('tenant', fn (Builder $tenantQuery): Builder => $tenantQuery->where('name', 'like', $pattern))
-                                ->orWhereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern))
-                                ->orWhereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('name', 'like', $pattern));
+                                ->whereLike('name', $pattern)
+                                ->orWhereHas('tenant', fn (Builder $tenantQuery): Builder => $tenantQuery->whereLike('name', $pattern))
+                                ->orWhereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->whereLike('name', $pattern))
+                                ->orWhereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->whereLike('name', $pattern));
                         })
                         ->orderBy('name')
                         ->limit(50)

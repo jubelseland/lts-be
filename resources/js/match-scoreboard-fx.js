@@ -39,7 +39,7 @@ function buildBallPlanes() {
         [[0, 1, 3 * PHI], [1, 2 + PHI, 2 * PHI], [PHI, 2, 2 * PHI + 1]].flatMap((seed) => cyclic(seed).flatMap(withSigns)),
     )
     const pentagons = unique(cyclic([0, 1, PHI]).flatMap(withSigns)).map(normalize)
-    const hexagons = unique([...withSigns([1, 1, 1]), ...cyclic([0, 1 / PHI, PHI]).flatMap(withSigns)]).map(normalize)
+    const hexagons = unique([...withSigns([1, 1, 1]), ...cyclic([1 / PHI, 0, PHI]).flatMap(withSigns)]).map(normalize)
     const support = ([nx, ny, nz]) => Math.max(...vertices.map(([x, y, z]) => x * nx + y * ny + z * nz))
     const planes = [...pentagons, ...hexagons].map((normal) => ({ normal, distance: support(normal) }))
 
@@ -87,8 +87,8 @@ const fragmentShader = (count, pentagonCount) => `
         vec3 n = normalize(vNormalView);
         vec3 lightDir = normalize(vec3(-0.45, 0.65, 0.75));
         float diffuse = 0.48 + 0.52 * max(dot(n, lightDir), 0.0);
-        vec3 half = normalize(lightDir + vec3(0.0, 0.0, 1.0));
-        float spec = pow(max(dot(n, half), 0.0), 40.0) * 0.28;
+        vec3 halfVector = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+        float spec = pow(max(dot(n, halfVector), 0.0), 40.0) * 0.28;
         float rim = pow(1.0 - max(n.z, 0.0), 2.5) * 0.08;
         gl_FragColor = vec4(color * diffuse + vec3(spec) - vec3(rim), 1.0);
     }

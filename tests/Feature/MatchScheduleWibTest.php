@@ -175,6 +175,22 @@ describe('public pages', function (): void {
             ->assertSee('20 Des 2026, 03:00 WIB')
             ->assertDontSee('21 Des 2026, 01:00 WIB');
     });
+
+    it('explains a reversed date range and keeps what was typed', function (): void {
+        $actor = wibMatchManager();
+        $match = wibDraftMatch($actor);
+        app(CompetitionMatchService::class)->schedule($match, CarbonImmutable::parse('2026-12-20 08:30', 'UTC'), null, null, $actor);
+
+        test()->get('/matches?status=scheduled&date_from=2026-12-20&date_to=2026-12-01')
+            ->assertOk()
+            ->assertSee('Tanggal selesai tidak boleh sebelum tanggal mulai.')
+            ->assertSee('value="2026-12-01"', false)
+            ->assertSee('value="2026-12-20"', false)
+            ->assertSee('20 Des 2026, 15:30 WIB');
+
+        test()->get('/matches?date_from=2026-12-01&date_to=2026-12-20')->assertOk()->assertDontSee('matches-filter-error');
+        test()->get('/matches?status=ngawur&date_to[]=1')->assertOk();
+    });
 });
 
 describe('data migration', function (): void {

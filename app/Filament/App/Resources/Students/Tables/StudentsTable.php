@@ -64,7 +64,7 @@ class StudentsTable
                         'squadMemberships',
                         fn (Builder $membershipQuery): Builder => $membershipQuery
                             ->active()
-                            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->where('name', 'like', "%{$search}%")),
+                            ->whereHas('squad', fn (Builder $squadQuery): Builder => $squadQuery->whereLike('name', "%{$search}%")),
                     )),
                 TextColumn::make('requestedSquad.name')
                     ->label('Kelompok usia diminati')

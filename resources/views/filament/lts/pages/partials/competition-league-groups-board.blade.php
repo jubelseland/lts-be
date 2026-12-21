@@ -100,6 +100,7 @@
                         $entryId = (string) $entry->getKey();
                     @endphp
                     <div
+                        wire:key="unassigned-entry-{{ $entryId }}"
                         @if ($canManageGroups)
                             draggable="true"
                             @dragstart="startDrag($event, '{{ $entryId }}')"
@@ -141,6 +142,7 @@
             @endphp
 
             <div
+                wire:key="group-{{ $groupId }}"
                 @if ($canManageGroups)
                     @dragover.prevent="dragOverGroupId = '{{ $groupId }}'"
                     @dragleave="if ($el === $event.target || ! $el.contains($event.relatedTarget)) { dragOverGroupId = null; }"
@@ -171,6 +173,7 @@
                             $entryId = (string) $entry->getKey();
                         @endphp
                         <div
+                            wire:key="group-{{ $groupId }}-entry-{{ $entryId }}"
                             @if ($canManageGroups)
                                 draggable="true"
                                 @dragstart="startDrag($event, '{{ $entryId }}')"

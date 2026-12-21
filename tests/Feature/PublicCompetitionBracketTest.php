@@ -183,10 +183,21 @@ test('an unfilled third place match shows only waiting for result', function ():
         ->assertSee('id="bracket-third-place"', false)
         ->getContent();
     $thirdPlaceSection = substr($html, strpos($html, 'id="bracket-third-place"'));
+    $thirdPlaceSection = substr($thirdPlaceSection, 0, strpos($thirdPlaceSection, '</section>'));
 
     expect(substr_count($thirdPlaceSection, 'Menunggu hasil'))->toBe(2)
         ->and($thirdPlaceSection)->not->toContain('Garuda')
-        ->not->toContain('Elang');
+        ->not->toContain('Elang')
+        ->not->toContain('absolute -right-')
+        ->not->toContain('absolute -left-');
+});
+
+test('the competition page keeps its main element below the navigation bar', function (): void {
+    [$category] = bracketPageCup('locked');
+
+    $this->get(route('public.competitions.show', $category->competition->slug))
+        ->assertSuccessful()
+        ->assertSee('<main id="main-content" class="min-h-screen', false);
 });
 
 test('the public bracket draws connector lines and a trophy slot while the champion is undecided', function (): void {

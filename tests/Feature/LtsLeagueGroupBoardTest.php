@@ -141,7 +141,11 @@ test('league board auto-generates groups, supports moving teams between groups, 
 
     $movedEntry = $groupA->groupEntries->first()->entry;
 
-    $livewire->call('moveTeamToGroup', (string) $movedEntry->getKey(), (string) $groupB->getKey(), 0);
+    $livewire->assertSeeHtml('wire:key="group-' . $groupA->getKey() . '-entry-' . $movedEntry->getKey() . '"');
+
+    $livewire->call('moveTeamToGroup', (string) $movedEntry->getKey(), (string) $groupB->getKey(), 0)
+        ->assertSeeHtml('wire:key="group-' . $groupB->getKey() . '-entry-' . $movedEntry->getKey() . '"')
+        ->assertDontSeeHtml('wire:key="group-' . $groupA->getKey() . '-entry-' . $movedEntry->getKey() . '"');
 
     $groupA->refresh();
     $groupB->refresh();

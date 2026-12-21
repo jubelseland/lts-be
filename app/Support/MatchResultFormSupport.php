@@ -44,6 +44,17 @@ class MatchResultFormSupport
         'venue_id',
         'matchday',
         'reason',
+        'type',
+        'competition_entry_id',
+        'primary_competition_roster_id',
+        'secondary_competition_roster_id',
+        'minute',
+        'stoppage_minute',
+        'competition_roster_id',
+        'role',
+        'is_captain',
+        'sort_order',
+        'starters',
     ];
 
     /** @var array<string, string> */

@@ -104,8 +104,8 @@ class AnnouncementResource extends TenantResource
                     ->state(fn (Announcement $record): ?string => $record->translated('title'))
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(function (Builder $searchQuery) use ($search): void {
                         $searchQuery
-                            ->where('title->id', 'like', "%{$search}%")
-                            ->orWhere('title->en', 'like', "%{$search}%");
+                            ->whereLike('title->id', "%{$search}%")
+                            ->orWhereLike('title->en', "%{$search}%");
                     }))
                     ->sortable(false),
                 TextColumn::make('status')

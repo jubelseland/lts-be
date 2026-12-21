@@ -78,7 +78,12 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::Scheduled
                     && auth('lts')->user()?->hasPermission('match-events.manage') === true)
                 ->action(function (CompetitionMatch $record, CompetitionMatchService $service): void {
-                    $service->start($record, $this->ltsActor());
+                    try {
+                        $service->start($record, $this->ltsActor());
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Pertandingan belum bisa dimulai');
+                    }
+
                     $this->refreshMatchRecord();
                     Notification::make()->title('Pertandingan dimulai')->success()->send();
                 }),
@@ -90,7 +95,12 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->visible(fn (CompetitionMatch $record): bool => $record->status === CompetitionMatchStatus::Live
                     && auth('lts')->user()?->hasPermission('match-events.manage') === true)
                 ->action(function (CompetitionMatch $record, CompetitionMatchService $service): void {
-                    $service->end($record, $this->ltsActor());
+                    try {
+                        $service->end($record, $this->ltsActor());
+                    } catch (ValidationException $exception) {
+                        MatchResultFormSupport::throwWithNotification($exception, 'Pertandingan belum bisa diakhiri');
+                    }
+
                     $this->refreshMatchRecord();
                     Notification::make()->title('Pertandingan menunggu hasil resmi')->success()->send();
                 }),

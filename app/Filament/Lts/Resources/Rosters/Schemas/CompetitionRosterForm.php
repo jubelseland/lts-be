@@ -28,7 +28,7 @@ class CompetitionRosterForm
             Select::make('competition_id')->label('Kompetisi')->required()->searchable()->live()
                 ->getSearchResultsUsing(fn (string $search): array => Competition::query()
                     ->where('status', CompetitionStatus::Registration)
-                    ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
+                    ->whereLike('name', '%' . addcslashes($search, '%_') . '%')
                     ->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->getOptionLabelUsing(fn (?string $value): ?string => $value ? Competition::query()->whereKey($value)->value('name') : null)
                 ->afterStateUpdated(function (Set $set): void {
@@ -41,7 +41,7 @@ class CompetitionRosterForm
                 ->getSearchResultsUsing(fn (Get $get, string $search): array => CompetitionCategory::query()
                     ->where('competition_id', $get('competition_id'))->where('is_active', true)
                     ->whereHas('ageGroup', fn (Builder $query): Builder => $query->where('is_active', true))
-                    ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
+                    ->whereLike('name', '%' . addcslashes($search, '%_') . '%')
                     ->orderBy('sort_order')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->getOptionLabelUsing(fn (?string $value): ?string => $value ? self::categoryLabel($value) : null)
                 ->afterStateUpdated(function (Set $set): void {
@@ -54,9 +54,9 @@ class CompetitionRosterForm
                     ->approved()->where('competition_category_id', $get('competition_category_id'))
                     ->where(function ($query) use ($search): void {
                         $pattern = '%' . addcslashes($search, '%_') . '%';
-                        $query->where('display_name', 'like', $pattern)
-                            ->orWhereHas('tenant', fn ($tenantQuery) => $tenantQuery->where('name', 'like', $pattern))
-                            ->orWhereHas('tournamentTeam', fn ($teamQuery) => $teamQuery->where('name', 'like', $pattern));
+                        $query->whereLike('display_name', $pattern)
+                            ->orWhereHas('tenant', fn ($tenantQuery) => $tenantQuery->whereLike('name', $pattern))
+                            ->orWhereHas('tournamentTeam', fn ($teamQuery) => $teamQuery->whereLike('name', $pattern));
                     })
                     ->with(['tenant', 'tournamentTeam'])->orderBy('display_name')->limit(50)
                     ->get()->mapWithKeys(fn (CompetitionEntry $entry): array => [
@@ -162,8 +162,8 @@ class CompetitionRosterForm
 
         return $query
             ->where(fn ($query) => $query
-                ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')
-                ->orWhere('student_code', 'like', '%' . addcslashes($search, '%_') . '%'))
+                ->whereLike('name', '%' . addcslashes($search, '%_') . '%')
+                ->orWhereLike('student_code', '%' . addcslashes($search, '%_') . '%'))
             ->orderBy('name')
             ->limit(50)
             ->get(['id', 'name', 'student_code'])

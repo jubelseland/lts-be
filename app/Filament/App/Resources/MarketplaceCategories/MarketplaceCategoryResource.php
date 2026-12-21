@@ -204,7 +204,7 @@ class MarketplaceCategoryResource extends TenantResource
             $categoryQuery->whereIn('code', $matchingCodes);
 
             if ($matchingCodes === []) {
-                $categoryQuery->orWhere('code', 'like', '%' . $normalizedSearch . '%');
+                $categoryQuery->orWhereLike('code', '%' . $normalizedSearch . '%');
             }
         });
     }

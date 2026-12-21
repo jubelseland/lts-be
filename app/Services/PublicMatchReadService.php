@@ -11,12 +11,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
 
 class PublicMatchReadService
 {
-    /** @return array{matches: LengthAwarePaginator<int, CompetitionMatch>, competition: Competition|null, competitions: Collection<int, Competition>, categories: Collection<int, CompetitionCategory>, filters: array<string, mixed>} */
+    /** @return array{matches: LengthAwarePaginator<int, CompetitionMatch>, competition: Competition|null, competitions: Collection<int, Competition>, categories: Collection<int, CompetitionCategory>, filters: array<string, mixed>, filterErrors: MessageBag, enteredDateTo: string|null} */
     public function index(Request $request): array
     {
         $publicStatuses = array_values(array_map(
@@ -24,13 +26,24 @@ class PublicMatchReadService
             array_filter(CompetitionMatchStatus::cases(), fn (CompetitionMatchStatus $status): bool => $status !== CompetitionMatchStatus::Draft),
         ));
 
-        $filters = Validator::make($request->query(), [
+        $validator = Validator::make($request->query(), [
             'status' => ['nullable', 'string', Rule::in($publicStatuses)],
             'competition' => ['nullable', 'string', 'max:200'],
             'category' => ['nullable', 'uuid'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
-        ])->validate();
+        ], [
+            'date' => 'Isi tanggal yang valid. Filter tanggal ini belum dipakai.',
+            'date_to.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai. Tanggal selesai belum dipakai sebagai filter.',
+        ]);
+
+        if ($request->expectsJson()) {
+            $validator->validate();
+        }
+
+        $filterErrors = $validator->errors();
+        $filters = Arr::only($validator->valid(), ['status', 'competition', 'category', 'date_from', 'date_to']);
+        $enteredDateTo = $request->query('date_to');
 
         $competition = null;
         $competitions = Competition::query()->publiclyVisible()->orderBy('name')->get(['id', 'name', 'slug']);
@@ -88,6 +101,8 @@ class PublicMatchReadService
             'competitions' => $competitions,
             'categories' => $categories,
             'filters' => $filters,
+            'filterErrors' => $filterErrors,
+            'enteredDateTo' => is_string($enteredDateTo) ? $enteredDateTo : null,
         ];
     }
 

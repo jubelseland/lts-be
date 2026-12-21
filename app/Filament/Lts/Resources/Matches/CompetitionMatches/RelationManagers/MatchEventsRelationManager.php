@@ -10,11 +10,14 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchEvent;
 use App\Services\MatchEventService;
+use App\Support\MatchResultFormSupport;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -57,11 +60,13 @@ class MatchEventsRelationManager extends RelationManager
                     ->label('Catat peristiwa')
                     ->schema($this->eventSchema())
                     ->visible(fn (): bool => $this->canManageEvents())
-                    ->action(fn (array $data, MatchEventService $service) => $service->create(
-                        $this->ownerMatch(),
-                        self::eventPayload($data),
-                        $this->ltsActor(),
-                    )),
+                    ->action(function (array $data, MatchEventService $service): void {
+                        $this->saveEvents(
+                            fn (): MatchEvent => $service->create($this->ownerMatch(), self::eventPayload($data), $this->ltsActor()),
+                            'Peristiwa dicatat',
+                            'Peristiwa belum bisa dicatat',
+                        );
+                    }),
             ])
             ->recordActions([
                 Action::make('editEvent')
@@ -81,11 +86,13 @@ class MatchEventsRelationManager extends RelationManager
                         'notes' => $record->notes,
                     ])
                     ->visible(fn (): bool => $this->canManageEvents())
-                    ->action(fn (MatchEvent $record, array $data, MatchEventService $service) => $service->update(
-                        $record,
-                        self::eventPayload($data),
-                        $this->ltsActor(),
-                    )),
+                    ->action(function (MatchEvent $record, array $data, MatchEventService $service): void {
+                        $this->saveEvents(
+                            fn (): MatchEvent => $service->update($record, self::eventPayload($data), $this->ltsActor()),
+                            'Peristiwa diperbarui',
+                            'Peristiwa belum bisa diperbarui',
+                        );
+                    }),
                 Action::make('deleteEvent')
                     ->label('Hapus peristiwa')
                     ->icon(Heroicon::OutlinedTrash)
@@ -95,10 +102,27 @@ class MatchEventsRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->modalDescription('Kronologi akan dihitung ulang. Penghapusan ditolak bila membuat peristiwa berikutnya tidak valid.')
                     ->visible(fn (): bool => $this->canManageEvents())
-                    ->action(fn (MatchEvent $record, MatchEventService $service) => $service->delete($record, $this->ltsActor())),
+                    ->action(function (MatchEvent $record, MatchEventService $service): void {
+                        $this->saveEvents(
+                            fn () => $service->delete($record, $this->ltsActor()),
+                            'Peristiwa dihapus',
+                            'Peristiwa belum bisa dihapus',
+                        );
+                    }),
             ])
             ->emptyStateHeading('Belum ada peristiwa pertandingan')
             ->emptyStateDescription('Gol, kartu, dan pergantian pemain akan muncul di sini selama pertandingan berlangsung.');
+    }
+
+    private function saveEvents(Closure $save, string $successTitle, string $failureTitle): void
+    {
+        try {
+            $save();
+        } catch (ValidationException $exception) {
+            MatchResultFormSupport::throwWithNotification($exception, $failureTitle);
+        }
+
+        Notification::make()->success()->title($successTitle)->send();
     }
 
     /** @return array<Select|TextInput|Textarea> */
@@ -129,7 +153,7 @@ class MatchEventsRelationManager extends RelationManager
                 ->getOptionLabelUsing(fn (?string $value, Get $get): ?string => $value ? $this->rosterOptionLabel($value, $get('type'), $get('competition_entry_id'), true) : null)
                 ->visible(fn (Get $get): bool => $get('type') === MatchEventType::Substitution->value && filled($get('competition_entry_id'))),
             TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(0)->required(),
-            TextInput::make('stoppage_minute')->label('Menit tambahan (opsional)')->numeric()->integer()->minValue(0)->nullable(),
+            TextInput::make('stoppage_minute')->label('Menit tambahan (opsional)')->numeric()->integer()->minValue(0)->maxValue(10)->nullable(),
             Textarea::make('notes')->label('Catatan (opsional)')->rows(2)->maxLength(5000)->columnSpanFull(),
         ];
     }
@@ -157,7 +181,7 @@ class MatchEventsRelationManager extends RelationManager
         return $this->eventRosterQuery($type, $secondary)
             ->whereIn('competition_entry_id', $entryIds)
             ->where(fn (Builder $query): Builder => $query
-                ->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->where('name', 'like', '%' . addcslashes($search, '%_\\') . '%')))
+                ->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->whereLike('name', '%' . addcslashes($search, '%_\\') . '%')))
             ->orderBy('competition_entry_id')->orderBy('jersey_number')->limit(50)->get()
             ->mapWithKeys(fn (CompetitionRoster $roster): array => [$roster->getKey() => $this->formatRoster($roster)])->all();
     }
