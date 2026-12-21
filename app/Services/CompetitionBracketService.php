@@ -269,9 +269,7 @@ class CompetitionBracketService
                 throw ValidationException::withMessages(['bracket' => 'Bagan ini belum dikunci.']);
             }
 
-            $matches = $lockedBracket->ties()->with('matches')->get()->flatMap(fn (CompetitionBracketTie $tie) => $tie->matches);
-            if ($matches->contains(fn (CompetitionMatch $match): bool => $match->status !== CompetitionMatchStatus::Draft
-                || $match->result()->exists() || $match->events()->exists() || $match->lineups()->exists())) {
+            if (! $this->canReopen($lockedBracket)) {
                 throw ValidationException::withMessages(['bracket' => 'Bagan hanya dapat dibuka kembali sebelum pertandingan dijadwalkan atau memiliki catatan.']);
             }
 
@@ -283,6 +281,17 @@ class CompetitionBracketService
 
             return $lockedBracket->refresh();
         }, 3);
+    }
+
+    /** A locked bracket can be reopened only while none of its matches has been scheduled or recorded. */
+    public function canReopen(CompetitionBracket $bracket): bool
+    {
+        return $bracket->status === CompetitionBracketStatus::Locked
+            && ! CompetitionMatch::query()
+                ->whereHas('bracketTie', fn ($query) => $query->where('competition_bracket_id', $bracket->getKey()))
+                ->where(fn ($query) => $query->where('status', '!=', CompetitionMatchStatus::Draft->value)
+                    ->orWhereHas('result')->orWhereHas('events')->orWhereHas('lineups'))
+                ->exists();
     }
 
     public function resolveMatchResult(CompetitionMatch $match, MatchResult $result): void

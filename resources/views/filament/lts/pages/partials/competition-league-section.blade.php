@@ -102,7 +102,12 @@
                             </div>
                             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
                                 <span>{{ $match->kickoff_at ? \App\Support\TenantTimezone::local($match->kickoff_at)->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : 'Belum dijadwalkan' }}{{ $match->venue ? ' · ' . $match->venue->name : '' }}</span>
-                                @if ($this->canManageMatch($match))
+                                @if ($match->status->value === 'scheduled')
+                                    @include('filament.lts.components.scheduled-match-actions', ['match' => $match, 'page' => $this])
+                                @endif
+                                @if ($match->status->value === 'scheduled' && $selectedCategory->competition->status !== \App\Enums\CompetitionStatus::Active)
+                                    <span class="font-medium text-amber-700 dark:text-amber-300">Menunggu kompetisi berjalan</span>
+                                @elseif ($this->canManageMatch($match))
                                     @php
                                         $matchActionLabel = match ($match->status->value) {
                                             'draft', 'postponed' => 'Atur jadwal',
@@ -118,7 +123,7 @@
                                         wire:loading.attr="disabled"
                                         class="inline-flex min-h-9 items-center justify-center rounded-lg bg-primary-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
                                     >{{ $matchActionLabel }}</button>
-                                @else
+                                @elseif (! $this->canArrangeLineup($match))
                                     <a href="{{ $this->matchOperationsUrl($match) }}" class="font-semibold text-primary-700 hover:underline dark:text-primary-300">Buka pertandingan</a>
                                 @endif
                             </div>

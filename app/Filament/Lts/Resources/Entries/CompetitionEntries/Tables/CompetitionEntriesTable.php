@@ -18,6 +18,7 @@ use App\Services\CompetitionFinanceService;
 use App\Support\ImageStorage;
 use App\Support\NotificationBody;
 use App\Support\RupiahFormatter;
+use App\Support\RupiahInput;
 use App\Support\TenantTimezone;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -229,7 +230,7 @@ class CompetitionEntriesTable
                     ->color('success')
                     ->modalHeading(fn (CompetitionEntry $record): string => 'Catat pembayaran: ' . ($record->invoice instanceof CompetitionInvoice ? $record->invoice->invoice_number : $record->participantLabel()))
                     ->schema([
-                        TextInput::make('amount')->label('Nominal')->numeric()->integer()->minValue(1)->prefix('Rp')->required(),
+                        RupiahInput::make('amount')->label('Nominal')->minValue(1)->required(),
                         Select::make('method')->label('Metode')->options(CompetitionPaymentMethod::class)->required(),
                         DateTimePicker::make('paid_at')->label('Tanggal dan waktu pembayaran (WIB)')->timezone(TenantTimezone::DEFAULT)->default(now())->required(),
                         TextInput::make('reference')->label('Referensi')->maxLength(180),

@@ -41,7 +41,7 @@ class CompetitionMatchLifecycleActions
                         $record,
                         $data['kickoff_at'],
                         self::venue($data),
-                        self::matchday($data),
+                        self::matchday($record, $data),
                         self::actor(),
                     ));
                     self::succeed('Pertandingan berhasil dijadwalkan', $afterSuccess);
@@ -69,7 +69,7 @@ class CompetitionMatchLifecycleActions
                         $record,
                         $data['kickoff_at'],
                         self::venue($data),
-                        self::matchday($data),
+                        self::matchday($record, $data),
                         self::actor(),
                     ));
                     self::succeed('Jadwal pertandingan diperbarui', $afterSuccess);
@@ -188,7 +188,7 @@ class CompetitionMatchLifecycleActions
                     $record,
                     $data['kickoff_at'],
                     self::venue($data),
-                    self::matchday($data),
+                    self::matchday($record, $data),
                     self::actor(),
                 ));
                 self::succeed('Pertandingan berhasil dijadwalkan', $afterSuccess);
@@ -203,7 +203,9 @@ class CompetitionMatchLifecycleActions
             Select::make('venue_id')->label('Venue')
                 ->options(fn (): array => Venue::query()->where('is_active', true)->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->searchable()->nullable()->placeholder('Belum ditentukan'),
-            TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable(),
+            TextInput::make('matchday')->label('Pekan')->numeric()->integer()->minValue(1)->nullable()
+                ->disabled(fn (?CompetitionMatch $record): bool => $record?->hasFixedMatchday() === true)
+                ->helperText(fn (?CompetitionMatch $record): ?string => $record?->hasFixedMatchday() === true ? 'Mengikuti jadwal yang sudah dibuat.' : null),
         ];
     }
 
@@ -253,8 +255,12 @@ class CompetitionMatchLifecycleActions
     }
 
     /** @param array<string, mixed> $data */
-    private static function matchday(array $data): ?int
+    private static function matchday(CompetitionMatch $record, array $data): ?int
     {
+        if ($record->hasFixedMatchday()) {
+            return $record->matchday;
+        }
+
         return filled($data['matchday'] ?? null) ? (int) $data['matchday'] : null;
     }
 

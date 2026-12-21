@@ -9,6 +9,10 @@
         {{ $this->form }}
     </x-filament::section>
 
+    @if ($statusCompetition = $this->statusCompetition())
+        @include('filament.lts.components.competition-status-flow', ['competition' => $statusCompetition])
+    @endif
+
     @php($summary = $this->summary)
 
     @if ($summary)

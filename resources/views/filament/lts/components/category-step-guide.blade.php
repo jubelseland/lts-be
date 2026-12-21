@@ -11,10 +11,10 @@
             {{ $current ? 'Kerjakan langkah yang ditandai, lalu lanjut ke langkah berikutnya.' : 'Semua langkah selesai. Juara sudah ditetapkan.' }}
         </x-slot>
 
-        <ol class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Panduan langkah kelompok usia">
+        <ol @class(['grid gap-8 sm:grid-cols-2', count($steps) === 6 ? 'xl:grid-cols-6' : 'xl:grid-cols-5']) aria-label="Panduan langkah kelompok usia">
             @foreach ($steps as $index => $step)
                 <li @class([
-                    'flex items-start gap-3 rounded-xl border p-3',
+                    'relative flex items-start gap-3 rounded-xl border p-3',
                     'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30' => $step->state === 'done',
                     'border-primary-300 bg-primary-50 ring-2 ring-primary-500/20 dark:border-primary-700 dark:bg-primary-950/40' => $step->state === 'current',
                     'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900' => $step->state === 'upcoming',
@@ -37,6 +37,11 @@
                             {{ match ($step->state) { 'done' => 'Selesai', 'current' => 'Sedang dikerjakan', default => 'Belum' } }}
                         </span>
                     </span>
+                    @unless ($loop->last)
+                        <span aria-hidden="true" class="absolute -bottom-7 left-1/2 -translate-x-1/2 text-gray-400 sm:-right-7 sm:bottom-auto sm:left-auto sm:top-1/2 sm:translate-x-0 sm:-translate-y-1/2 dark:text-gray-500">
+                            <x-filament::icon icon="heroicon-m-arrow-long-right" class="size-6 rotate-90 sm:rotate-0" />
+                        </span>
+                    @endunless
                 </li>
             @endforeach
         </ol>

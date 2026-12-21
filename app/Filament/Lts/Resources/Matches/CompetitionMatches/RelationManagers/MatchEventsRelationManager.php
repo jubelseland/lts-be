@@ -152,7 +152,9 @@ class MatchEventsRelationManager extends RelationManager
                 ->getSearchResultsUsing(fn (string $search, Get $get): array => $this->rosterOptions($search, $get('type'), $get('competition_entry_id'), true))
                 ->getOptionLabelUsing(fn (?string $value, Get $get): ?string => $value ? $this->rosterOptionLabel($value, $get('type'), $get('competition_entry_id'), true) : null)
                 ->visible(fn (Get $get): bool => $get('type') === MatchEventType::Substitution->value && filled($get('competition_entry_id'))),
-            TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(0)->required(),
+            TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->maxValue(120)->required()
+                ->helperText('1–90 waktu normal, 91–120 perpanjangan.')
+                ->validationMessages(['min' => 'Menit kejadian minimal 1.', 'max' => 'Menit kejadian maksimal :max.']),
             TextInput::make('stoppage_minute')->label('Menit tambahan (opsional)')->numeric()->integer()->minValue(0)->maxValue(10)->nullable(),
             Textarea::make('notes')->label('Catatan (opsional)')->rows(2)->maxLength(5000)->columnSpanFull(),
         ];

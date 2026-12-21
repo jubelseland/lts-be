@@ -120,7 +120,13 @@ test('a cup with a group stage cannot start without groups', function (): void {
     expect(fn () => gkFlowLifecycle($category, CompetitionStatus::Active))
         ->toThrow(ValidationException::class, 'Buat grup dan tempatkan semua tim ke grup untuk setiap kelompok usia dengan fase grup sebelum kompetisi dimulai.');
 
-    app(CompetitionGroupService::class)->autoGenerateGroups($category, 2, false, gkFlowActor());
+    $actor = gkFlowActor();
+    app(CompetitionGroupService::class)->autoGenerateGroups($category, 2, false, $actor);
+
+    expect(fn () => gkFlowLifecycle($category, CompetitionStatus::Active))
+        ->toThrow(ValidationException::class, 'Buat jadwal pertandingan setiap kelompok usia sebelum kompetisi dimulai: U12.');
+
+    app(CompetitionLeagueScheduleService::class)->generate($category, $actor);
 
     expect(gkFlowLifecycle($category, CompetitionStatus::Active)->status)->toBe(CompetitionStatus::Active);
 });

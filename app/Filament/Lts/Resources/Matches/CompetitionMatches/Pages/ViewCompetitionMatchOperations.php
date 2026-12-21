@@ -49,7 +49,9 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     DateTimePicker::make('kickoff_at')->label('Tanggal dan waktu mulai (WIB)')->seconds(false)->required()->timezone(TenantTimezone::DEFAULT)->helperText('Waktu dalam WIB.'),
                     Select::make('venue_id')->label('Venue')->options(fn (): array => Venue::query()->where('is_active', true)->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                         ->searchable()->nullable(),
-                    TextInput::make('matchday')->label('Pekan (opsional)')->numeric()->integer()->minValue(1)->nullable(),
+                    TextInput::make('matchday')->label('Pekan (opsional)')->numeric()->integer()->minValue(1)->nullable()
+                        ->disabled(fn (CompetitionMatch $record): bool => $record->hasFixedMatchday())
+                        ->helperText(fn (CompetitionMatch $record): ?string => $record->hasFixedMatchday() ? 'Mengikuti jadwal yang sudah dibuat.' : null),
                 ])
                 ->fillForm(fn (CompetitionMatch $record): array => [
                     'kickoff_at' => $record->kickoff_at?->format('Y-m-d H:i:s'),
@@ -62,7 +64,8 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->action(function (CompetitionMatch $record, array $data, CompetitionMatchService $service): void {
                     try {
                         $venue = filled($data['venue_id'] ?? null) ? Venue::query()->findOrFail($data['venue_id']) : null;
-                        $service->schedule($record, $data['kickoff_at'], $venue, isset($data['matchday']) ? (int) $data['matchday'] : null, $this->ltsActor());
+                        $matchday = $record->hasFixedMatchday() ? $record->matchday : (isset($data['matchday']) ? (int) $data['matchday'] : null);
+                        $service->schedule($record, $data['kickoff_at'], $venue, $matchday, $this->ltsActor());
                     } catch (ValidationException $exception) {
                         MatchResultFormSupport::throwWithNotification($exception, 'Gagal menjadwalkan pertandingan');
                     }
@@ -208,10 +211,11 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     'after_or_equal' => 'Waktu selesai pertandingan harus sama atau setelah waktu mulai.',
                 ]),
             MatchResultFormSupport::scorePreview($record),
-            MatchResultFormSupport::goalsRepeater($record),
             Toggle::make('extra_time_played')
                 ->label('Ada perpanjangan waktu')
-                ->default(false),
+                ->default(false)
+                ->live(),
+            MatchResultFormSupport::goalsRepeater($record),
             Toggle::make('penalties_played')
                 ->label('Ada adu penalti')
                 ->default(false)

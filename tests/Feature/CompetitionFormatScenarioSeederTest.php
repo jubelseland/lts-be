@@ -15,11 +15,12 @@ use App\Services\CompetitionLeagueScheduleService;
 use App\Services\CompetitionPhaseService;
 use Database\Seeders\CompetitionFormatScenarioSeeder;
 use Database\Seeders\CompetitionTemplateSeeder;
+use Database\Seeders\CompletedCompetitionScenarioSeeder;
 use Database\Seeders\LtsAuthorizationSeeder;
 use Database\Seeders\LtsDevelopmentAccountSeeder;
 use Database\Seeders\PermissionSeeder;
 
-function scenarioSeedLocally(): void
+function scenarioSeedLocally(string $seeder = CompetitionFormatScenarioSeeder::class): void
 {
     $previousEnv = app()->environment();
 
@@ -31,37 +32,39 @@ function scenarioSeedLocally(): void
             CompetitionTemplateSeeder::class,
             LtsAuthorizationSeeder::class,
             LtsDevelopmentAccountSeeder::class,
-            CompetitionFormatScenarioSeeder::class,
+            $seeder,
         ]);
     } finally {
         app()->detectEnvironment(static fn () => $previousEnv);
     }
 }
 
-test('the scenario seeder prepares one competition per format with approved teams and nothing generated', function (): void {
+test('the scenario seeder prepares one open competition per format with two ready age groups', function (): void {
     scenarioSeedLocally();
 
-    $scenarios = CompetitionFormatScenarioSeeder::scenarios();
-
-    expect(Competition::query()->count())->toBe(8)
+    expect(Competition::query()->count())->toBe(4)
         ->and(Tenant::query()->count())->toBe(12);
 
-    foreach ($scenarios as $scenario) {
+    foreach (CompetitionFormatScenarioSeeder::scenarios() as $scenario) {
         $competition = Competition::query()->where('slug', $scenario['slug'])->firstOrFail();
-        $category = $competition->categories()->firstOrFail();
+        $categories = $competition->categories()->orderBy('sort_order')->get();
 
-        expect($category->matches()->count())->toBe(0, $scenario['slug'])
-            ->and($category->bracket()->count())->toBe(0, $scenario['slug'])
-            ->and($category->groups()->count())->toBe(0, $scenario['slug'])
-            ->and($competition->status)->toBe(CompetitionStatus::Registration, $scenario['slug'])
-            ->and($category->format())->toBe($scenario['format'], $scenario['slug'])
-            ->and($category->entries()->where('status', CompetitionEntryStatus::Approved->value)->count())->toBe($scenario['teams'], $scenario['slug'])
-            ->and(CompetitionRoster::query()->whereIn('competition_entry_id', $category->entries()->pluck('id'))->where('status', CompetitionRosterStatus::Verified->value)->count())->toBe($scenario['teams'] * 12, $scenario['slug']);
+        expect($competition->status)->toBe(CompetitionStatus::Registration, $scenario['slug'])
+            ->and($categories->pluck('name')->all())->toBe(['U12', 'U14'], $scenario['slug']);
+
+        foreach ($categories as $category) {
+            expect($category->matches()->count())->toBe(0, $scenario['slug'])
+                ->and($category->bracket()->count())->toBe(0, $scenario['slug'])
+                ->and($category->groups()->count())->toBe(0, $scenario['slug'])
+                ->and($category->format())->toBe($scenario['format'], $scenario['slug'])
+                ->and($category->entries()->where('status', CompetitionEntryStatus::Approved->value)->count())->toBe($scenario['teams'], $scenario['slug'])
+                ->and(CompetitionRoster::query()->whereIn('competition_entry_id', $category->entries()->pluck('id'))->where('status', CompetitionRosterStatus::Verified->value)->count())->toBe($scenario['teams'] * 12, $scenario['slug']);
+        }
     }
 });
 
 test('the finished competitions have results, goals, standings and a champion for every format', function (): void {
-    scenarioSeedLocally();
+    scenarioSeedLocally(CompletedCompetitionScenarioSeeder::class);
 
     foreach (CompetitionFormatScenarioSeeder::completedScenarios() as $scenario) {
         $competition = Competition::query()->where('slug', $scenario['slug'])->firstOrFail();
@@ -94,7 +97,7 @@ test('the finished competitions have results, goals, standings and a champion fo
 test('every seeded competition can be run by hand from the admin services', function (): void {
     scenarioSeedLocally();
     $actor = LtsUser::query()->where('email', 'lts@gmail.com')->firstOrFail();
-    $category = fn (string $slug) => Competition::query()->where('slug', $slug)->firstOrFail()->categories()->firstOrFail();
+    $category = fn (string $slug) => Competition::query()->where('slug', $slug)->firstOrFail()->categories()->orderBy('sort_order')->firstOrFail();
 
     $knockout = $category('skenario-knockout-langsung');
     expect(app(CompetitionBracketService::class)->generate($knockout, $actor)->ties()->count())->toBeGreaterThan(0);

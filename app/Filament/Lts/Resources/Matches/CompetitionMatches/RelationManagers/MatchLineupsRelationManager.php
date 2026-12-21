@@ -4,6 +4,7 @@ namespace App\Filament\Lts\Resources\Matches\CompetitionMatches\RelationManagers
 
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\MatchLineupRole;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
@@ -19,6 +20,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -36,6 +38,35 @@ class MatchLineupsRelationManager extends RelationManager
     public function isReadOnly(): bool
     {
         return ! $this->canManageLineups();
+    }
+
+    /** @return array<string, Tab> */
+    public function getTabs(): array
+    {
+        $tabs = ['all' => Tab::make('Semua tim')];
+
+        foreach (['home' => $this->ownerMatch()->homeEntry, 'away' => $this->ownerMatch()->awayEntry] as $side => $entry) {
+            if ($entry === null) {
+                continue;
+            }
+
+            $tabs[$side] = Tab::make($entry->display_name)
+                ->badge(fn (): string => $this->lineupSummary($entry))
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('competition_entry_id', $entry->getKey()));
+        }
+
+        return $tabs;
+    }
+
+    private function lineupSummary(CompetitionEntry $entry): string
+    {
+        $roles = MatchLineup::query()
+            ->where('competition_match_id', $this->ownerMatch()->getKey())
+            ->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $entry->getKey()))
+            ->get()
+            ->countBy(fn (MatchLineup $lineup): string => $lineup->role->value);
+
+        return $roles->get(MatchLineupRole::Starter->value, 0) . ' inti · ' . $roles->get(MatchLineupRole::Substitute->value, 0) . ' cadangan';
     }
 
     public function table(Table $table): Table
@@ -71,7 +102,7 @@ class MatchLineupsRelationManager extends RelationManager
                     ->modalDescription('Untuk masing-masing tim: pemain bernomor punggung terkecil menjadi Starter, sisanya Cadangan, dan Starter bernomor terkecil menjadi kapten. Setelah itu susunan masih bisa diubah.')
                     ->modalSubmitActionLabel('Isi susunan')
                     ->schema([
-                        TextInput::make('starters')->label('Jumlah Starter per tim')->numeric()->integer()->minValue(1)->maxValue(30)
+                        TextInput::make('starters')->label('Jumlah Starter per tim')->numeric()->integer()->minValue(1)->maxValue(MatchLineupService::MAX_STARTERS)
                             ->default(MatchLineupService::DEFAULT_STARTERS)->required(),
                         Toggle::make('replace_existing')->label('Timpa susunan yang sudah ada')
                             ->helperText('Mati: hanya pemain yang belum ada di susunan yang ditambahkan. Menyala: susunan lama dihapus dan dibuat ulang.')
