@@ -29,6 +29,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Table;
+use Livewire\Component;
 
 class PageResource extends CmsResource
 {
@@ -61,8 +62,8 @@ class PageResource extends CmsResource
                             ->description('Judul dan ringkasan tampil di halaman publik. Metadata SEO dibuat otomatis dari informasi ini.')
                             ->schema([
                                 TextInput::make('title')->label('Judul halaman')->required()->maxLength(220)->live(onBlur: true)
-                                    ->afterStateUpdated(fn (Set $set, ?string $state, ?Page $record) => $record === null ? $set('slug', app(CmsSlugGenerator::class)->generateUnique(new Page, $state ?? '')) : null),
-                                TextInput::make('slug')->label('URL halaman')->required()->maxLength(220)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true)->rules([new ReservedCmsPageSlug])->live(onBlur: true)
+                                    ->afterStateUpdated(fn (Set $set, ?string $state, string $operation, Component $livewire) => $operation === 'create' ? $set('slug', app(CmsSlugGenerator::class)->generateUnique(static::workingPage($livewire) ?? new Page, $state ?? '')) : null),
+                                TextInput::make('slug')->label('URL halaman')->required()->maxLength(220)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignorable: fn (?Page $record, Component $livewire): ?Page => $record ?? static::workingPage($livewire))->rules([new ReservedCmsPageSlug])->live(onBlur: true)
                                     ->disabled(fn (?Page $record): bool => $record?->status === CmsPublicationStatus::Published),
                                 Textarea::make('excerpt')->label('Ringkasan')->rows(3)->maxLength(1000)->live(onBlur: true)->columnSpanFull(),
                             ])->columns(2)->columnSpanFull(),
@@ -86,6 +87,14 @@ class PageResource extends CmsResource
                     ]),
                 ]),
         ]);
+    }
+
+    /**
+     * The draft that autosave already stored while the create form is still open.
+     */
+    public static function workingPage(Component $livewire): ?Page
+    {
+        return $livewire instanceof CreatePage && $livewire->record instanceof Page ? $livewire->record : null;
     }
 
     public static function table(Table $table): Table

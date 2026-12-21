@@ -106,8 +106,8 @@ class GroupEntriesRelationManager extends RelationManager
             ->where('competition_category_id', $categoryId)
             ->whereDoesntHave('groupAssignment')
             ->where(fn (Builder $query): Builder => $query
-                ->where('display_name', 'like', '%' . addcslashes($search, '%_') . '%')
-                ->orWhereHas('tournamentTeam', fn (Builder $teamQuery): Builder => $teamQuery->where('name', 'like', '%' . addcslashes($search, '%_') . '%')))
+                ->whereLike('display_name', '%' . addcslashes($search, '%_') . '%')
+                ->orWhereHas('tournamentTeam', fn (Builder $teamQuery): Builder => $teamQuery->whereLike('name', '%' . addcslashes($search, '%_') . '%')))
             ->with(['tenant', 'tournamentTeam'])
             ->orderBy('display_name')
             ->limit(50)

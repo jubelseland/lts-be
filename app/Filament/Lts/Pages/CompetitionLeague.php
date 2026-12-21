@@ -910,104 +910,121 @@ class CompetitionLeague extends Page
                 $match = $this->leagueMatch((string) $arguments['matchId']);
                 $actor = $this->actor();
 
-                if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
-                    $venue = filled($data['venue_id'] ?? null)
-                        ? Venue::query()->where('is_active', true)->findOrFail($data['venue_id'])
-                        : null;
-                    $schedule = $match->status === CompetitionMatchStatus::Draft ? 'schedule' : 'reschedule';
-                    $matchService->{$schedule}(
-                        $match,
-                        TenantTimezone::fromLocal($data['kickoff_date'] . ' ' . $data['kickoff_time']),
-                        $venue,
-                        isset($data['matchday']) ? (int) $data['matchday'] : $match->matchday,
-                        $actor,
-                    );
+                try {
+                    if (in_array($match->status, [CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed], true)) {
+                        $venue = filled($data['venue_id'] ?? null)
+                            ? Venue::query()->where('is_active', true)->findOrFail($data['venue_id'])
+                            : null;
+                        $schedule = $match->status === CompetitionMatchStatus::Draft ? 'schedule' : 'reschedule';
+                        $matchService->{$schedule}(
+                            $match,
+                            TenantTimezone::fromLocal($data['kickoff_date'] . ' ' . $data['kickoff_time']),
+                            $venue,
+                            isset($data['matchday']) ? (int) $data['matchday'] : $match->matchday,
+                            $actor,
+                        );
 
-                    Notification::make()->success()->title('Jadwal pertandingan disimpan')->send();
+                        Notification::make()->success()->title('Jadwal pertandingan disimpan')->send();
 
-                    return;
-                }
+                        return;
+                    }
 
-                if ($match->status === CompetitionMatchStatus::Scheduled) {
-                    $matchService->start($match, $actor);
-                    Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol, kartu, dan pergantian pemain di formulir ini.')->send();
-                    $this->replaceMountedAction('liveMatchInput', ['matchId' => (string) $match->getKey()]);
+                    if ($match->status === CompetitionMatchStatus::Scheduled) {
+                        $matchService->start($match, $actor);
+                        Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol, kartu, dan pergantian pemain di formulir ini.')->send();
+                        $this->replaceMountedAction('liveMatchInput', ['matchId' => (string) $match->getKey()]);
 
-                    return;
-                }
+                        return;
+                    }
 
-                if ($match->status === CompetitionMatchStatus::Live) {
-                    DB::transaction(function () use ($data, $match, $actor, $eventService, $matchService, $projection, $resultService): void {
-                        $extraTimePlayed = (bool) ($data['extra_time_played'] ?? false);
+                    if ($match->status === CompetitionMatchStatus::Live) {
+                        DB::transaction(function () use ($data, $match, $actor, $eventService, $matchService, $projection, $resultService): void {
+                            $extraTimePlayed = (bool) ($data['extra_time_played'] ?? false);
 
-                        foreach ($data['events'] ?? [] as $event) {
-                            $minute = (int) $event['minute'];
-                            $period = $event['period'] ?? 'regular_time';
-                            [$minuteOffset, $periodLength, $requiresExtraTime] = match ($period) {
-                                'regular_time' => [0, 90, false],
-                                'extra_time_first' => [90, 15, true],
-                                'extra_time_second' => [105, 15, true],
-                                default => throw ValidationException::withMessages([
-                                    'events' => 'Babak kejadian yang dipilih tidak valid.',
-                                ]),
-                            };
+                            foreach ($data['events'] ?? [] as $event) {
+                                $minute = (int) $event['minute'];
+                                $period = $event['period'] ?? 'regular_time';
+                                [$minuteOffset, $periodLength, $requiresExtraTime] = match ($period) {
+                                    'regular_time' => [0, 90, false],
+                                    'extra_time_first' => [90, 15, true],
+                                    'extra_time_second' => [105, 15, true],
+                                    default => throw ValidationException::withMessages([
+                                        'events' => 'Babak kejadian yang dipilih tidak valid.',
+                                    ]),
+                                };
 
-                            if (($requiresExtraTime && ! $extraTimePlayed) || $minute < 1 || $minute > $periodLength) {
-                                throw ValidationException::withMessages([
-                                    'events' => 'Menit kejadian harus berada dalam durasi babak yang dipilih. Aktifkan perpanjangan waktu untuk kejadian babak tambahan.',
-                                ]);
+                                if (($requiresExtraTime && ! $extraTimePlayed) || $minute < 1 || $minute > $periodLength) {
+                                    throw ValidationException::withMessages([
+                                        'events' => 'Menit kejadian harus berada dalam durasi babak yang dipilih. Aktifkan perpanjangan waktu untuk kejadian babak tambahan.',
+                                    ]);
+                                }
+
+                                $minute += $minuteOffset;
+                                $stoppageMinute = filled($event['stoppage_minute'] ?? null)
+                                    ? (int) $event['stoppage_minute']
+                                    : null;
+
+                                if ($stoppageMinute !== null && ($stoppageMinute < 1 || $stoppageMinute > 10)) {
+                                    throw ValidationException::withMessages([
+                                        'events' => 'Tambahan menit kejadian harus antara 1 sampai 10 menit.',
+                                    ]);
+                                }
+
+                                $eventService->create($match, [
+                                    'type' => $event['type'],
+                                    'competition_entry_id' => $event['competition_entry_id'],
+                                    'primary_competition_roster_id' => $event['competition_roster_id'],
+                                    'secondary_competition_roster_id' => filled($event['secondary_competition_roster_id'] ?? null) ? $event['secondary_competition_roster_id'] : null,
+                                    'minute' => $minute,
+                                    'stoppage_minute' => $stoppageMinute,
+                                    'notes' => null,
+                                ], $actor);
                             }
 
-                            $minute += $minuteOffset;
-                            $stoppageMinute = filled($event['stoppage_minute'] ?? null)
-                                ? (int) $event['stoppage_minute']
-                                : null;
-
-                            if ($stoppageMinute !== null && ($stoppageMinute < 1 || $stoppageMinute > 10)) {
-                                throw ValidationException::withMessages([
-                                    'events' => 'Tambahan menit kejadian harus antara 1 sampai 10 menit.',
-                                ]);
-                            }
-
-                            $eventService->create($match, [
-                                'type' => $event['type'],
-                                'competition_entry_id' => $event['competition_entry_id'],
-                                'primary_competition_roster_id' => $event['competition_roster_id'],
-                                'secondary_competition_roster_id' => filled($event['secondary_competition_roster_id'] ?? null) ? $event['secondary_competition_roster_id'] : null,
-                                'minute' => $minute,
-                                'stoppage_minute' => $stoppageMinute,
-                                'notes' => null,
+                            $matchService->end($match, $actor);
+                            $goalScore = $projection->forMatch($match->fresh());
+                            $resultTimes = $this->matchResultTimes($data, $match);
+                            $draft = $resultService->saveDraft($match->fresh(), [
+                                ...$resultTimes,
+                                'home_score' => $goalScore['home_goals'],
+                                'away_score' => $goalScore['away_goals'],
+                                'extra_time_played' => $data['extra_time_played'] ?? false,
+                                'penalties_played' => $data['penalties_played'] ?? false,
+                                'home_penalty_score' => $data['home_penalty_score'] ?? null,
+                                'away_penalty_score' => $data['away_penalty_score'] ?? null,
+                                'evidence_path' => $data['evidence_path'] ?? null,
                             ], $actor);
-                        }
+                            $resultService->confirm($draft, $actor);
+                        }, 3);
 
-                        $matchService->end($match, $actor);
-                        $goalScore = $projection->forMatch($match->fresh());
+                        Notification::make()->success()->title('Hasil pertandingan dikonfirmasi')->send();
+
+                        return;
+                    }
+
+                    if ($match->status === CompetitionMatchStatus::AwaitingResult) {
                         $resultTimes = $this->matchResultTimes($data, $match);
-                        $draft = $resultService->saveDraft($match->fresh(), [
-                            ...$resultTimes,
-                            'home_score' => $goalScore['home_goals'],
-                            'away_score' => $goalScore['away_goals'],
-                            'extra_time_played' => $data['extra_time_played'] ?? false,
-                            'penalties_played' => $data['penalties_played'] ?? false,
-                            'home_penalty_score' => $data['home_penalty_score'] ?? null,
-                            'away_penalty_score' => $data['away_penalty_score'] ?? null,
-                            'evidence_path' => $data['evidence_path'] ?? null,
-                        ], $actor);
+                        $draft = $resultService->saveDraft($match, [...$data, ...$resultTimes], $actor);
                         $resultService->confirm($draft, $actor);
-                    }, 3);
-
-                    Notification::make()->success()->title('Hasil pertandingan dikonfirmasi')->send();
-
-                    return;
-                }
-
-                if ($match->status === CompetitionMatchStatus::AwaitingResult) {
-                    $resultTimes = $this->matchResultTimes($data, $match);
-                    $draft = $resultService->saveDraft($match, [...$data, ...$resultTimes], $actor);
-                    $resultService->confirm($draft, $actor);
-                    Notification::make()->success()->title('Hasil pertandingan dikonfirmasi')->send();
+                        Notification::make()->success()->title('Hasil pertandingan dikonfirmasi')->send();
+                    }
+                } catch (ValidationException $exception) {
+                    MatchResultFormSupport::throwWithNotification(
+                        $exception,
+                        $this->matchFailureTitle($match),
+                        ['kickoff_at' => 'kickoff_date'],
+                    );
                 }
             });
+    }
+
+    private function matchFailureTitle(CompetitionMatch $match): string
+    {
+        return match ($match->status) {
+            CompetitionMatchStatus::Draft, CompetitionMatchStatus::Postponed => 'Jadwal belum bisa disimpan',
+            CompetitionMatchStatus::Scheduled => 'Pertandingan belum bisa dimulai',
+            default => 'Hasil belum bisa dikonfirmasi',
+        };
     }
 
     public function matchOperationsUrl(CompetitionMatch $match): string

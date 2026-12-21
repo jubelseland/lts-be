@@ -196,8 +196,8 @@ class TournamentTeamResource extends TenantResource
 
                         return $query->where(function (Builder $subQuery) use ($pattern): void {
                             $subQuery
-                                ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern))
-                                ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->where('name', 'like', $pattern));
+                                ->whereHas('ageClass', fn (Builder $ageQuery): Builder => $ageQuery->whereLike('name', $pattern))
+                                ->orWhereHas('squad.ageClass', fn (Builder $ageQuery): Builder => $ageQuery->whereLike('name', $pattern));
                         });
                     })
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('age_class_id', $direction)),

@@ -153,8 +153,8 @@ class CompetitionMatchesTable
     {
         $pattern = '%' . addcslashes($search, '%_\\') . '%';
 
-        return $query->where('display_name', 'like', $pattern)
-            ->orWhereHas('tenant', fn (Builder $tenant): Builder => $tenant->where('name', 'like', $pattern))
-            ->orWhereHas('tournamentTeam', fn (Builder $team): Builder => $team->where('name', 'like', $pattern));
+        return $query->whereLike('display_name', $pattern)
+            ->orWhereHas('tenant', fn (Builder $tenant): Builder => $tenant->whereLike('name', $pattern))
+            ->orWhereHas('tournamentTeam', fn (Builder $team): Builder => $team->whereLike('name', $pattern));
     }
 }

@@ -109,7 +109,7 @@ class CompetitionStandings extends Page implements HasTable
                     ->where('competition_id', $get('competition_id'))->whereKey($value)->value('name'))
                 ->afterStateUpdated(fn (Set $set, ?string $state): mixed => $set('competition_group_id', $this->firstGroupId($state)))
                 ->required(),
-            Select::make('competition_group_id')->label('Grup')->searchable()
+            Select::make('competition_group_id')->label('Grup')->searchable()->live()
                 ->placeholder('Pilih grup')
                 ->visible(fn (Get $get): bool => filled($get('competition_category_id'))
                     && CompetitionCategory::query()->whereKey($get('competition_category_id'))->whereHas('groups')->exists())

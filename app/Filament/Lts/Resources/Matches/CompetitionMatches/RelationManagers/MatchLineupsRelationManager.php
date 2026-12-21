@@ -9,7 +9,9 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchLineup;
 use App\Services\MatchLineupService;
+use App\Support\MatchResultFormSupport;
 use App\Support\NotificationBody;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
@@ -79,12 +81,16 @@ class MatchLineupsRelationManager extends RelationManager
                     ->disabled(fn (): bool => ! $this->canManageLineups())
                     ->tooltip(fn (): ?string => $this->lineupLockedReason())
                     ->action(function (array $data, MatchLineupService $service): void {
-                        $added = $service->autoFill(
-                            $this->ownerMatch(),
-                            $this->ltsActor(),
-                            (int) $data['starters'],
-                            (bool) ($data['replace_existing'] ?? false),
-                        );
+                        try {
+                            $added = $service->autoFill(
+                                $this->ownerMatch(),
+                                $this->ltsActor(),
+                                (int) $data['starters'],
+                                (bool) ($data['replace_existing'] ?? false),
+                            );
+                        } catch (ValidationException $exception) {
+                            MatchResultFormSupport::throwWithNotification($exception, 'Susunan belum bisa diisi');
+                        }
 
                         Notification::make()
                             ->title($added > 0 ? "{$added} pemain ditambahkan ke susunan" : 'Tidak ada pemain baru untuk ditambahkan')
@@ -98,14 +104,14 @@ class MatchLineupsRelationManager extends RelationManager
                     ->disabled(fn (): bool => ! $this->canManageLineups())
                     ->tooltip(fn (): ?string => $this->lineupLockedReason())
                     ->action(function (array $data, MatchLineupService $service): void {
-                        $service->add(
+                        $this->saveLineup(fn (): MatchLineup => $service->add(
                             $this->ownerMatch(),
                             CompetitionRoster::query()->whereKey($data['competition_roster_id'])->firstOrFail(),
                             $data['role'],
                             self::isCaptain($data['is_captain'] ?? false),
                             (int) $data['sort_order'],
                             $this->ltsActor(),
-                        );
+                        ), 'Pemain masuk susunan');
                     }),
             ])
             ->recordActions([
@@ -121,14 +127,16 @@ class MatchLineupsRelationManager extends RelationManager
                         TextInput::make('sort_order')->label('Urutan')->numeric()->integer()->minValue(0)->default(0)->required(),
                     ])
                     ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) === null)
-                    ->action(fn (CompetitionRoster $record, array $data, MatchLineupService $service) => $service->add(
-                        $this->ownerMatch(),
-                        $record,
-                        $data['role'],
-                        self::isCaptain($data['is_captain'] ?? false),
-                        (int) $data['sort_order'],
-                        $this->ltsActor(),
-                    )),
+                    ->action(function (CompetitionRoster $record, array $data, MatchLineupService $service): void {
+                        $this->saveLineup(fn (): MatchLineup => $service->add(
+                            $this->ownerMatch(),
+                            $record,
+                            $data['role'],
+                            self::isCaptain($data['is_captain'] ?? false),
+                            (int) $data['sort_order'],
+                            $this->ltsActor(),
+                        ), 'Pemain masuk susunan');
+                    }),
                 Action::make('editPlayer')
                     ->label('Ubah susunan')
                     ->icon(Heroicon::OutlinedPencilSquare)
@@ -146,13 +154,15 @@ class MatchLineupsRelationManager extends RelationManager
                         'sort_order' => self::lineupOf($record)?->sort_order,
                     ])
                     ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) !== null)
-                    ->action(fn (CompetitionRoster $record, array $data, MatchLineupService $service) => $service->update(
-                        self::lineupOf($record) ?? abort(404),
-                        $data['role'],
-                        self::isCaptain($data['is_captain']),
-                        (int) $data['sort_order'],
-                        $this->ltsActor(),
-                    )),
+                    ->action(function (CompetitionRoster $record, array $data, MatchLineupService $service): void {
+                        $this->saveLineup(fn (): MatchLineup => $service->update(
+                            self::lineupOf($record) ?? abort(404),
+                            $data['role'],
+                            self::isCaptain($data['is_captain']),
+                            (int) $data['sort_order'],
+                            $this->ltsActor(),
+                        ), 'Susunan pemain diperbarui');
+                    }),
                 Action::make('removePlayer')
                     ->label('Keluarkan dari susunan')
                     ->icon(Heroicon::OutlinedUserMinus)
@@ -161,10 +171,12 @@ class MatchLineupsRelationManager extends RelationManager
                     ->tooltip('Keluarkan dari susunan')
                     ->requiresConfirmation()
                     ->visible(fn (CompetitionRoster $record): bool => $this->canManageLineups() && self::lineupOf($record) !== null)
-                    ->action(fn (CompetitionRoster $record, MatchLineupService $service) => $service->remove(
-                        self::lineupOf($record) ?? abort(404),
-                        $this->ltsActor(),
-                    )),
+                    ->action(function (CompetitionRoster $record, MatchLineupService $service): void {
+                        $this->saveLineup(fn () => $service->remove(
+                            self::lineupOf($record) ?? abort(404),
+                            $this->ltsActor(),
+                        ), 'Pemain dikeluarkan dari susunan');
+                    }),
             ])
             ->toolbarActions([
                 BulkAction::make('setStarter')
@@ -199,6 +211,17 @@ class MatchLineupsRelationManager extends RelationManager
             ->defaultSort('competition_entry_id')
             ->emptyStateHeading('Roster terverifikasi belum tersedia')
             ->emptyStateDescription('Pemain tampil dari roster terverifikasi kedua tim. Peran dan kapten diisi saat pertandingan berstatus Terjadwal.');
+    }
+
+    private function saveLineup(Closure $save, string $successTitle): void
+    {
+        try {
+            $save();
+        } catch (ValidationException $exception) {
+            MatchResultFormSupport::throwWithNotification($exception, 'Susunan belum bisa disimpan');
+        }
+
+        Notification::make()->success()->title($successTitle)->send();
     }
 
     /** @param Collection<int, CompetitionRoster> $records */
@@ -257,7 +280,7 @@ class MatchLineupsRelationManager extends RelationManager
             ->whereDoesntHave('matchLineups', fn ($query) => $query->where('competition_match_id', $this->ownerMatch()->getKey()))
             ->where(
                 fn (Builder $query): Builder => $query
-                    ->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->where('name', 'like', '%' . addcslashes($search, '%_\\') . '%'))
+                    ->whereHas('student', fn (Builder $studentQuery): Builder => $studentQuery->whereLike('name', '%' . addcslashes($search, '%_\\') . '%'))
             )
             ->with(['student', 'entry.tenant', 'entry.tournamentTeam'])
             ->orderBy('competition_entry_id')->orderBy('jersey_number')->limit(50)->get()

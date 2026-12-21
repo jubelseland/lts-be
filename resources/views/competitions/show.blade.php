@@ -15,7 +15,7 @@
             :subtitle="$championEntry ? 'Selamat kepada ' . ($championEntry->tournamentTeam?->name ?? $championEntry->display_name) : null"
         />
     @endif
-    <mainid="main-content" class="min-h-screen bg-[#F4F6FA] pb-20 pt-24 text-[#172033] sm:pt-28">
+    <main id="main-content" class="min-h-screen bg-[#F4F6FA] pb-20 pt-24 text-[#172033] sm:pt-28">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <nav class="mb-6 text-sm font-medium text-slate-500" aria-label="Breadcrumb">
                 <a href="{{ route('home') }}" class="hover:text-[#293B91]">Beranda</a>
