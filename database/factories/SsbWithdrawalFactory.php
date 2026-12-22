@@ -19,9 +19,15 @@ class SsbWithdrawalFactory extends Factory
             'tenant_id' => fn (array $attributes): string => (string) SsbWallet::query()->findOrFail($attributes['ssb_wallet_id'])->tenant_id,
             'amount' => 100_000,
             'status' => SsbWithdrawal::STATUS_REQUESTED,
+            'source' => SsbWithdrawal::SOURCE_MANUAL,
             'bank_name' => 'Bank Contoh',
             'account_number' => '1234567890',
             'account_holder_name' => 'SSB Contoh',
         ];
+    }
+
+    public function automatic(): static
+    {
+        return $this->state(['source' => SsbWithdrawal::SOURCE_AUTO]);
     }
 }

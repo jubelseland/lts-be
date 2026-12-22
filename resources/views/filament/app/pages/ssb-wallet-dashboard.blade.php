@@ -1,5 +1,7 @@
 @php
     $selectedPayoutAccount = $payoutAccountCards[0] ?? null;
+    $withdrawAction = $canManage && $walletActions->get('requestWithdrawal')?->isVisible() ? $walletActions->get('requestWithdrawal') : null;
+    $accountAction = $canManage && $walletActions->get('managePayoutAccounts')?->isVisible() ? $walletActions->get('managePayoutAccounts') : null;
     $rupiah = fn (int $amount): string => 'Rp ' . number_format($amount, 0, ',', '.');
 @endphp
 
@@ -32,7 +34,7 @@
 }">
     <div class="ssb-wallet__notice" role="note">
         <x-filament::icon icon="heroicon-o-information-circle" class="h-5 w-5 shrink-0" />
-        <p>Saldo yang dapat ditarik sudah dikurangi saldo mengendap. Dana masuk setelah Platform memverifikasi pembayaran QRIS siswa, dan pengajuan penarikan diperiksa sebelum transfer diproses.</p>
+        <p>Saldo yang dapat ditarik sudah dikurangi saldo mengendap. Dana masuk setelah Platform memverifikasi pembayaran QRIS siswa, dan setiap penarikan diperiksa sebelum transfer diproses.</p>
     </div>
 
     <div class="ssb-wallet__overview">
@@ -193,19 +195,21 @@
                             <span>Dalam proses <b x-data="countUp({{ (int) $summary['pending'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['pending']) }}</b></span>
                         </div>
                         <strong class="ssb-wallet__pocket-amount" x-data="countUp({{ (int) $summary['withdrawable'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['withdrawable']) }}</strong>
-                        <span class="ssb-wallet__pocket-note">Saldo tersedia untuk diajukan sebagai penarikan.</span>
+                        <span class="ssb-wallet__pocket-note">Penarikan diajukan otomatis oleh sistem sesuai pengaturan Platform. Pastikan rekening pencairan sudah diisi.</span>
                         <div class="ssb-wallet__pocket-reserved">
                             <span>Saldo mengendap</span>
                             <b x-data="countUp({{ (int) $summary['reserved'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['reserved']) }}</b>
                         </div>
-                        @if ($canManage)
-                            <div class="ssb-wallet__pocket-actions">
-                                <div class="ssb-wallet__pocket-action ssb-wallet__pocket-action--topup">
-                                    <x-filament::actions :actions="[$walletActions->get('requestWithdrawal')]" />
-                                </div>
-                                @if ($walletActions->get('managePayoutAccounts')?->isVisible())
+                        @if ($withdrawAction || $accountAction)
+                            <div @class(['ssb-wallet__pocket-actions', 'is-account-only' => ! $withdrawAction])>
+                                @if ($withdrawAction)
+                                    <div class="ssb-wallet__pocket-action ssb-wallet__pocket-action--topup">
+                                        <x-filament::actions :actions="[$withdrawAction]" />
+                                    </div>
+                                @endif
+                                @if ($accountAction)
                                     <div class="ssb-wallet__pocket-action ssb-wallet__pocket-action--account">
-                                        <x-filament::actions :actions="[$walletActions->get('managePayoutAccounts')]" />
+                                        <x-filament::actions :actions="[$withdrawAction ? $accountAction : $accountAction->button()]" />
                                     </div>
                                 @endif
                             </div>
@@ -222,7 +226,7 @@
                         </div>
                         <div class="ssb-wallet__account-empty" x-show="!selectedAccount" x-cloak>
                             <strong>Belum ada rekening pencairan</strong>
-                            <span>Tambahkan rekening di menu Rekening Pencairan untuk mengajukan penarikan.</span>
+                            <span>Tambahkan rekening di menu Rekening Pencairan agar penarikan dapat diajukan.</span>
                         </div>
                     </section>
                 </div>

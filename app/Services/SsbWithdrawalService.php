@@ -6,11 +6,13 @@ use App\Exceptions\ApiException;
 use App\Models\PlatformSetting;
 use App\Models\PlatformUser;
 use App\Models\SsbPayoutAccount;
+use App\Models\SsbWallet;
 use App\Models\SsbWithdrawal;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\ImageStorage;
 use App\Support\RupiahFormatter;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,10 @@ final class SsbWithdrawalService
     public const int DEFAULT_MINIMUM_AMOUNT = 10_000;
 
     public const int DEFAULT_RESERVE_AMOUNT = 0;
+
+    public const int DEFAULT_AUTO_INTERVAL_DAYS = 7;
+
+    public const int MAX_AUTO_INTERVAL_DAYS = 365;
 
     public function __construct(
         private readonly SsbWalletLedger $wallets,
@@ -86,7 +92,47 @@ final class SsbWithdrawalService
 
     public function hasTenantRules(Tenant $tenant): bool
     {
-        return $tenant->min_withdrawal_amount !== null || $tenant->reserve_amount !== null;
+        return $tenant->min_withdrawal_amount !== null
+            || $tenant->reserve_amount !== null
+            || $tenant->auto_withdrawal_enabled !== null
+            || $tenant->auto_withdrawal_interval_days !== null;
+    }
+
+    /**
+     * Whether the system requests withdrawals by itself: the setting of the SSB, else the platform-wide one, else off.
+     */
+    public function autoWithdrawalEnabled(?Tenant $tenant = null): bool
+    {
+        return $tenant?->auto_withdrawal_enabled ?? PlatformSetting::current()?->auto_withdrawal_enabled ?? false;
+    }
+
+    /**
+     * Calendar days between two automatic withdrawals, resolved like autoWithdrawalEnabled().
+     */
+    public function autoWithdrawalIntervalDays(?Tenant $tenant = null): int
+    {
+        return max($tenant?->auto_withdrawal_interval_days
+            ?? PlatformSetting::current()?->auto_withdrawal_interval_days
+            ?? self::DEFAULT_AUTO_INTERVAL_DAYS, 1);
+    }
+
+    public function updateGlobalAutoRules(bool $enabled, int $intervalDays): void
+    {
+        PlatformSetting::query()->whereKey(1)->update([
+            'auto_withdrawal_enabled' => $enabled,
+            'auto_withdrawal_interval_days' => $intervalDays,
+        ]);
+    }
+
+    /**
+     * Saves one SSB's own automatic withdrawal rules; null falls back to the global value.
+     */
+    public function updateTenantAutoRules(Tenant $tenant, ?bool $enabled, ?int $intervalDays): void
+    {
+        $tenant->forceFill([
+            'auto_withdrawal_enabled' => $enabled,
+            'auto_withdrawal_interval_days' => $intervalDays,
+        ])->save();
     }
 
     /**
@@ -259,49 +305,42 @@ final class SsbWithdrawalService
                 ? $this->defaultPayoutAccount($tenantId)
                 : SsbPayoutAccount::query()->where('tenant_id', $tenantId)->whereKey($payoutAccountId)->first();
 
-            if (! $account instanceof SsbPayoutAccount) {
-                throw new ApiException('PAYOUT_ACCOUNT_REQUIRED', 'Lengkapi rekening pencairan sebelum mengajukan penarikan.', 422);
-            }
-
-            if ($this->hasOpenRequest($tenantId)) {
-                throw new ApiException('WITHDRAWAL_ALREADY_REQUESTED', 'Masih ada penarikan yang menunggu proses. Tunggu hingga selesai atau batalkan terlebih dahulu.', 409);
-            }
-
-            if ($amount < $this->minimumAmount($tenantId)) {
-                throw new ApiException('WITHDRAWAL_BELOW_MINIMUM', 'Penarikan minimal ' . RupiahFormatter::format($this->minimumAmount($tenantId)) . '.', 422);
-            }
-
-            if ($amount > $wallet->balance_amount) {
-                throw new ApiException('INSUFFICIENT_WALLET_BALANCE', 'Saldo dompet tidak mencukupi.', 422);
-            }
-
-            $reserve = $this->reserveAmount($tenantId);
-
-            if ($amount > $wallet->balance_amount - $reserve) {
-                throw new ApiException(
-                    'WITHDRAWAL_EXCEEDS_WITHDRAWABLE',
-                    'Nominal melebihi saldo yang dapat ditarik (' . RupiahFormatter::format(max(0, $wallet->balance_amount - $reserve)) . '). Saldo mengendap ' . RupiahFormatter::format($reserve) . ' tetap berada di dompet.',
-                    422,
-                );
-            }
-
-            $withdrawal = SsbWithdrawal::query()->create([
-                'tenant_id' => $tenantId,
-                'ssb_wallet_id' => $wallet->getKey(),
-                'amount' => $amount,
-                'status' => SsbWithdrawal::STATUS_REQUESTED,
-                'bank_name' => $account->bank_name,
-                'account_number' => $account->account_number,
-                'account_holder_name' => $account->account_holder_name,
-                'requested_by_user_id' => $user->getKey(),
-            ]);
-
-            $this->wallets->debitWithdrawal($withdrawal, 'Penarikan dana ke ' . $account->bank_name . ' ' . $account->maskedAccountNumber());
-
-            return $withdrawal;
+            return $this->createWithdrawal($wallet, $amount, $account, SsbWithdrawal::SOURCE_MANUAL, $user);
         });
 
         $this->platformNotifications->withdrawalRequested((string) $withdrawal->getKey());
+
+        return $withdrawal;
+    }
+
+    /**
+     * Lets the system request everything above the reserve for one SSB.
+     *
+     * The wallet is locked first and $isEligible then decides on that locked state, so a payment, a manual request or
+     * a second run arriving at the same time cannot lead to a wrong amount or two requests. Returns null when it says no.
+     *
+     * @param  Closure(SsbWallet): bool  $isEligible
+     */
+    public function requestAutomatically(string $tenantId, Closure $isEligible): ?SsbWithdrawal
+    {
+        $withdrawal = DB::transaction(function () use ($tenantId, $isEligible): ?SsbWithdrawal {
+            $wallet = $this->wallets->lockedWallet($tenantId);
+
+            if (! $isEligible($wallet)) {
+                return null;
+            }
+
+            return $this->createWithdrawal(
+                $wallet,
+                $wallet->balance_amount - $this->reserveAmount($tenantId),
+                $this->defaultPayoutAccount($tenantId),
+                SsbWithdrawal::SOURCE_AUTO,
+            );
+        });
+
+        if ($withdrawal instanceof SsbWithdrawal) {
+            $this->announceAutomaticRequest($withdrawal);
+        }
 
         return $withdrawal;
     }
@@ -426,6 +465,72 @@ final class SsbWithdrawalService
         );
 
         return $rejected;
+    }
+
+    /**
+     * Validates and records a withdrawal, then holds its amount. Runs inside the caller transaction with the wallet locked.
+     */
+    private function createWithdrawal(SsbWallet $wallet, int $amount, ?SsbPayoutAccount $account, string $source, ?User $requester = null): SsbWithdrawal
+    {
+        $tenantId = (string) $wallet->tenant_id;
+
+        if (! $account instanceof SsbPayoutAccount) {
+            throw new ApiException('PAYOUT_ACCOUNT_REQUIRED', 'Lengkapi rekening pencairan sebelum mengajukan penarikan.', 422);
+        }
+
+        if ($this->hasOpenRequest($tenantId)) {
+            throw new ApiException('WITHDRAWAL_ALREADY_REQUESTED', 'Masih ada penarikan yang menunggu proses. Tunggu hingga selesai atau batalkan terlebih dahulu.', 409);
+        }
+
+        if ($amount < $this->minimumAmount($tenantId)) {
+            throw new ApiException('WITHDRAWAL_BELOW_MINIMUM', 'Penarikan minimal ' . RupiahFormatter::format($this->minimumAmount($tenantId)) . '.', 422);
+        }
+
+        if ($amount > $wallet->balance_amount) {
+            throw new ApiException('INSUFFICIENT_WALLET_BALANCE', 'Saldo dompet tidak mencukupi.', 422);
+        }
+
+        $reserve = $this->reserveAmount($tenantId);
+
+        if ($amount > $wallet->balance_amount - $reserve) {
+            throw new ApiException(
+                'WITHDRAWAL_EXCEEDS_WITHDRAWABLE',
+                'Nominal melebihi saldo yang dapat ditarik (' . RupiahFormatter::format(max(0, $wallet->balance_amount - $reserve)) . '). Saldo mengendap ' . RupiahFormatter::format($reserve) . ' tetap berada di dompet.',
+                422,
+            );
+        }
+
+        $withdrawal = SsbWithdrawal::query()->create([
+            'tenant_id' => $tenantId,
+            'ssb_wallet_id' => $wallet->getKey(),
+            'amount' => $amount,
+            'status' => SsbWithdrawal::STATUS_REQUESTED,
+            'source' => $source,
+            'bank_name' => $account->bank_name,
+            'account_number' => $account->account_number,
+            'account_holder_name' => $account->account_holder_name,
+            'requested_by_user_id' => $requester?->getKey(),
+        ]);
+
+        $this->wallets->debitWithdrawal($withdrawal, ($source === SsbWithdrawal::SOURCE_AUTO ? 'Penarikan otomatis ke ' : 'Penarikan dana ke ') . $account->bank_name . ' ' . $account->maskedAccountNumber());
+
+        return $withdrawal;
+    }
+
+    /**
+     * The withdrawal is already saved, so a failing notification is only reported and never undoes it.
+     */
+    private function announceAutomaticRequest(SsbWithdrawal $withdrawal): void
+    {
+        $amount = RupiahFormatter::format($withdrawal->amount);
+        $destination = $withdrawal->bank_name . ' ' . $withdrawal->maskedAccountNumber();
+
+        rescue(fn () => $this->platformNotifications->withdrawalRequested((string) $withdrawal->getKey()));
+        rescue(fn () => $this->notifyTenant(
+            $withdrawal,
+            ['id' => 'Penarikan otomatis diajukan', 'en' => 'Automatic withdrawal requested'],
+            ['id' => 'Sistem mengajukan penarikan otomatis ' . $amount . ' ke ' . $destination . '. Platform akan memproses transfernya.', 'en' => 'The system automatically requested a withdrawal of ' . $amount . ' to ' . $destination . '. The Platform will process the transfer.'],
+        ));
     }
 
     /**

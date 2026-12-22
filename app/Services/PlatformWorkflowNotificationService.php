@@ -105,7 +105,7 @@ class PlatformWorkflowNotificationService
             }
 
             $this->send(
-                'Penarikan dana menunggu transfer',
+                $withdrawal->isAutomatic() ? 'Penarikan otomatis menunggu transfer' : 'Penarikan dana menunggu transfer',
                 implode(' · ', array_filter([$withdrawal->tenant?->name, RupiahFormatter::format((int) $withdrawal->amount), $withdrawal->bank_name])),
                 SsbWithdrawalResource::getUrl('index', ['tab' => 'requested'], isAbsolute: false, panel: 'platform'),
                 category: 'withdrawal',

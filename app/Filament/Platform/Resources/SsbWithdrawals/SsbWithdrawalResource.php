@@ -60,7 +60,7 @@ class SsbWithdrawalResource extends PlatformResource
     public static function table(Table $table): Table
     {
         return $table
-            ->description('Saldo sudah ditahan dari dompet saat SSB mengajukan. Transfer ke rekening tujuan lalu tandai sudah ditransfer dengan bukti, atau tolak untuk mengembalikan saldo.')
+            ->description('Saldo sudah ditahan dari dompet saat penarikan diajukan, baik oleh SSB maupun otomatis oleh sistem. Transfer ke rekening tujuan lalu tandai sudah ditransfer dengan bukti, atau tolak untuk mengembalikan saldo.')
             ->columns([
                 TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->sortable(),
                 TextColumn::make('tenant.name')->label('SSB')->searchable(),
@@ -88,18 +88,27 @@ class SsbWithdrawalResource extends PlatformResource
                         SsbWithdrawal::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
+                TextColumn::make('source')->label('Sumber')->badge()
+                    ->formatStateUsing(fn (string $state): string => SsbWithdrawal::sourceLabel($state))
+                    ->color(fn (string $state): string => $state === SsbWithdrawal::SOURCE_AUTO ? 'info' : 'gray'),
                 TextColumn::make('paid_at')->label('Ditransfer')->dateTime('d M Y H:i')->timezone(TenantTimezone::DEFAULT)->placeholder('—'),
                 TextColumn::make('notes')->label('Catatan')->placeholder('—')->wrap()->toggleable(),
                 TextColumn::make('rejection_reason')->label('Alasan penolakan')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->deferFilters(false)
             ->filtersLayout(FiltersLayout::Hidden)
-            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
+            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 5])
             ->filters([
                 SelectFilter::make('tenant_id')->label('SSB')
                     ->placeholder('Semua SSB')
                     ->options(fn (): array => Tenant::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable(),
+                SelectFilter::make('source')->label('Sumber')
+                    ->placeholder('Manual dan otomatis')
+                    ->options([
+                        SsbWithdrawal::SOURCE_MANUAL => SsbWithdrawal::sourceLabel(SsbWithdrawal::SOURCE_MANUAL),
+                        SsbWithdrawal::SOURCE_AUTO => SsbWithdrawal::sourceLabel(SsbWithdrawal::SOURCE_AUTO),
+                    ]),
                 ...SubmittedPeriodFilters::make(),
             ])
             ->recordActions([

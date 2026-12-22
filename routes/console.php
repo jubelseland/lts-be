@@ -23,6 +23,7 @@ Schedule::call(static fn () => AutoCompleteOpenedTrainingSessions::dispatchSync(
     ->withoutOverlapping(5);
 Schedule::command('finance:bills:generate-recurring')->dailyAt('00:10')->withoutOverlapping();
 Schedule::command('subscriptions:process')->dailyAt('00:20')->withoutOverlapping();
+Schedule::command('ssb-withdrawals:process-auto')->dailyAt('03:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 Schedule::command('student-reminders:send')->hourly()->withoutOverlapping();
 Schedule::command('application-logs:prune')->dailyAt('03:30')->withoutOverlapping();
 Schedule::call(static fn () => NewsArticleView::query()->where('viewed_at', '<', now()->subDays(30))->delete())

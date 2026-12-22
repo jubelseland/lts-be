@@ -27,6 +27,7 @@ use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Fieldset;
@@ -71,6 +72,12 @@ class PaymentFeeConfiguration extends Page implements HasTable
     protected static ?int $navigationSort = 3;
 
     public const int MAX_WITHDRAWAL_AMOUNT = 1_000_000_000;
+
+    public const string AUTO_INHERIT = 'inherit';
+
+    public const string AUTO_ON = 'on';
+
+    public const string AUTO_OFF = 'off';
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
@@ -133,7 +140,10 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                 ->description('Berlaku untuk penarikan saldo dompet SSB ke rekening pencairan.')
                                 ->icon(Heroicon::OutlinedBanknotes)
                                 ->schema([
-                                    Group::make(static::withdrawalFields(required: true, global: true))->statePath('withdrawal'),
+                                    Group::make([
+                                        ...static::withdrawalFields(required: true, global: true),
+                                        ...static::globalAutoWithdrawalFields(),
+                                    ])->statePath('withdrawal'),
                                 ]),
                         ])->columnSpan(['xl' => 2]),
                         Group::make([
@@ -194,6 +204,13 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 TextColumn::make('reserve')
                     ->label('Saldo mengendap')
                     ->state(fn (Tenant $record): string => RupiahFormatter::format(app(SsbWithdrawalService::class)->reserveAmount((string) $record->getKey()))),
+                TextColumn::make('auto_withdrawal')
+                    ->label('Penarikan otomatis')
+                    ->badge()
+                    ->state(fn (Tenant $record): string => app(SsbWithdrawalService::class)->autoWithdrawalEnabled($record)
+                        ? 'Aktif, tiap ' . app(SsbWithdrawalService::class)->autoWithdrawalIntervalDays($record) . ' hari'
+                        : 'Nonaktif')
+                    ->color(fn (string $state): string => $state === 'Nonaktif' ? 'gray' : 'success'),
                 TextColumn::make('source')
                     ->label('Sumber')
                     ->badge()
@@ -208,10 +225,14 @@ class PaymentFeeConfiguration extends Page implements HasTable
                         'custom' => $query->where(fn (Builder $query): Builder => $query
                             ->whereHas('studentBillFeePolicy')
                             ->orWhereNotNull('min_withdrawal_amount')
-                            ->orWhereNotNull('reserve_amount')),
+                            ->orWhereNotNull('reserve_amount')
+                            ->orWhereNotNull('auto_withdrawal_enabled')
+                            ->orWhereNotNull('auto_withdrawal_interval_days')),
                         'global' => $query->whereDoesntHave('studentBillFeePolicy')
                             ->whereNull('min_withdrawal_amount')
-                            ->whereNull('reserve_amount'),
+                            ->whereNull('reserve_amount')
+                            ->whereNull('auto_withdrawal_enabled')
+                            ->whereNull('auto_withdrawal_interval_days'),
                         default => $query,
                     }),
             ])
@@ -228,6 +249,12 @@ class PaymentFeeConfiguration extends Page implements HasTable
                         'simulation_amount' => PaymentFeePurpose::StudentBill->sampleAmount(),
                         'min_withdrawal_amount' => $record->min_withdrawal_amount,
                         'reserve_amount' => $record->reserve_amount,
+                        'auto_withdrawal_mode' => match ($record->auto_withdrawal_enabled) {
+                            true => self::AUTO_ON,
+                            false => self::AUTO_OFF,
+                            default => self::AUTO_INHERIT,
+                        },
+                        'auto_withdrawal_interval_days' => $record->auto_withdrawal_interval_days,
                     ])
                     ->schema([
                         Section::make('Biaya pembayaran tagihan siswa')
@@ -259,7 +286,10 @@ class PaymentFeeConfiguration extends Page implements HasTable
                             ]),
                         Section::make('Penarikan dana')
                             ->description('Kosongkan kolom untuk tetap memakai nilai global.')
-                            ->schema(static::withdrawalFields(required: false, global: false)),
+                            ->schema([
+                                ...static::withdrawalFields(required: false, global: false),
+                                ...static::tenantAutoWithdrawalFields(),
+                            ]),
                     ])
                     ->action(function (Tenant $record, array $data, Action $action): void {
                         $saved = $this->guarded(function (PlatformUser $actor) use ($record, $data): void {
@@ -286,6 +316,14 @@ class PaymentFeeConfiguration extends Page implements HasTable
                                     filled($data['min_withdrawal_amount'] ?? null) ? (int) $data['min_withdrawal_amount'] : null,
                                     filled($data['reserve_amount'] ?? null) ? (int) $data['reserve_amount'] : null,
                                 );
+
+                                $mode = $data['auto_withdrawal_mode'] ?? self::AUTO_INHERIT;
+
+                                app(SsbWithdrawalService::class)->updateTenantAutoRules(
+                                    $record,
+                                    $mode === self::AUTO_INHERIT ? null : $mode === self::AUTO_ON,
+                                    $mode === self::AUTO_ON && filled($data['auto_withdrawal_interval_days'] ?? null) ? (int) $data['auto_withdrawal_interval_days'] : null,
+                                );
                             });
                         });
 
@@ -303,7 +341,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
                     ->color('gray')
                     ->requiresConfirmation()
                     ->modalHeading(fn (Tenant $record): string => 'Kembalikan ' . $record->name . ' ke konfigurasi global?')
-                    ->modalDescription('Biaya pembayaran, minimum penarikan, dan saldo mengendap khusus SSB ini dihapus dan transaksi berikutnya memakai konfigurasi global. Transaksi yang sudah berjalan tidak berubah.')
+                    ->modalDescription('Biaya pembayaran, minimum penarikan, saldo mengendap, dan penarikan otomatis khusus SSB ini dihapus dan transaksi berikutnya memakai konfigurasi global. Transaksi yang sudah berjalan tidak berubah.')
                     ->visible(fn (Tenant $record): bool => static::hasCustomSettings($record))
                     ->action(function (Tenant $record): void {
                         DB::transaction(function () use ($record): void {
@@ -314,6 +352,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
                             }
 
                             app(SsbWithdrawalService::class)->updateTenantRules($record, null, null);
+                            app(SsbWithdrawalService::class)->updateTenantAutoRules($record, null, null);
                         });
 
                         Notification::make()->success()->title($record->name . ' kembali memakai konfigurasi global')->send();
@@ -342,6 +381,10 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 app(SsbWithdrawalService::class)->updateGlobalRules(
                     (int) ($state['withdrawal']['min_withdrawal_amount'] ?? SsbWithdrawalService::DEFAULT_MINIMUM_AMOUNT),
                     (int) ($state['withdrawal']['reserve_amount'] ?? SsbWithdrawalService::DEFAULT_RESERVE_AMOUNT),
+                );
+                app(SsbWithdrawalService::class)->updateGlobalAutoRules(
+                    (bool) ($state['withdrawal']['auto_withdrawal_enabled'] ?? false),
+                    (int) ($state['withdrawal']['auto_withdrawal_interval_days'] ?? SsbWithdrawalService::DEFAULT_AUTO_INTERVAL_DAYS),
                 );
             });
         });
@@ -444,6 +487,62 @@ class PaymentFeeConfiguration extends Page implements HasTable
         ];
     }
 
+    /**
+     * @return array<int, Toggle|Callout|TextInput>
+     */
+    protected static function globalAutoWithdrawalFields(): array
+    {
+        return [
+            Toggle::make('auto_withdrawal_enabled')
+                ->label('Penarikan otomatis')
+                ->helperText('Sistem memeriksa setiap hari jam 03:00 WIB dan mengajukan seluruh saldo yang dapat ditarik ke rekening utama SSB. Transfer tetap diproses manual oleh Platform.'),
+            Callout::make('Tombol penarikan di dashboard SSB disembunyikan')
+                ->description('SSB yang penarikan otomatisnya nonaktif tidak bisa mengajukan penarikan.')
+                ->warning(),
+            static::autoWithdrawalIntervalInput()
+                ->helperText('Dihitung per hari kalender WIB sejak penarikan terakhir. Juga dipakai SSB yang diaktifkan khusus tanpa jarak sendiri.')
+                ->required(),
+        ];
+    }
+
+    /**
+     * @return array<int, ToggleButtons|TextInput>
+     */
+    protected static function tenantAutoWithdrawalFields(): array
+    {
+        $service = app(SsbWithdrawalService::class);
+
+        return [
+            ToggleButtons::make('auto_withdrawal_mode')
+                ->label('Penarikan otomatis')
+                ->options([
+                    self::AUTO_INHERIT => 'Ikut global',
+                    self::AUTO_ON => 'Aktif',
+                    self::AUTO_OFF => 'Nonaktif',
+                ])
+                ->default(self::AUTO_INHERIT)
+                ->inline()
+                ->required()
+                ->live()
+                ->helperText(fn (): string => 'Global saat ini ' . ($service->autoWithdrawalEnabled() ? 'aktif' : 'nonaktif')
+                    . '. Pilih Aktif untuk memproses SSB ini walaupun global nonaktif. Jika nonaktif, SSB ini tidak bisa mengajukan penarikan.'),
+            static::autoWithdrawalIntervalInput()
+                ->helperText(fn (): string => 'Dihitung per hari kalender WIB sejak penarikan terakhir. Kosong = memakai global (' . $service->autoWithdrawalIntervalDays() . ' hari).')
+                ->visible(fn (Get $get): bool => $get('auto_withdrawal_mode') === self::AUTO_ON),
+        ];
+    }
+
+    protected static function autoWithdrawalIntervalInput(): TextInput
+    {
+        return TextInput::make('auto_withdrawal_interval_days')
+            ->label('Jarak penarikan otomatis (hari)')
+            ->suffix('hari')
+            ->numeric()
+            ->integer()
+            ->minValue(1)
+            ->maxValue(SsbWithdrawalService::MAX_AUTO_INTERVAL_DAYS);
+    }
+
     protected static function managesSubscriptionFees(): bool
     {
         return app(DeploymentModePolicy::class)->subscriptionBillingEnabled();
@@ -540,6 +639,8 @@ class PaymentFeeConfiguration extends Page implements HasTable
             'withdrawal' => [
                 'min_withdrawal_amount' => app(SsbWithdrawalService::class)->globalMinimumAmount(),
                 'reserve_amount' => app(SsbWithdrawalService::class)->globalReserveAmount(),
+                'auto_withdrawal_enabled' => app(SsbWithdrawalService::class)->autoWithdrawalEnabled(),
+                'auto_withdrawal_interval_days' => app(SsbWithdrawalService::class)->autoWithdrawalIntervalDays(),
             ],
             'sim_student_bill' => PaymentFeePurpose::StudentBill->sampleAmount(),
             'sim_competition' => PaymentFeePurpose::Competition->sampleAmount(),

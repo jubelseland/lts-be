@@ -52,6 +52,8 @@ class Tenant extends Model
         'status',
         'min_withdrawal_amount',
         'reserve_amount',
+        'auto_withdrawal_enabled',
+        'auto_withdrawal_interval_days',
     ];
 
     protected function casts(): array
@@ -61,6 +63,8 @@ class Tenant extends Model
             'founded_at' => 'date:Y-m-d',
             'min_withdrawal_amount' => 'integer',
             'reserve_amount' => 'integer',
+            'auto_withdrawal_enabled' => 'boolean',
+            'auto_withdrawal_interval_days' => 'integer',
             'is_landing_only' => 'boolean',
         ];
     }

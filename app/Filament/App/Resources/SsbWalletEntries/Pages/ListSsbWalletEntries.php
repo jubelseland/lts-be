@@ -29,6 +29,11 @@ use Illuminate\Contracts\View\View as ViewContract;
 
 class ListSsbWalletEntries extends ListRecords
 {
+    /**
+     * Withdrawals are requested by the system, so no SSB sees "Tarik Saldo". Set to true to bring the button back.
+     */
+    private const bool SHOWS_MANUAL_WITHDRAWAL = false;
+
     protected static string $resource = SsbWalletEntryResource::class;
 
     protected function authorizeAccess(): void
@@ -102,7 +107,7 @@ class ListSsbWalletEntries extends ListRecords
                 ->button()
                 ->color('success')
                 ->extraAttributes(['x-on:click.stop' => ''])
-                ->visible(fn (): bool => SsbWalletAccess::canManage())
+                ->visible(fn (): bool => self::SHOWS_MANUAL_WITHDRAWAL && SsbWalletAccess::canManage())
                 ->disabled(fn (): bool => $this->withdrawalBlockedReason() !== null)
                 ->tooltip(fn (): ?string => $this->withdrawalBlockedReason())
                 ->modalHeading('Ajukan penarikan dana')
