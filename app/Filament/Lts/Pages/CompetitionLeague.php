@@ -15,6 +15,7 @@ use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionGroup;
 use App\Models\CompetitionMatch;
+use App\Models\CompetitionStanding;
 use App\Models\CompetitionStandingOverride;
 use App\Models\LtsUser;
 use App\Models\Venue;
@@ -24,14 +25,17 @@ use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLeagueScheduleService;
 use App\Services\CompetitionMatchService;
 use App\Services\CompetitionPhaseService;
+use App\Services\CompetitionStandingOverrideService;
 use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
 use App\Support\CompetitionCategoryStepGuide;
+use App\Support\CompetitionDrawGuide;
 use App\Support\CompetitionStartReadiness;
 use App\Support\MatchResultFormSupport;
 use App\Support\TenantTimezone;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -47,6 +51,9 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -532,7 +539,9 @@ class CompetitionLeague extends Page
             ->requiresConfirmation()
             ->modalIcon('heroicon-o-flag')
             ->modalHeading(fn (): string => 'Tutup fase ' . $this->firstPhaseName() . '?')
-            ->modalDescription(fn (): string => $this->closePhasePreview())
+            ->modalDescription(fn (): string => $this->closePhaseSummary())
+            ->modalContent(fn (): ?View => $this->closePhasePreview())
+            ->modalWidth(Width::Large)
             ->modalSubmitActionLabel(fn (): string => 'Ya, tutup fase ' . $this->firstPhaseName())
             ->action(function (): void {
                 try {
@@ -607,31 +616,95 @@ class CompetitionLeague extends Page
         return $this->twoPhaseCategory()?->format()?->secondPhaseName() ?? 'playoff';
     }
 
+    public function viewStandingsAction(): Action
+    {
+        return Action::make('viewStandings')
+            ->label('Lihat klasemen')
+            ->icon(Heroicon::OutlinedTrophy)
+            ->color('gray')
+            ->visible(fn (): bool => $this->categoryId !== null && CompetitionStandings::canAccess())
+            ->url(fn (): string => $this->standingsUrl());
+    }
+
+    /** Klasemen filtered to the age group on this page, opened on the group that needs a draw when there is one. */
+    private function standingsUrl(): string
+    {
+        $category = $this->selectedCategory();
+
+        return CompetitionStandings::getUrl(['filter' => array_filter([
+            'competition_id' => (string) $category->competition_id,
+            'competition_category_id' => (string) $category->getKey(),
+            'competition_group_id' => $this->blockingGroupTie()['group']->id ?? null,
+        ])], panel: 'lts');
+    }
+
+    public function decideGroupTieAction(): Action
+    {
+        return $this->drawOrderAction(
+            'decideGroupTie',
+            fn (): Collection => $this->groupTiedEntries(),
+            function (array $orderedEntryIds): void {
+                $tie = $this->blockingGroupTie();
+
+                if ($tie === null) {
+                    throw ValidationException::withMessages(['order' => 'Tidak ada tim yang perlu diputuskan urutannya.']);
+                }
+
+                app(CompetitionStandingOverrideService::class)->decide($tie['row'], $orderedEntryIds, $this->actor());
+            },
+            heading: fn (): string => CompetitionDrawGuide::drawHeading($this->groupTiedRows()),
+            description: fn (): string => CompetitionDrawGuide::drawDescription($this->groupTiedRows()),
+            fieldLabel: fn (int $index): string => 'Peringkat ' . ($this->groupTiedRows()->min('rank') + $index),
+        )->label(fn (): string => 'Putuskan urutan ' . ($this->blockingGroupTie()['group']->name ?? 'grup'));
+    }
+
     public function decideBestRankedAction(): Action
     {
-        return Action::make('decideBestRanked')
-            ->label(fn (): string => 'Putuskan urutan peringkat ' . $this->bestRankedPosition() . ' terbaik')
+        return $this->drawOrderAction(
+            'decideBestRanked',
+            fn (): Collection => $this->bestRankedTiedEntries(),
+            fn (array $orderedEntryIds) => app(CompetitionGroupQualificationService::class)->decideBestRanked($this->selectedCategory(), $orderedEntryIds, $this->actor()),
+            heading: fn (): string => 'Urutkan peringkat ' . $this->bestRankedPosition() . ' terbaik antar grup',
+            description: fn (): string => 'Kamu sedang mengurutkan peringkat ' . $this->bestRankedPosition() . ' dari grup yang berbeda: '
+                . $this->bestRankedTiedEntries()->pluck('display_name')->join(', ', ' dan ')
+                . '. Nilainya sama persis, jadi yang diurutkan lebih atas yang lebih dulu dapat jatah lolos. Undi dulu, lalu isi sesuai hasilnya.',
+            fieldLabel: fn (int $index): string => 'Urutan ' . ($index + 1) . ($index === 0 ? ' (pemenang undian)' : ''),
+        )->label(fn (): string => 'Putuskan urutan peringkat ' . $this->bestRankedPosition() . ' terbaik');
+    }
+
+    /**
+     * A button that records the order drawn for the given level teams, shown only while there are some.
+     *
+     * @param  Closure(): Collection<int, CompetitionEntry>  $tiedEntries
+     * @param  Closure(list<string>): mixed  $save
+     * @param  Closure(): string  $heading
+     * @param  Closure(): string  $description
+     * @param  Closure(int): string  $fieldLabel
+     */
+    private function drawOrderAction(string $name, Closure $tiedEntries, Closure $save, Closure $heading, Closure $description, Closure $fieldLabel): Action
+    {
+        return Action::make($name)
             ->icon('heroicon-o-arrows-up-down')
             ->color('warning')
             ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
-            ->visible(fn (): bool => $this->bestRankedTiedEntries()->isNotEmpty())
-            ->modalHeading('Urutan hasil undian')
-            ->modalDescription('Tim-tim ini punya nilai sama persis. Tentukan urutannya setelah undian di lapangan.')
+            ->visible(fn (): bool => $tiedEntries()->isNotEmpty())
+            ->modalHeading($heading)
+            ->modalDescription($description)
             ->modalSubmitActionLabel('Simpan urutan')
-            ->fillForm(fn (): array => $this->bestRankedTiedEntries()->values()
+            ->fillForm(fn (): array => $tiedEntries()->values()
                 ->mapWithKeys(fn (CompetitionEntry $entry, int $index): array => ['position_' . ($index + 1) => (string) $entry->getKey()])
                 ->all())
-            ->schema(fn (): array => $this->bestRankedTiedEntries()->values()
+            ->schema(fn (): array => $tiedEntries()->values()
                 ->map(fn (CompetitionEntry $entry, int $index): Select => Select::make('position_' . ($index + 1))
-                    ->label('Peringkat ' . ($index + 1))
-                    ->options($this->bestRankedTiedEntries()->mapWithKeys(fn (CompetitionEntry $tied): array => [(string) $tied->getKey() => $tied->participantLabel()])->all())
+                    ->label($fieldLabel($index))
+                    ->options($tiedEntries()->mapWithKeys(fn (CompetitionEntry $tied): array => [(string) $tied->getKey() => $tied->participantLabel()])->all())
                     ->required())
                 ->all())
-            ->action(function (array $data): void {
+            ->action(function (array $data) use ($save): void {
                 $orderedEntryIds = collect($data)->sortKeys()->values()->map(fn (mixed $id): string => (string) $id)->all();
 
                 try {
-                    app(CompetitionGroupQualificationService::class)->decideBestRanked($this->selectedCategory(), $orderedEntryIds, $this->actor());
+                    $save($orderedEntryIds);
                     Notification::make()->success()->title('Urutan diputuskan')->send();
                 } catch (ValidationException $exception) {
                     Notification::make()->danger()->title('Urutan belum bisa disimpan')
@@ -643,7 +716,7 @@ class CompetitionLeague extends Page
     public function clearBestRankedDecisionAction(): Action
     {
         return Action::make('clearBestRankedDecision')
-            ->label('Batalkan keputusan urutan')
+            ->label(fn (): string => 'Batalkan urutan peringkat ' . $this->bestRankedPosition() . ' terbaik')
             ->icon('heroicon-o-arrow-uturn-left')
             ->color('danger')
             ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
@@ -676,12 +749,40 @@ class CompetitionLeague extends Page
         return $category === null ? 0 : app(CompetitionGroupQualificationService::class)->quotaSplit($category)->perGroup + 1;
     }
 
+    /** @return array{group: CompetitionGroup, row: CompetitionStanding}|null */
+    private function blockingGroupTie(): ?array
+    {
+        $category = $this->groupStageCategory();
+
+        if ($category === null || $category->competition->status !== CompetitionStatus::Active
+            || app(CompetitionStandingOverrideService::class)->awaitsResults($category)) {
+            return null;
+        }
+
+        return app(CompetitionGroupQualificationService::class)->blockingGroupTie($category);
+    }
+
+    /** @return Collection<int, CompetitionStanding> */
+    private function groupTiedRows(): Collection
+    {
+        $tie = $this->blockingGroupTie();
+
+        return $tie === null ? collect() : app(CompetitionStandingOverrideService::class)->tiedGroupRows($tie['row'])->toBase();
+    }
+
+    /** @return Collection<int, CompetitionEntry> */
+    private function groupTiedEntries(): Collection
+    {
+        return $this->groupTiedRows()->map(fn (CompetitionStanding $row): CompetitionEntry => $row->entry);
+    }
+
     /** @return Collection<int, CompetitionEntry> */
     private function bestRankedTiedEntries(): Collection
     {
         $category = $this->groupStageCategory();
 
-        if ($category === null || $category->competition->status !== CompetitionStatus::Active) {
+        if ($category === null || $category->competition->status !== CompetitionStatus::Active
+            || app(CompetitionStandingOverrideService::class)->awaitsResults($category)) {
             return collect();
         }
 
@@ -704,7 +805,7 @@ class CompetitionLeague extends Page
         return $category === null ? null : app(CompetitionPhaseService::class)->closeBlocker($category);
     }
 
-    private function closePhasePreview(): string
+    private function closePhaseSummary(): string
     {
         $category = $this->twoPhaseCategory();
 
@@ -712,24 +813,21 @@ class CompetitionLeague extends Page
             return '';
         }
 
-        if ($category->format() === CompetitionCategoryFormat::GroupKnockout) {
-            $teams = app(CompetitionPhaseService::class)->qualifiers($category)
-                ->map(fn (array $qualifier): string => $qualifier['rank'] . '. ' . $qualifier['entry']->participantLabel()
-                    . ' (' . $qualifier['reason'] . ($qualifier['advances_directly'] ? ', lolos langsung' : '') . ')');
+        return 'Tim yang lolos ke ' . ($category->format() === CompetitionCategoryFormat::GroupKnockout ? 'knockout' : 'playoff') . ', diurutkan sesuai unggulan.';
+    }
 
-            return 'Tim yang lolos ke knockout: ' . $teams->implode(' · ') . '. Unggulan 1 bertemu lawan terlemah, dan unggulan 1 dan 2 baru bertemu di final. Dua tim dari grup yang sama dihindari bertemu di babak pertama. Setelah ini hasil grup tidak bisa dikoreksi kecuali fase grup dibuka kembali.';
+    private function closePhasePreview(): ?View
+    {
+        $category = $this->twoPhaseCategory();
+
+        if ($category === null) {
+            return null;
         }
 
-        $qualifiers = app(CompetitionPhaseService::class)->qualifiers($category)
-            ->map(function (array $qualifier): string {
-                $label = $qualifier['rank'] . '. ' . $qualifier['entry']->participantLabel();
-
-                return $qualifier['advances_directly']
-                    ? $label . ' (unggulan ' . $qualifier['rank'] . ', lolos langsung)'
-                    : $label;
-            });
-
-        return 'Tim yang lolos ke playoff: ' . $qualifiers->implode(' · ') . '. Unggulan 1 bertemu lawan terlemah, dan unggulan 1 dan 2 baru bertemu di final. Setelah ini hasil liga tidak bisa dikoreksi kecuali fase liga dibuka kembali.';
+        return view('filament.lts.components.close-phase-preview', [
+            'category' => $category,
+            'qualifiers' => app(CompetitionPhaseService::class)->qualifiers($category),
+        ]);
     }
 
     private function leagueCategoryForFinish(): ?CompetitionCategory

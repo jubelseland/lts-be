@@ -21,6 +21,7 @@ use App\Http\Controllers\LtsTenantImpersonationExitController;
 use App\Http\Controllers\LtsTenantImpersonationStartController;
 use App\Http\Controllers\MarketplaceOrderExportController;
 use App\Http\Controllers\MarketplaceProductExportController;
+use App\Http\Controllers\MatchResultEvidenceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OperatorNotificationOpenController;
 use App\Http\Controllers\OperatorPushTokenController;
@@ -102,6 +103,10 @@ Route::redirect('/lts/match-monitor', '/lts/matches');
 Route::get('/lts/player-documents/{document}/download', LtsPlayerDocumentDownloadController::class)
     ->middleware('auth:lts')
     ->name('lts.player-documents.download');
+
+Route::get('/lts/match-results/{result}/evidence', MatchResultEvidenceController::class)
+    ->middleware('auth:lts')
+    ->name('lts.match-results.evidence');
 
 Route::get('/lts/competition-payment-proofs/{payment}/download', CompetitionPaymentProofDownloadController::class)
     ->middleware('auth:lts')

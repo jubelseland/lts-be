@@ -8,6 +8,8 @@ use App\Models\CompetitionRoster;
 use App\Models\MatchResult;
 use App\Services\MatchEventScoreProjection;
 use App\Support\TenantTimezone;
+use Carbon\CarbonInterface;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -47,8 +49,17 @@ class CompetitionMatchOperationsInfolist
                         ->weight('bold')->size('lg'),
                     TextEntry::make('result_decision')->label('Cara penentuan')->state(fn (CompetitionMatch $record): string => $record->result?->decision_method->getLabel() ?? 'Belum dikonfirmasi'),
                     TextEntry::make('result_confirmed_by')->label('Dikonfirmasi oleh')->state(fn (CompetitionMatch $record): string => $record->result?->confirmedBy->name ?? '—'),
-                    TextEntry::make('result_confirmed_at')->label('Waktu konfirmasi')->state(fn (CompetitionMatch $record): ?string => $record->result?->confirmed_at?->format('d M Y H:i') ?? null)
+                    TextEntry::make('result_confirmed_at')->label('Waktu konfirmasi (WIB)')->state(fn (CompetitionMatch $record): ?CarbonInterface => $record->result?->confirmed_at)
+                        ->dateTime('d M Y H:i', TenantTimezone::DEFAULT)
                         ->placeholder('Belum dikonfirmasi'),
+                    ImageEntry::make('result_evidence')
+                        ->label('Foto bukti skor')
+                        ->state(fn (CompetitionMatch $record): ?string => filled($record->result?->evidence_path) ? route('lts.match-results.evidence', $record->result) : null)
+                        ->url(fn (?string $state): ?string => $state, shouldOpenInNewTab: true)
+                        ->imageHeight(160)
+                        ->extraImgAttributes(['alt' => 'Foto bukti skor', 'title' => 'Klik untuk melihat ukuran penuh'])
+                        ->placeholder('Tidak ada foto')
+                        ->columnSpanFull(),
                     TextEntry::make('result_projection')->label('Perbandingan event')->state(function (CompetitionMatch $record, MatchEventScoreProjection $projection): string {
                         $score = $projection->forMatch($record);
                         $official = $record->result;

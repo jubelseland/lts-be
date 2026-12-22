@@ -101,7 +101,7 @@ test('the closing blockers follow the group rules', function (): void {
     expect(gkPhaseService()->closeBlocker($unplayed))->toBe('Masih ada 1 pertandingan yang belum punya hasil resmi.')
         ->and(gkPhaseService()->closeBlocker($short->refresh()))->toBe('Jumlah tim disetujui (6) kurang dari jumlah tim lolos (7).')
         ->and(gkPhaseService()->closeBlocker($uneven))->toStartWith('Ukuran grup berbeda lebih dari 1 tim')
-        ->and(gkPhaseService()->closeBlocker($tied))->toBe('Ada tim peringkat 2 dari grup berbeda dengan nilai sama persis di garis lolos. Putuskan urutannya.')
+        ->and(gkPhaseService()->closeBlocker($tied))->toBe('A2 (Grup A) dan B2 (Grup B) nilainya sama persis, padahal jatah peringkat 2 terbaik tinggal 1. Undi dulu, lalu klik "Putuskan urutan peringkat 2 terbaik".')
         ->and(gkPhaseService()->closeBlocker($notRunning->refresh()))->toBe('Kompetisi harus sudah berjalan untuk menutup fase grup.');
 });
 
