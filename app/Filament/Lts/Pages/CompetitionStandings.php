@@ -12,6 +12,7 @@ use App\Models\CompetitionGroup;
 use App\Models\CompetitionStanding;
 use App\Models\LtsUser;
 use App\Services\CompetitionStandingOverrideService;
+use App\Support\CompetitionDrawGuide;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -172,7 +173,7 @@ class CompetitionStandings extends Page implements HasTable
                 TextColumn::make('points')->label('Poin')->sortable()->alignCenter()->badge()->color('primary')->weight(FontWeight::Bold),
                 TextColumn::make('is_tied')->label('Keterangan')->badge()
                     ->state(fn (CompetitionStanding $record): ?string => match (true) {
-                        $record->is_tied => 'Masih seri',
+                        $record->is_tied => $this->tableAwaitsResults ? null : 'Masih seri',
                         $record->decided_by_draw => 'Diundi',
                         default => null,
                     })
@@ -196,9 +197,9 @@ class CompetitionStandings extends Page implements HasTable
             ->label('Putuskan urutan')
             ->icon(Heroicon::OutlinedScale)
             ->color('warning')
-            ->visible(fn (CompetitionStanding $record): bool => $record->is_tied && $this->canDecideTie($record))
-            ->modalHeading('Urutan hasil undian')
-            ->modalDescription('Tim-tim ini punya nilai sama persis di semua kriteria. Isi urutan sesuai hasil undian yang disaksikan perwakilan tim.')
+            ->visible(fn (CompetitionStanding $record): bool => $record->is_tied && ! $this->tableAwaitsResults && $this->canDecideTie($record))
+            ->modalHeading(fn (CompetitionStanding $record): string => CompetitionDrawGuide::drawHeading($this->tiedRows($record)))
+            ->modalDescription(fn (CompetitionStanding $record): string => CompetitionDrawGuide::drawDescription($this->tiedRows($record)))
             ->modalSubmitActionLabel('Simpan urutan')
             ->fillForm(fn (CompetitionStanding $record): array => $this->tiedRows($record)
                 ->values()
@@ -207,7 +208,7 @@ class CompetitionStandings extends Page implements HasTable
             ->schema(fn (CompetitionStanding $record): array => $this->tiedRows($record)
                 ->values()
                 ->map(fn (CompetitionStanding $row, int $index): Select => Select::make('position_' . ($index + 1))
-                    ->label('Peringkat ' . ($index + 1))
+                    ->label('Peringkat ' . ($this->tiedRows($record)->min('rank') + $index))
                     ->options($this->tiedRows($record)->mapWithKeys(fn (CompetitionStanding $tied): array => [
                         (string) $tied->competition_entry_id => $tied->entry->participantLabel(),
                     ])->all())
@@ -253,6 +254,16 @@ class CompetitionStandings extends Page implements HasTable
             });
     }
 
+    /** Whether the table on screen still misses results, so level teams are not a real tie yet. */
+    #[Computed]
+    public function tableAwaitsResults(): bool
+    {
+        $category = $this->selectedCategory();
+
+        return $category !== null
+            && app(CompetitionStandingOverrideService::class)->awaitsResults($category, $this->standingsQuery()->value('competition_group_id'));
+    }
+
     private function canDecideTie(CompetitionStanding $record): bool
     {
         $actor = Filament::auth()->user();
@@ -278,7 +289,36 @@ class CompetitionStandings extends Page implements HasTable
     }
 
     /**
-     * @return array{teams: int, matches_total: int, matches_completed: int, leader: ?string, leader_points: ?int, goals: int, goals_per_match: float, tied: int}|null
+     * What still has to be drawn in every group of the selected age group, with the links to act on it.
+     *
+     * @return array{guide: array<string, mixed>, selectedGroupId: ?string, groupUrls: array<string, string>, leagueUrl: string}|null
+     */
+    #[Computed]
+    public function drawGuide(): ?array
+    {
+        $category = $this->selectedCategory();
+        $guide = $category === null ? null : app(CompetitionDrawGuide::class)->forCategory($category);
+
+        if ($guide === null) {
+            return null;
+        }
+
+        return [
+            'guide' => $guide,
+            'selectedGroupId' => $this->data['competition_group_id'] ?? null,
+            'groupUrls' => collect($guide['groups'])->mapWithKeys(fn (array $section): array => [
+                $section['id'] => self::getUrl(['filter' => [
+                    'competition_id' => (string) $category->competition_id,
+                    'competition_category_id' => (string) $category->getKey(),
+                    'competition_group_id' => $section['id'],
+                ]], panel: 'lts'),
+            ])->all(),
+            'leagueUrl' => CompetitionLeague::getUrl(['category' => $category->getKey()], panel: 'lts'),
+        ];
+    }
+
+    /**
+     * @return array{teams: int, matches_total: int, matches_completed: int, leader: ?string, leader_points: ?int, goals: int, goals_per_match: float, tied: int, awaits_results: bool}|null
      */
     #[Computed]
     public function summary(): ?array
@@ -309,7 +349,8 @@ class CompetitionStandings extends Page implements HasTable
             'leader_points' => $leader?->points,
             'goals' => $goals,
             'goals_per_match' => $playedMatches > 0 ? round($goals / $playedMatches, 1) : 0.0,
-            'tied' => $standings->where('is_tied', true)->count(),
+            'tied' => $this->tableAwaitsResults ? 0 : $standings->where('is_tied', true)->count(),
+            'awaits_results' => $this->tableAwaitsResults,
         ];
     }
 

@@ -33,6 +33,7 @@ use App\Services\CompetitionMatchService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\MatchLineupService;
 use App\Services\MatchResultService;
+use App\Services\StandingsService;
 use App\Support\CompetitionCategoryStepGuide;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
@@ -212,6 +213,16 @@ test('the league page shows the step guide for the selected category', function 
         ->test(CompetitionLeague::class)
         ->assertSee('Panduan langkah')
         ->assertSee('Tutup liga &amp; tetapkan juara', false);
+});
+
+test('league match cards and standings show the team and school names separately', function (): void {
+    [$category, $actor] = guideLeagueWithMatch(played: true);
+    app(StandingsService::class)->rebuildCategory($category);
+
+    Livewire::withQueryParams(['category' => $category->getKey()])
+        ->actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->assertSeeInOrder(['Klasemen sementara', '>Garuda U12</span>', '>Garuda</span>', 'Jadwal pertandingan', '>Garuda U12</span>', '>Garuda</span>', '>Elang U12</span>', '>Elang</span>'], false);
 });
 
 test('admin navigation uses the new page names', function (): void {

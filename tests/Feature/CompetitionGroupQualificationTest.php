@@ -142,7 +142,7 @@ test('a tie inside a group across the qualification line blocks closing', functi
 
     expect(CompetitionStanding::query()->where('competition_entry_id', $entries['A2']->getKey())->value('is_tied'))->toBeTrue()
         ->and($service->lineBlocker($category))
-        ->toBe('Ada tim dengan nilai sama persis di garis lolos Grup A (peringkat 2 dan 3). Putuskan urutannya di menu Klasemen.');
+        ->toBe('A2 dan A3 (Grup A) nilainya sama persis di peringkat 2 dan 3. Undi dulu, lalu klik "Putuskan urutan Grup A".');
 
     $row = CompetitionStanding::query()->where('competition_entry_id', $entries['A2']->getKey())->firstOrFail();
     $first = $entries['A2'];
@@ -157,7 +157,7 @@ test('a tie between groups at the best ranked line blocks until it is decided', 
     $service = qualService();
 
     expect($service->lineBlocker($category))
-        ->toBe('Ada tim peringkat 2 dari grup berbeda dengan nilai sama persis di garis lolos. Putuskan urutannya.')
+        ->toBe('A2 (Grup A) dan B2 (Grup B) nilainya sama persis, padahal jatah peringkat 2 terbaik tinggal 1. Undi dulu, lalu klik "Putuskan urutan peringkat 2 terbaik".')
         ->and($service->tiedAtBestRankedLine($category)->map(fn (CompetitionEntry $entry): string => $entry->display_name)->sort()->values()->all())
         ->toBe(['A2', 'B2']);
 

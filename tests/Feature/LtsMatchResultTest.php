@@ -27,6 +27,8 @@ use App\Services\MatchResultService;
 use App\Services\PlayerStatisticsService;
 use App\Support\LtsPermissionCatalog;
 use Filament\Facades\Filament;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -417,6 +419,53 @@ it('opens the result review form with provisional event score defaults and condi
         ->assertHasNoActionErrors();
 
     expect(MatchResult::query()->where('competition_match_id', $match->getKey())->value('home_score'))->toBe(1);
+});
+
+it('shows the score evidence photo and the confirmation time in WIB on the match page', function (): void {
+    Storage::fake('lts-private');
+    Storage::disk('lts-private')->put('competition-match-evidence/score.webp', 'image');
+    [$match, $actor] = task14AwaitingFixture();
+    $actor->roles()->first()->permissions()->attach(LtsPermission::query()->where('key', 'matches.view')->value('id'));
+    $this->travelTo(Carbon::parse('2026-12-22 09:45:00', 'UTC'));
+    $results = app(MatchResultService::class);
+    $result = $results->saveDraft($match, [
+        'home_score' => 0,
+        'away_score' => 0,
+        'decision_method' => 'regular_time',
+        'evidence_path' => 'competition-match-evidence/score.webp',
+    ], $actor);
+    $results->confirm($result, $actor);
+    $url = route('lts.match-results.evidence', $result);
+
+    $this->actingAs($actor, 'lts')
+        ->get('/lts/matches/' . $match->getKey() . '/operations')
+        ->assertOk()
+        ->assertSee('Foto bukti skor')
+        ->assertSee($url, false)
+        ->assertSee('Waktu konfirmasi (WIB)')
+        ->assertSee('22 Des 2026 16:45');
+
+    $this->actingAs($actor, 'lts')->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+});
+
+it('keeps the score evidence photo private', function (): void {
+    Storage::fake('lts-private');
+    Storage::disk('lts-private')->put('competition-match-evidence/score.webp', 'image');
+    [$match, $actor] = task14AwaitingFixture();
+    $result = app(MatchResultService::class)->saveDraft($match, [
+        'home_score' => 0,
+        'away_score' => 0,
+        'decision_method' => 'regular_time',
+        'evidence_path' => 'competition-match-evidence/score.webp',
+    ], $actor);
+    $url = route('lts.match-results.evidence', $result);
+
+    $this->get($url)->assertRedirect();
+    $this->actingAs(LtsUser::factory()->create(), 'lts')->get($url)->assertForbidden();
+
+    Storage::disk('lts-private')->delete('competition-match-evidence/score.webp');
+
+    $this->actingAs($actor, 'lts')->get($url)->assertNotFound();
 });
 
 it('prevents direct edits and hard deletion of a confirmed result', function (): void {

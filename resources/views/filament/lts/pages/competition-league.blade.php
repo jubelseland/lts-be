@@ -83,11 +83,13 @@
                     @foreach ([
                         $this->closePhaseAction,
                         $this->reopenPhaseAction,
+                        $this->decideGroupTieAction,
                         $this->decideBestRankedAction,
                         $this->clearBestRankedDecisionAction,
                         $this->finishLeagueAction,
                         $this->finishLeagueManuallyAction,
                         $this->reopenLeagueAction,
+                        $this->viewStandingsAction,
                     ] as $headerAction)
                         @if ($headerAction->isVisible())
                             {{ $headerAction }}
