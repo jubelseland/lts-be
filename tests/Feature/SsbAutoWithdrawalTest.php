@@ -435,7 +435,6 @@ it('saves the global automatic withdrawal rules', function (): void {
     Livewire::test(PaymentFeeConfiguration::class)
         ->assertFormSet(['withdrawal.auto_withdrawal_enabled' => false, 'withdrawal.auto_withdrawal_interval_days' => 7])
         ->assertSee('Jarak penarikan otomatis (hari)')
-        ->assertSee('03:00 WIB')
         ->assertSee('SSB yang penarikan otomatisnya nonaktif tidak bisa mengajukan penarikan.')
         ->fillForm(['withdrawal.auto_withdrawal_enabled' => true, 'withdrawal.auto_withdrawal_interval_days' => 14])
         ->call('save')
@@ -553,13 +552,89 @@ it('refuses a forged call to the hidden withdrawal action', function (): void {
         ->and(SsbWithdrawal::query()->count())->toBe(0);
 });
 
-it('runs every day at 03:00 Western Indonesia Time without overlapping', function (): void {
-    $events = collect(Schedule::events())
-        ->filter(fn (object $event): bool => str_contains((string) $event->command, 'ssb-withdrawals:process-auto'))
+/** The scheduled run as Laravel decides it: the cron expression and the configured time must both agree. */
+function awScheduleRuns(string $jakartaTime): bool
+{
+    awTravel($jakartaTime);
+    $event = collect(Schedule::events())->sole(fn (object $event): bool => str_contains((string) $event->command, 'ssb-withdrawals:process-auto'));
+
+    return $event->isDue(app()) && $event->filtersPass(app());
+}
+
+it('is scheduled in Western Indonesia Time without overlapping', function (): void {
+    $event = collect(Schedule::events())->sole(fn (object $event): bool => str_contains((string) $event->command, 'ssb-withdrawals:process-auto'));
+
+    expect($event->timezone)->toBe('Asia/Jakarta')
+        ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('runs once a day at 03:00 Western Indonesia Time unless configured otherwise', function (?string $time, string $expected): void {
+    if ($time !== null) {
+        $this->rules->updateGlobalAutoRules(true, 7, $time);
+    }
+
+    $runs = collect(range(0, 24 * 60 - 1))
+        ->map(fn (int $minute): string => sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60))
+        ->filter(fn (string $minute): bool => awScheduleRuns('2026-12-10 ' . $minute . ':20'))
         ->values();
 
-    expect($events)->toHaveCount(1)
-        ->and($events[0]->expression)->toBe('0 3 * * *')
-        ->and($events[0]->timezone)->toBe('Asia/Jakarta')
-        ->and($events[0]->withoutOverlapping)->toBeTrue();
+    expect($runs->all())->toBe([$expected]);
+})->with([
+    'default' => [null, '03:00'],
+    'morning' => ['08:00', '08:00'],
+    'quarter past midnight, still the previous day in UTC' => ['00:15', '00:15'],
+    'last quarter of the day' => ['23:45', '23:45'],
+]);
+
+it('still runs when the scheduler reaches it a few minutes late', function (): void {
+    $this->rules->updateGlobalAutoRules(true, 7, '08:00');
+    $service = app(SsbAutoWithdrawalService::class);
+
+    awTravel('2026-12-10 08:14:59');
+    expect($service->isRunTime())->toBeTrue();
+
+    awTravel('2026-12-10 08:15:00');
+    expect($service->isRunTime())->toBeFalse();
+
+    awTravel('2026-12-10 07:59:59');
+    expect($service->isRunTime())->toBeFalse();
+});
+
+it('does not request twice when the time is moved later on the same day', function (): void {
+    $this->rules->updateGlobalAutoRules(true, 1, '03:00');
+    $wallet = awFund($this->tenant);
+    awTravel('2026-12-02 03:00:00');
+    awRun();
+    $this->rules->markPaid(PlatformUser::factory()->create(), SsbWithdrawal::query()->sole(), awProof());
+    $wallet->refresh()->update(['balance_amount' => 200_000]);
+    $this->rules->updateGlobalAutoRules(true, 1, '20:00');
+    awTravel('2026-12-02 20:00:00');
+
+    expect(awRun()['skipped']['not_due'])->toBe(1);
+
+    awTravel('2026-12-03 20:00:00');
+    expect(awRun()['created'])->toBe(1);
+});
+
+it('lets Platform choose the time and refuses one the scheduler cannot hit', function (): void {
+    awUsePlatformPanel();
+
+    Livewire::test(PaymentFeeConfiguration::class)
+        ->assertFormSet(['withdrawal.auto_withdrawal_time' => '03:00'])
+        ->assertSee('Jam penarikan otomatis (WIB)')
+        ->fillForm(['withdrawal.auto_withdrawal_time' => '08:30'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->rules->autoWithdrawalTime())->toBe('08:30');
+
+    foreach (['08:07', '24:00', null] as $invalid) {
+        Livewire::test(PaymentFeeConfiguration::class)
+            ->assertFormSet(['withdrawal.auto_withdrawal_time' => '08:30'])
+            ->fillForm(['withdrawal.auto_withdrawal_time' => $invalid])
+            ->call('save')
+            ->assertHasFormErrors(['withdrawal.auto_withdrawal_time']);
+    }
+
+    expect($this->rules->autoWithdrawalTime())->toBe('08:30');
 });

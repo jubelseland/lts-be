@@ -29,6 +29,11 @@ final class SsbWithdrawalService
 
     public const int MAX_AUTO_INTERVAL_DAYS = 365;
 
+    public const string DEFAULT_AUTO_TIME = '03:00';
+
+    /** The scheduler checks the clock this often, so only times on this step can be chosen. */
+    public const int AUTO_TIME_STEP_MINUTES = 15;
+
     public function __construct(
         private readonly SsbWalletLedger $wallets,
         private readonly NotificationService $notifications,
@@ -116,11 +121,23 @@ final class SsbWithdrawalService
             ?? self::DEFAULT_AUTO_INTERVAL_DAYS, 1);
     }
 
-    public function updateGlobalAutoRules(bool $enabled, int $intervalDays): void
+    /**
+     * The daily run time in Western Indonesia Time (HH:MM), the same for every SSB.
+     */
+    public function autoWithdrawalTime(): string
+    {
+        return PlatformSetting::current()?->auto_withdrawal_time ?? self::DEFAULT_AUTO_TIME;
+    }
+
+    /**
+     * Saves the global automatic withdrawal rules; the run time stays as it is when none is given.
+     */
+    public function updateGlobalAutoRules(bool $enabled, int $intervalDays, ?string $time = null): void
     {
         PlatformSetting::query()->whereKey(1)->update([
             'auto_withdrawal_enabled' => $enabled,
             'auto_withdrawal_interval_days' => $intervalDays,
+            ...($time === null ? [] : ['auto_withdrawal_time' => $time]),
         ]);
     }
 

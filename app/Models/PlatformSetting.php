@@ -11,7 +11,7 @@ class PlatformSetting extends Model
 {
     protected $table = 'platform_settings';
 
-    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled', 'min_withdrawal_amount', 'reserve_amount', 'auto_withdrawal_enabled', 'auto_withdrawal_interval_days', 'subscription_reminder_days', 'subscription_grace_days'];
+    protected $fillable = ['deployment_mode', 'version', 'btn_provider_enabled', 'min_withdrawal_amount', 'reserve_amount', 'auto_withdrawal_enabled', 'auto_withdrawal_interval_days', 'auto_withdrawal_time', 'subscription_reminder_days', 'subscription_grace_days'];
 
     protected function casts(): array
     {

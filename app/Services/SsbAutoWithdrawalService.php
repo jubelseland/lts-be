@@ -42,6 +42,17 @@ final class SsbAutoWithdrawalService
     public function __construct(private readonly SsbWithdrawalService $withdrawals) {}
 
     /**
+     * Whether the current quarter of an hour is the configured one. Matching the quarter instead of the exact minute
+     * keeps the daily run when the scheduler starts a little late.
+     */
+    public function isRunTime(): bool
+    {
+        $now = now(TenantTimezone::DEFAULT);
+
+        return $now->setMinute($now->minute - $now->minute % SsbWithdrawalService::AUTO_TIME_STEP_MINUTES)->format('H:i') === $this->withdrawals->autoWithdrawalTime();
+    }
+
+    /**
      * Goes through every wallet holding money. One failing SSB is reported and never stops the others.
      *
      * @return array{scanned: int, created: int, errors: int, skipped: array<string, int>}

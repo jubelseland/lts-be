@@ -385,6 +385,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 app(SsbWithdrawalService::class)->updateGlobalAutoRules(
                     (bool) ($state['withdrawal']['auto_withdrawal_enabled'] ?? false),
                     (int) ($state['withdrawal']['auto_withdrawal_interval_days'] ?? SsbWithdrawalService::DEFAULT_AUTO_INTERVAL_DAYS),
+                    (string) ($state['withdrawal']['auto_withdrawal_time'] ?? SsbWithdrawalService::DEFAULT_AUTO_TIME),
                 );
             });
         });
@@ -488,17 +489,24 @@ class PaymentFeeConfiguration extends Page implements HasTable
     }
 
     /**
-     * @return array<int, Toggle|Callout|TextInput>
+     * @return array<int, Toggle|Callout|Select|TextInput>
      */
     protected static function globalAutoWithdrawalFields(): array
     {
         return [
             Toggle::make('auto_withdrawal_enabled')
                 ->label('Penarikan otomatis')
-                ->helperText('Sistem memeriksa setiap hari jam 03:00 WIB dan mengajukan seluruh saldo yang dapat ditarik ke rekening utama SSB. Transfer tetap diproses manual oleh Platform.'),
+                ->helperText('Sistem memeriksa setiap hari pada jam yang diatur di bawah dan mengajukan seluruh saldo yang dapat ditarik ke rekening utama SSB. Transfer tetap diproses manual oleh Platform.'),
             Callout::make('Tombol penarikan di dashboard SSB disembunyikan')
                 ->description('SSB yang penarikan otomatisnya nonaktif tidak bisa mengajukan penarikan.')
                 ->warning(),
+            Select::make('auto_withdrawal_time')
+                ->label('Jam penarikan otomatis (WIB)')
+                ->options(static::autoWithdrawalTimeOptions())
+                ->searchable()
+                ->selectablePlaceholder(false)
+                ->required()
+                ->helperText('Berlaku untuk semua SSB. Notifikasi ke SSB dan Platform dikirim sekitar jam ini.'),
             static::autoWithdrawalIntervalInput()
                 ->helperText('Dihitung per hari kalender WIB sejak penarikan terakhir. Juga dipakai SSB yang diaktifkan khusus tanpa jarak sendiri.')
                 ->required(),
@@ -530,6 +538,17 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 ->helperText(fn (): string => 'Dihitung per hari kalender WIB sejak penarikan terakhir. Kosong = memakai global (' . $service->autoWithdrawalIntervalDays() . ' hari).')
                 ->visible(fn (Get $get): bool => $get('auto_withdrawal_mode') === self::AUTO_ON),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function autoWithdrawalTimeOptions(): array
+    {
+        return collect(range(0, 24 * 60 - 1, SsbWithdrawalService::AUTO_TIME_STEP_MINUTES))
+            ->map(fn (int $minutes): string => sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60))
+            ->mapWithKeys(fn (string $time): array => [$time => $time . ' WIB'])
+            ->all();
     }
 
     protected static function autoWithdrawalIntervalInput(): TextInput
@@ -641,6 +660,7 @@ class PaymentFeeConfiguration extends Page implements HasTable
                 'reserve_amount' => app(SsbWithdrawalService::class)->globalReserveAmount(),
                 'auto_withdrawal_enabled' => app(SsbWithdrawalService::class)->autoWithdrawalEnabled(),
                 'auto_withdrawal_interval_days' => app(SsbWithdrawalService::class)->autoWithdrawalIntervalDays(),
+                'auto_withdrawal_time' => app(SsbWithdrawalService::class)->autoWithdrawalTime(),
             ],
             'sim_student_bill' => PaymentFeePurpose::StudentBill->sampleAmount(),
             'sim_competition' => PaymentFeePurpose::Competition->sampleAmount(),
