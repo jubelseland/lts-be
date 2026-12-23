@@ -72,7 +72,7 @@ class SsbPayoutAccountResource extends TenantResource
                 ->maxLength(40),
             Toggle::make('is_default')
                 ->label('Jadikan rekening utama')
-                ->helperText('Rekening utama dipilih otomatis saat menarik saldo.')
+                ->helperText('Penarikan otomatis dikirim ke rekening utama. Jika diaktifkan, rekening ini menggantikan rekening utama yang sekarang.')
                 ->visible($canChooseDefault),
         ];
     }
@@ -135,7 +135,7 @@ class SsbPayoutAccountResource extends TenantResource
                     })),
             ])
             ->emptyStateHeading('Belum ada rekening pencairan')
-            ->emptyStateDescription('Tambahkan rekening bank SSB untuk menerima pencairan saldo dompet.');
+            ->emptyStateDescription('Wajib diisi. Saldo dompet tidak bisa ditarik sebelum rekening bank SSB ditambahkan.');
     }
 
     /**

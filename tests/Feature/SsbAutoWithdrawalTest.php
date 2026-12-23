@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\App\Resources\SsbPayoutAccounts\Pages\ManageSsbPayoutAccounts;
+use App\Filament\App\Resources\SsbPayoutAccounts\SsbPayoutAccountResource;
 use App\Filament\App\Resources\SsbWalletEntries\Pages\ListSsbWalletEntries;
 use App\Filament\Platform\Pages\PaymentFeeConfiguration;
 use App\Filament\Platform\Resources\SsbWithdrawals\Pages\ListSsbWithdrawals;
@@ -532,12 +534,75 @@ it('hides the withdrawal button on Dompet Digital but keeps accounts and cancell
         ->assertSeeHtml('is-account-only')
         ->assertActionVisible('managePayoutAccounts')
         ->assertSee('Rekening Pencairan')
-        ->assertSee('Penarikan diajukan otomatis oleh sistem sesuai pengaturan Platform.')
+        ->assertSee('Penarikan saldo dilakukan setiap hari.')
+        ->assertDontSee('Ketentuan penarikan')
+        ->assertDontSee('Rekening pencairan wajib diisi')
         ->assertDontSee('Saldo tersedia untuk diajukan sebagai penarikan.')
         ->callAction(TestAction::make('cancel')->table($entry))
         ->assertNotified('Penarikan dibatalkan');
 
     expect($wallet->refresh()->balance_amount)->toBe(500_000);
+});
+
+it('tells the SSB how often its money is withdrawn', function (bool $enabled, int $days, string $note): void {
+    $this->rules->updateGlobalAutoRules(false, 30);
+    $this->rules->updateTenantAutoRules($this->tenant, $enabled, $days);
+    awFund($this->tenant);
+    awUseSsbPanel(awAdmin($this->tenant));
+
+    Livewire::test(ListSsbWalletEntries::class)->assertSee($note);
+})->with([
+    'daily' => [true, 1, 'Penarikan saldo dilakukan setiap hari.'],
+    'weekly' => [true, 7, 'Penarikan saldo dilakukan setiap 7 hari.'],
+    'off' => [false, 1, 'Penarikan saldo sedang tidak aktif.'],
+]);
+
+it('warns on the wallet card until a payout account is filled in, and leads to its form', function (): void {
+    $this->rules->updateGlobalAutoRules(true, 1);
+    awFund($this->tenant, withAccount: false);
+    awUseSsbPanel(awAdmin($this->tenant));
+    $formUrl = SsbPayoutAccountResource::getUrl('index', ['action' => 'createAccount']);
+
+    Livewire::test(ListSsbWalletEntries::class)
+        ->assertSee('Rekening pencairan wajib diisi')
+        ->assertSee('Isi Rekening Pencairan')
+        ->assertSeeHtml($formUrl)
+        ->assertDontSee('Penarikan saldo dilakukan setiap hari.');
+
+    $this->get($formUrl)->assertOk()->assertSee('Saldo dompet tidak bisa ditarik sebelum rekening bank SSB ditambahkan.');
+
+    Livewire::withQueryParams(['action' => 'createAccount'])
+        ->test(ManageSsbPayoutAccounts::class)
+        ->assertActionVisible('createAccount')
+        ->assertSet('defaultAction', 'createAccount')
+        ->callAction('createAccount', ['bank_name' => 'Bank Mandiri', 'account_number' => '99887766', 'account_holder_name' => 'SSB Satu', 'is_default' => false])
+        ->assertNotified('Rekening pencairan ditambahkan');
+
+    Livewire::test(ListSsbWalletEntries::class)
+        ->assertDontSee('Rekening pencairan wajib diisi')
+        ->assertDontSee('Isi Rekening Pencairan')
+        ->assertSee('Penarikan saldo dilakukan setiap hari.');
+});
+
+it('offers the primary account choice only once there is an account to replace', function (): void {
+    SsbPayoutAccount::factory()->create(['is_default' => true]);
+    awUseSsbPanel(awAdmin($this->tenant));
+
+    Livewire::test(ManageSsbPayoutAccounts::class)
+        ->mountAction('createAccount')
+        ->assertFormFieldHidden('is_default')
+        ->fillForm(['bank_name' => 'Bank Mandiri', 'account_number' => '99887766', 'account_holder_name' => 'SSB Satu'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->mountAction('createAccount')
+        ->assertFormFieldVisible('is_default')
+        ->assertMountedActionModalSee('Jika diaktifkan, rekening ini menggantikan rekening utama yang sekarang.')
+        ->fillForm(['bank_name' => 'Bank Negara Indonesia (BNI)', 'account_number' => '11223344', 'account_holder_name' => 'SSB Dua', 'is_default' => true])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect(SsbPayoutAccount::query()->where('tenant_id', $this->tenant->id)->orderBy('account_number')->pluck('is_default', 'account_number')->all())
+        ->toBe(['11223344' => true, '99887766' => false]);
 });
 
 it('refuses a forged call to the hidden withdrawal action', function (): void {

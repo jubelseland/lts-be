@@ -83,6 +83,7 @@ class ListSsbWalletEntries extends ListRecords
             'summary' => $overview->summary($tenantId, TenantTimezone::forUser($user)),
             'transactions' => $overview->recentEntries($tenantId),
             'payoutAccountCards' => $overview->accountCards($tenantId),
+            'withdrawalNote' => $overview->withdrawalNote($user instanceof User ? $user->tenant : null),
             'feePolicy' => $overview->feePolicySummary($tenantId),
             'ssbName' => $user instanceof User ? ($user->tenant?->name ?? 'SSB') : 'SSB',
             'walletActions' => collect($this->getCachedHeaderActions())->keyBy(fn ($action): string => $action->getName()),

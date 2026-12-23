@@ -2,6 +2,11 @@
     $selectedPayoutAccount = $payoutAccountCards[0] ?? null;
     $withdrawAction = $canManage && $walletActions->get('requestWithdrawal')?->isVisible() ? $walletActions->get('requestWithdrawal') : null;
     $accountAction = $canManage && $walletActions->get('managePayoutAccounts')?->isVisible() ? $walletActions->get('managePayoutAccounts') : null;
+
+    if ($accountAction && ! $selectedPayoutAccount) {
+        $accountAction->label('Isi Rekening Pencairan')->color('gray')->tooltip(null)->url(\App\Filament\App\Resources\SsbPayoutAccounts\SsbPayoutAccountResource::getUrl('index', ['action' => 'createAccount']));
+    }
+
     $rupiah = fn (int $amount): string => 'Rp ' . number_format($amount, 0, ',', '.');
 @endphp
 
@@ -195,13 +200,20 @@
                             <span>Dalam proses <b x-data="countUp({{ (int) $summary['pending'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['pending']) }}</b></span>
                         </div>
                         <strong class="ssb-wallet__pocket-amount" x-data="countUp({{ (int) $summary['withdrawable'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['withdrawable']) }}</strong>
-                        <span class="ssb-wallet__pocket-note">Penarikan diajukan otomatis oleh sistem sesuai pengaturan Platform. Pastikan rekening pencairan sudah diisi.</span>
+                        @if ($selectedPayoutAccount)
+                            <span class="ssb-wallet__pocket-note">{{ $withdrawalNote }}</span>
+                        @else
+                            <div class="ssb-wallet__pocket-alert" role="alert">
+                                <x-filament::icon icon="heroicon-o-exclamation-triangle" />
+                                <span><strong>Rekening pencairan wajib diisi</strong>Saldo tidak bisa ditarik sebelum rekening diisi.</span>
+                            </div>
+                        @endif
                         <div class="ssb-wallet__pocket-reserved">
                             <span>Saldo mengendap</span>
                             <b x-data="countUp({{ (int) $summary['reserved'] }})" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(value)">{{ $rupiah($summary['reserved']) }}</b>
                         </div>
                         @if ($withdrawAction || $accountAction)
-                            <div @class(['ssb-wallet__pocket-actions', 'is-account-only' => ! $withdrawAction])>
+                            <div @class(['ssb-wallet__pocket-actions', 'is-account-only' => ! $withdrawAction, 'is-account-missing' => ! $selectedPayoutAccount])>
                                 @if ($withdrawAction)
                                     <div class="ssb-wallet__pocket-action ssb-wallet__pocket-action--topup">
                                         <x-filament::actions :actions="[$withdrawAction]" />
@@ -226,23 +238,9 @@
                         </div>
                         <div class="ssb-wallet__account-empty" x-show="!selectedAccount" x-cloak>
                             <strong>Belum ada rekening pencairan</strong>
-                            <span>Tambahkan rekening di menu Rekening Pencairan agar penarikan dapat diajukan.</span>
+                            <span>Wajib diisi. Saldo tidak bisa ditarik sebelum rekening diisi.</span>
                         </div>
                     </section>
-                </div>
-            </div>
-
-            <div class="ssb-wallet__quick-actions">
-                <div class="ssb-wallet__quick-heading">
-                    <span class="ssb-wallet__quick-icon"><x-filament::icon icon="heroicon-o-banknotes" /></span>
-                    <span><strong>Ketentuan penarikan</strong><small>Diproses oleh Platform ke rekening pencairan</small></span>
-                </div>
-                <div class="ssb-wallet__quick-balance">
-                    <span class="ssb-wallet__quick-balance-copy">
-                        <small>Minimal penarikan</small>
-                        <strong>{{ $rupiah($summary['minimum']) }}</strong>
-                        <small>Saldo mengendap {{ $rupiah($summary['reserved']) }} tetap di dompet. Satu permintaan aktif dalam satu waktu.</small>
-                    </span>
                 </div>
             </div>
 
