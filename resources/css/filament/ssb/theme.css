@@ -6950,13 +6950,20 @@
     flex: none;
 }
 
+.ssb-wallet__pocket-actions.is-account-only .ssb-wallet__pocket-action--account {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+}
+
 .ssb-wallet__pocket-action--topup .fi-ac,
 .ssb-wallet__pocket-action--account .fi-ac {
     display: flex;
     width: 100%;
 }
 
-.ssb-wallet__pocket-action--topup .fi-btn {
+.ssb-wallet__pocket-action--topup .fi-btn,
+.ssb-wallet__pocket-action--account .fi-btn {
     flex: 1;
     width: 100%;
     min-height: 2.75rem;
@@ -6970,7 +6977,8 @@
 }
 
 .ssb-wallet__pocket-action--topup .fi-btn svg,
-.ssb-wallet__pocket-action--topup .fi-btn .fi-btn-icon {
+.ssb-wallet__pocket-action--topup .fi-btn .fi-btn-icon,
+.ssb-wallet__pocket-action--account .fi-btn svg {
     color: white !important;
 }
 

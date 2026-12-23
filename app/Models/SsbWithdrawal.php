@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $ssb_wallet_id
  * @property int $amount
  * @property string $status
+ * @property string $source
  * @property string $bank_name
  * @property string $account_number
  * @property string $account_holder_name
@@ -34,8 +35,12 @@ class SsbWithdrawal extends Model
 
     public const string STATUS_CANCELLED = 'cancelled';
 
+    public const string SOURCE_MANUAL = 'manual';
+
+    public const string SOURCE_AUTO = 'auto';
+
     protected $fillable = [
-        'tenant_id', 'ssb_wallet_id', 'amount', 'status', 'bank_name', 'account_number', 'account_holder_name',
+        'tenant_id', 'ssb_wallet_id', 'amount', 'status', 'source', 'bank_name', 'account_number', 'account_holder_name',
         'requested_by_user_id', 'reviewed_by_platform_user_id', 'reviewed_at', 'paid_at', 'transfer_reference',
         'transfer_proof_path', 'transfer_proof_original_name', 'transfer_proof_mime_type', 'transfer_proof_file_size',
         'rejection_reason', 'notes',
@@ -80,9 +85,19 @@ class SsbWithdrawal extends Model
         };
     }
 
+    public static function sourceLabel(string $source): string
+    {
+        return $source === self::SOURCE_AUTO ? 'Otomatis' : 'Manual';
+    }
+
     public function isRequested(): bool
     {
         return $this->status === self::STATUS_REQUESTED;
+    }
+
+    public function isAutomatic(): bool
+    {
+        return $this->source === self::SOURCE_AUTO;
     }
 
     public function maskedAccountNumber(): string
