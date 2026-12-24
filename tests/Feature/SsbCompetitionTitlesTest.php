@@ -73,6 +73,29 @@ it('lists only the finished podium places of this SSB', function (): void {
         ->assertDontSee('Piala Batal');
 });
 
+it('sums every title in the trophy cabinet and counts each podium place', function (): void {
+    $first = titlesCategory('Piala Nusantara', 'U12');
+    titlesPodium($first, [
+        'champion_entry_id' => titlesEntry($first, $this->tenant, 'Garuda Emas')->getKey(),
+        'third_place_entry_id' => titlesEntry($first, $this->tenant, 'Garuda Muda')->getKey(),
+        'finished_at' => now(),
+    ]);
+
+    $second = titlesCategory('Piala Garuda', 'U14');
+    titlesPodium($second, [
+        'champion_entry_id' => titlesEntry($second, $this->tenant, 'Garuda Juara')->getKey(),
+        'finished_at' => now(),
+    ]);
+
+    Livewire::test(CompetitionTitles::class)
+        ->assertSeeInOrder(['Lemari Piala', '3', 'gelar juara', 'di 2 kompetisi'])
+        ->assertSeeHtml('data-place-count="1">2<')
+        ->assertSeeHtml('data-place-count="2">0<')
+        ->assertSeeHtml('data-place-count="3">1<')
+        ->assertSee('2 gelar diraih')
+        ->assertSee('1 gelar diraih');
+});
+
 it('removes a title once the age group result is reopened', function (): void {
     $category = titlesCategory('Piala Nusantara', 'U12');
     titlesPodium($category, [
