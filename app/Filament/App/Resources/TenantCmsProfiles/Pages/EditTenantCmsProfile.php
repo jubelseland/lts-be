@@ -156,6 +156,10 @@ class EditTenantCmsProfile extends EditRecord
             } elseif (array_key_exists($field, $numberRanges)) {
                 [$minimum, $maximum] = $numberRanges[$field];
 
+                if (is_string($state) && in_array($field, ['registration_fee', 'monthly_tuition'], true)) {
+                    $state = str_replace('.', '', $state);
+                }
+
                 if (blank($state)) {
                     $attributes[$field] = null;
                 } elseif (filter_var($state, FILTER_VALIDATE_INT, ['options' => ['min_range' => $minimum, 'max_range' => $maximum]]) !== false) {

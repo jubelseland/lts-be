@@ -1,4 +1,5 @@
 const pickerSelector = '[data-google-map-picker]'
+const initializedPickers = new WeakSet()
 
 let googleMapsPromise = null
 
@@ -78,12 +79,6 @@ const updateAddressFields = (element, place) => {
 }
 
 const initializePicker = (element) => {
-    if (element.dataset.mapInitialized === 'true') {
-        return
-    }
-
-    element.dataset.mapInitialized = 'true'
-
     const apiKey = element.dataset.apiKey
     const status = element.querySelector('[data-google-map-status]')
     const currentLocationButton = element.querySelector('[data-google-map-current]')
@@ -247,6 +242,20 @@ const initializePicker = (element) => {
                 })
             }
 
+            new MutationObserver(() => {
+                const nextLatitude = numberFromDataset(element.dataset.latitude, null)
+                const nextLongitude = numberFromDataset(element.dataset.longitude, null)
+
+                if (nextLatitude === null || nextLongitude === null) {
+                    return
+                }
+
+                const position = { lat: nextLatitude, lng: nextLongitude }
+
+                marker.setPosition(position)
+                map.panTo(position)
+            }).observe(element, { attributeFilter: ['data-latitude', 'data-longitude'] })
+
             if (status) {
                 status.textContent = 'Klik peta atau geser marker untuk memperbarui titik lokasi.'
             }
@@ -258,14 +267,30 @@ const initializePicker = (element) => {
         })
 }
 
+/**
+ * Peta di dalam tab yang masih tersembunyi berukuran 0x0, jadi pembuatannya ditunda sampai terlihat.
+ */
+const visibilityObserver = new IntersectionObserver((entries) => {
+    entries
+        .filter((entry) => entry.isIntersecting)
+        .forEach(({ target }) => {
+            visibilityObserver.unobserve(target)
+            initializePicker(target)
+        })
+}, { rootMargin: '200px' })
+
 const initializePickers = () => {
-    document.querySelectorAll(pickerSelector).forEach(initializePicker)
+    document.querySelectorAll(pickerSelector).forEach((element) => {
+        if (initializedPickers.has(element)) {
+            return
+        }
+
+        initializedPickers.add(element)
+        visibilityObserver.observe(element)
+    })
 }
 
-document.addEventListener('DOMContentLoaded', initializePickers)
 document.addEventListener('livewire:navigated', initializePickers)
-document.addEventListener('livewire:initialized', () => {
-    window.Livewire.hook('morph.updated', initializePickers)
-})
+document.addEventListener('ssb-google-map-picker-added', initializePickers)
 
 initializePickers()
