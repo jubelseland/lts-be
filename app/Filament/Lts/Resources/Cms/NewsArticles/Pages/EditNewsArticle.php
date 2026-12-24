@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Cms\NewsArticles\Pages;
 
 use App\Enums\CmsPublicationStatus;
+use App\Filament\Lts\Resources\Cms\Concerns\AutosavesRichEditorUploads;
 use App\Filament\Lts\Resources\Cms\NewsArticles\NewsArticleResource;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
@@ -17,15 +18,17 @@ use Illuminate\Validation\ValidationException;
 
 class EditNewsArticle extends EditRecord
 {
+    use AutosavesRichEditorUploads;
+
     protected static string $resource = NewsArticleResource::class;
 
     public function updated(string $propertyName, mixed $value): void
     {
-        if (! str_starts_with($propertyName, 'data.') || ! $this->record instanceof NewsArticle) {
+        if (! str_starts_with($propertyName, 'data.') || ! $this->record instanceof NewsArticle || $this->record->status !== CmsPublicationStatus::Draft) {
             return;
         }
 
-        $article = app(NewsArticleDraftAutosaver::class)->save($this->data ?? [], $this->cmsActor(), $this->record);
+        $article = app(NewsArticleDraftAutosaver::class)->save($this->autosaveState(), $this->cmsActor(), $this->record);
 
         if ($article === null) {
             return;

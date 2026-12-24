@@ -3,6 +3,7 @@
 namespace App\Filament\Lts\Resources\Cms\Pages\Pages;
 
 use App\Enums\CmsPublicationStatus;
+use App\Filament\Lts\Resources\Cms\Concerns\AutosavesRichEditorUploads;
 use App\Filament\Lts\Resources\Cms\Pages\PageResource;
 use App\Models\LtsUser;
 use App\Models\Page;
@@ -14,15 +15,17 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditPage extends EditRecord
 {
+    use AutosavesRichEditorUploads;
+
     protected static string $resource = PageResource::class;
 
     public function updated(string $propertyName, mixed $value): void
     {
-        if (! str_starts_with($propertyName, 'data.') || ! $this->record instanceof Page) {
+        if (! str_starts_with($propertyName, 'data.') || ! $this->record instanceof Page || $this->record->status !== CmsPublicationStatus::Draft) {
             return;
         }
 
-        $page = app(PageDraftAutosaver::class)->save($this->data ?? [], $this->record);
+        $page = app(PageDraftAutosaver::class)->save($this->autosaveState(), $this->record);
 
         if ($page === null) {
             return;
