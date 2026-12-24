@@ -277,6 +277,15 @@ test('dashboard activity renders rich notification content as plain text', funct
         ->not->toContain('<h2>');
 });
 
+test('an open image editor sits above the sidebar like a modal', function (): void {
+    $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
+    $openEditor = ':is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-fo-file-upload-editor:not([x-cloak]):not([style*="display: none"]))';
+
+    expect($theme)
+        ->toMatch('/' . preg_quote($openEditor . ' .fi-main-ctn', '/') . '\s*\{\s*z-index: 31;/')
+        ->toContain($openEditor . ' .fi-main-sidebar');
+});
+
 test('modal state suppresses the active sidebar emphasis', function (): void {
     $theme = file_get_contents(base_path('resources/css/filament/ssb/theme.css'));
 

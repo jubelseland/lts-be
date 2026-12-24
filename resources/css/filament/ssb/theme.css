@@ -2419,6 +2419,15 @@
         z-index: 31;
     }
 
+    /* The image editor is not a modal, but it opens full screen from inside the page, so it needs the same lift. */
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-fo-file-upload-editor:not([x-cloak]):not([style*="display: none"])) .fi-main-ctn {
+        z-index: 31;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-fo-file-upload-editor:not([x-cloak]):not([style*="display: none"])) .fi-main-sidebar {
+        pointer-events: none;
+    }
+
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
         border-color: transparent;
         background-color: transparent;
