@@ -69,6 +69,16 @@ test('paying a bill in full issues a numbered receipt and stores its pdf once', 
         ->and($receipt->file_size)->toBe(strlen($stored));
 });
 
+test('receipt pdfs are kept in their own private folder of the app bucket', function (): void {
+    expect(config('filesystems.disks.' . FinanceBillReceipt::DISK))->toMatchArray([
+        'driver' => 's3',
+        'bucket' => config('filesystems.disks.s3.bucket'),
+        'root' => 'finance-receipts',
+        'visibility' => 'private',
+        'throw' => true,
+    ])->not->toHaveKey('url');
+});
+
 test('a partly paid bill has no receipt until it is settled', function (): void {
     $bill = unpaidReceiptBill($this->tenant);
 
