@@ -105,3 +105,16 @@ test('every attendance location map mounts when it is added and survives a re-re
     expect(substr_count($html, "x-init=\"\$dispatch('ssb-google-map-picker-added')\""))->toBe(2)
         ->and(preg_match_all('/data-google-map-(?:canvas|search|status|current)\s+wire:ignore/', $html))->toBe(8);
 });
+
+test('the map picker sends the coordinates and the address of one pick in a single request', function (): void {
+    $script = file_get_contents(resource_path('js/ssb-google-map-picker.js'));
+
+    expect($script)
+        ->toContain('component.set(`data.${field}`, value, false)')
+        ->toContain('component.$commit()')
+        ->toContain('...coordinateUpdates(element, nextLatitude, nextLongitude)')
+        ->toContain('...(place ? addressUpdates(element, place) : {})')
+        ->not->toContain('setCoordinates(latitude, longitude)')
+        ->and(substr_count($script, 'component.$commit()'))->toBe(1)
+        ->and(preg_match('/getCurrentPosition\(\s*\(position\) => \{(?:(?!\(error\)).)*setLivewireState/s', $script))->toBe(0);
+});
