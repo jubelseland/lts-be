@@ -1399,7 +1399,7 @@ trait StudentPwaEndpoints
 
     public function studentBillReceipt(Request $request, string $bill): JsonResponse
     {
-        [$user, $student] = $this->studentActor($request);
+        [, $student] = $this->studentActor($request);
         $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
@@ -1410,22 +1410,26 @@ trait StudentPwaEndpoints
             throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
         }
 
+        $receiptService = app(FinanceBillReceiptService::class);
+        $receipt = app(FinanceBillReceiptPdfService::class)->issue($billRecord);
+
         return $this->success([
-            'invoice_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
-            'receipt_number' => app(FinanceBillReceiptService::class)->receiptNumber($billRecord),
+            'invoice_number' => $receiptService->invoiceNumber($billRecord),
+            'receipt_number' => $receipt->receipt_number,
+            'issued_at' => $receipt->issued_at?->toIso8601String(),
             'bill' => (new FinanceBillResource($billRecord->loadSum('payments', 'amount_paid')))->resolve($request),
-            'amounts' => app(FinanceBillReceiptService::class)->paidAmounts($billRecord),
-            'logo_url' => app(FinanceBillReceiptService::class)->viewData($billRecord, $user)['logoUrl'],
+            'amounts' => $receiptService->paidAmounts($billRecord),
+            'logo_url' => $receiptService->viewData($billRecord, $receipt)['logoUrl'],
             'receipt_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
             'download_url' => route('api.student.bills.receipt.pdf', ['bill' => $billRecord->id]),
             'download_format' => 'pdf',
-            'download_note' => 'File PDF dibuat saat pertama kali diminta dan digunakan kembali dari cache.',
+            'download_note' => 'Kwitansi diterbitkan sekali saat tagihan lunas dan isinya tidak berubah.',
         ]);
     }
 
     public function downloadStudentBillReceipt(Request $request, string $bill): Response
     {
-        [$user, $student] = $this->studentActor($request);
+        [, $student] = $this->studentActor($request);
         $billRecord = $this->studentBillsQuery($student)->whereKey($bill)->first();
 
         if ($billRecord === null) {
@@ -1436,7 +1440,7 @@ trait StudentPwaEndpoints
             throw new ApiException('RECEIPT_NOT_AVAILABLE', 'Kwitansi tersedia setelah tagihan lunas', 422);
         }
 
-        return app(FinanceBillReceiptPdfService::class)->download($billRecord, $user);
+        return app(FinanceBillReceiptPdfService::class)->download($billRecord);
     }
 
     public function storeBillPaymentAttempt(Request $request, string $bill): JsonResponse

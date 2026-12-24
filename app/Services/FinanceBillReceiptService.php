@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgeClass;
 use App\Models\BillType;
 use App\Models\FinanceBill;
+use App\Models\FinanceBillReceipt;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use App\Models\PaymentMethod;
@@ -12,7 +13,6 @@ use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentSquadMembership;
 use App\Models\Tenant;
-use App\Models\User;
 use App\Support\TenantLogoStorage;
 use App\Support\TenantTimezone;
 use Carbon\CarbonInterface;
@@ -23,10 +23,16 @@ use Throwable;
 
 final class FinanceBillReceiptService
 {
-    /** @return array<string, mixed> */
-    public function viewData(FinanceBill $bill, User $user): array
+    /**
+     * Everything printed on the receipt. It depends only on the bill and its academy, never on who opens it,
+     * because the PDF is rendered once and then shown to staff and students alike.
+     *
+     * @return array<string, mixed>
+     */
+    public function viewData(FinanceBill $bill, ?FinanceBillReceipt $receipt = null): array
     {
         $tenant = Tenant::query()->whereKey($bill->tenant_id)->firstOrFail();
+        $timezone = TenantTimezone::forTenant($tenant);
         $student = Student::query()->whereKey($bill->student_id)->firstOrFail();
         $billType = BillType::query()->whereKey($bill->bill_type_id)->first();
         $payments = FinancePayment::query()
@@ -35,7 +41,7 @@ final class FinanceBillReceiptService
             ->orderBy('paid_at')
             ->get();
         $membership = StudentSquadMembership::query()
-            ->where('tenant_id', $user->tenant_id)
+            ->where('tenant_id', $bill->tenant_id)
             ->where('student_id', $student->id)
             ->where('status', 'active')
             ->with('squad.ageClass')
@@ -58,15 +64,18 @@ final class FinanceBillReceiptService
             'ageClass' => $ageClass,
             'logoUrl' => TenantLogoStorage::url($tenant->getAttribute('logo_path')),
             'logoDataUri' => $this->logoDataUri($tenant->getAttribute('logo_path')),
-            'receiptNumber' => $this->receiptNumber($bill),
+            'receiptNumber' => $receipt->receipt_number
+                ?? FinanceBillReceipt::query()->where('finance_bill_id', $bill->getKey())->value('receipt_number')
+                ?? '-',
+            'invoiceNumber' => $this->invoiceNumber($bill),
             'paidAmount' => $this->formatRupiah($amounts['total_paid']),
             'billAmount' => $this->formatRupiah($amounts['bill_amount']),
             'adminFee' => $amounts['admin_fee_amount'] > 0 ? $this->formatRupiah($amounts['admin_fee_amount']) : null,
             'feeBorneByAcademy' => $amounts['admin_fee_amount'] === 0 && $this->hasFees($payments),
             'paymentMethod' => $this->paymentMethod($payments),
             'paymentReference' => $this->paymentReference($payments),
-            'paidAt' => $this->formatDate($paidAt, $user),
-            'paidAtDetail' => $this->formatDateTime($paidAt, $user),
+            'paidAt' => $this->formatDate($paidAt, $timezone),
+            'paidAtDetail' => $this->formatDateTime($paidAt, $timezone),
             'receiptPlace' => $tenant->main_city ?: $tenant->name,
             'headerAddress' => $this->mainAddress($tenant),
         ];
@@ -165,7 +174,7 @@ final class FinanceBillReceiptService
         ])->filter(fn (mixed $part): bool => filled($part))->implode(', ') ?: null;
     }
 
-    public function receiptNumber(FinanceBill $bill): string
+    public function invoiceNumber(FinanceBill $bill): string
     {
         if (filled($bill->invoice_number)) {
             return (string) $bill->invoice_number;
@@ -237,23 +246,23 @@ final class FinanceBillReceiptService
         return $paidAt instanceof CarbonInterface ? $paidAt : null;
     }
 
-    private function formatDateTime(?CarbonInterface $date, User $user): ?string
+    private function formatDateTime(?CarbonInterface $date, string $timezone): ?string
     {
         if ($date === null) {
             return null;
         }
 
-        return $this->formatDate($date, $user) . ', ' . $date->copy()->setTimezone(TenantTimezone::forUser($user))->format('H.i');
+        return $this->formatDate($date, $timezone) . ', ' . $date->copy()->setTimezone($timezone)->format('H.i');
     }
 
-    private function formatDate(?CarbonInterface $date, User $user): ?string
+    private function formatDate(?CarbonInterface $date, string $timezone): ?string
     {
         if ($date === null) {
             return null;
         }
 
         $months = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
-        $localDate = $date->copy()->setTimezone(TenantTimezone::forUser($user));
+        $localDate = $date->copy()->setTimezone($timezone);
 
         return $localDate->format('d') . ' ' . $months[(int) $localDate->format('n')] . ' ' . $localDate->format('Y');
     }

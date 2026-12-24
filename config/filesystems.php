@@ -35,6 +35,13 @@ return [
             'root' => storage_path('app'),
         ],
 
+        'finance-receipts' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/finance-receipts'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         'lts-private' => [
             'driver' => 'local',
             'root' => storage_path('app/private/lts'),

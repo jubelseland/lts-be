@@ -269,6 +269,7 @@
                 ['Diterima dari', filled($group) ? "{$recipient} ({$group})" : $recipient],
                 ['Nomor kwitansi', $receiptNumber],
                 ['Tanggal pembayaran', $paidAtDetail ?? '-'],
+                ['Nomor tagihan', $invoiceNumber],
                 ['Metode pembayaran', $paymentMethod],
                 filled($student?->student_code) ? ['Kode siswa', $student->student_code] : null,
                 filled($paymentReference) ? ['Referensi bayar', $paymentReference] : null,
