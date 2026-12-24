@@ -91,3 +91,33 @@ test('news article draft keeps its newly uploaded hero image after save', functi
     assertNewsArticleMediaIsWebp($article, 'hero');
     expect($article->getMedia('hero'))->toHaveCount(1);
 });
+
+test('images uploaded while writing a new article stay visible after the draft autosaves', function (string $field, string $collection): void {
+    Storage::fake('s3');
+    $category = NewsCategory::factory()->create();
+
+    $this->actingAs(newsImageUploadActor(), 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::test(CreateNewsArticle::class)
+        ->set('data.news_category_id', (string) $category->getKey())
+        ->set('data.title', 'Berita Dengan Foto')
+        ->set("data.{$field}", UploadedFile::fake()->image('foto.jpg', 1600, 900));
+
+    $article = NewsArticle::query()->sole();
+    assertNewsArticleMediaIsWebp($article, $collection);
+    $media = $article->getFirstMedia($collection);
+
+    $page->call('callSchemaComponentMethod', "form.{$field}", 'getUploadedFiles');
+
+    expect($page->effects['returns'][0][$media->uuid]['url'] ?? null)->toBe($media->getUrl());
+
+    $page->set('data.excerpt', 'Ringkasan baru');
+
+    expect($article->fresh()->getMedia($collection))->toHaveCount(1)
+        ->and($article->fresh()->excerpt)->toBe('Ringkasan baru')
+        ->and(NewsArticle::query()->count())->toBe(1);
+})->with([
+    'hero' => ['hero', 'hero'],
+    'author photo' => ['author_avatar', 'author-avatar'],
+]);

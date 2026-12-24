@@ -2,16 +2,20 @@
 
 namespace App\Filament\Lts\Resources\Cms\NewsArticles\Pages;
 
+use App\Filament\Lts\Resources\Cms\Concerns\AutosavesRichEditorUploads;
 use App\Filament\Lts\Resources\Cms\NewsArticles\NewsArticleResource;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Support\NewsArticleDraftAutosaver;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 
 class CreateNewsArticle extends CreateRecord
 {
+    use AutosavesRichEditorUploads;
+
     protected static string $resource = NewsArticleResource::class;
 
     protected static bool $canCreateAnother = false;
@@ -19,6 +23,12 @@ class CreateNewsArticle extends CreateRecord
     public function getTitle(): string
     {
         return 'Tulis berita';
+    }
+
+    /** Autosave turns the page into a draft, and image fields can only read back what they stored through that draft. */
+    public function defaultForm(Schema $schema): Schema
+    {
+        return parent::defaultForm($schema)->model($this->record ?? $this->getModel());
     }
 
     protected function getCreateFormAction(): Action
@@ -45,7 +55,7 @@ class CreateNewsArticle extends CreateRecord
         $author = auth('lts')->user();
         abort_unless($author instanceof LtsUser, 403);
 
-        $article = app(NewsArticleDraftAutosaver::class)->save($this->data ?? [], $author, $this->record instanceof NewsArticle ? $this->record : null);
+        $article = app(NewsArticleDraftAutosaver::class)->save($this->autosaveState(), $author, $this->record instanceof NewsArticle ? $this->record : null);
 
         if ($article === null) {
             return;

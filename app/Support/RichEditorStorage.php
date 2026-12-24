@@ -3,10 +3,12 @@
 namespace App\Support;
 
 use Filament\Forms\Components\RichEditor;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\Flysystem\UnableToCheckFileExistence;
+use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 final class RichEditorStorage
@@ -20,9 +22,28 @@ final class RichEditorStorage
             ->fileAttachmentsAcceptedFileTypes(ImageStorage::acceptedMimeTypes())
             ->fileAttachmentsMaxSize(ImageStorage::MAX_SIZE_KB)
             ->helperText(trim(ImageStorage::uploadHelperText() . ' ' . ($guidance ?? '')))
-            ->saveUploadedFileAttachmentUsing(fn (TemporaryUploadedFile $file): string => self::store($file, $directory))
+            ->saveUploadedFileAttachmentUsing(fn (TemporaryUploadedFile $file, Component $livewire): string => self::storeUpload($file, $directory, $livewire))
             ->getFileAttachmentUrlUsing(fn (mixed $file): ?string => self::url($file, $directory))
-            ->preventFileAttachmentPathTampering();
+            ->preventFileAttachmentPathTampering(allowFilePathUsing: fn (string $file, ?Model $record): bool => self::isStoredOnRecord($file, $directory, $record));
+    }
+
+    /** A page that autosaves already stored the upload once, so the final save reuses that file. */
+    private static function storeUpload(TemporaryUploadedFile $file, string $directory, Component $livewire): string
+    {
+        if (! property_exists($livewire, 'storedRichEditorUploads')) {
+            return self::store($file, $directory);
+        }
+
+        return $livewire->storedRichEditorUploads[$file->getFilename()] ??= self::store($file, $directory);
+    }
+
+    /** Filament only looks at the column named after the field, which misses editors nested inside a repeater. */
+    private static function isStoredOnRecord(string $file, string $directory, ?Model $record): bool
+    {
+        return $record !== null
+            && self::isSafePath($file, $directory)
+            && method_exists($record, 'hasRichEditorAttachment')
+            && $record->hasRichEditorAttachment($file);
     }
 
     public static function store(UploadedFile $file, string $directory): string

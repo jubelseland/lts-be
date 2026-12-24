@@ -790,3 +790,60 @@ footer .landing-wordmark {
         animation: none;
     }
 }
+
+/* Isi rich editor (berita dan halaman CMS): elemen yang belum diatur lewat utility di view. */
+@layer components {
+    .cms-rich-content h2 {
+        margin-block: 2.5rem 1rem;
+        color: #172033;
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.25;
+    }
+
+    /* Editor menyimpan tinggi gambar secara inline, sehingga gambar gepeng saat layar lebih sempit. */
+    .cms-rich-content img {
+        height: auto !important;
+        border-radius: 0.75rem;
+    }
+
+    .cms-rich-content table {
+        display: block;
+        width: max-content;
+        max-width: 100%;
+        margin-block: 1.5rem;
+        overflow-x: auto;
+        border-collapse: collapse;
+        font-size: 0.9375rem;
+        line-height: 1.5rem;
+    }
+
+    .cms-rich-content :is(th, td) {
+        min-width: 8rem;
+        border: 1px solid #e2e8f0;
+        padding: 0.625rem 0.875rem;
+        text-align: start;
+        vertical-align: top;
+    }
+
+    .cms-rich-content th {
+        background: #f1f5f9;
+        color: #172033;
+        font-weight: 700;
+    }
+
+    .cms-rich-content :is(th, td, li) > p:last-child {
+        margin-bottom: 0 !important;
+    }
+
+    .cms-rich-content pre {
+        margin-block: 1.5rem;
+        overflow-x: auto;
+        border-radius: 0.75rem;
+        background: #172033;
+        padding: 1rem 1.25rem;
+        color: #f8fafc;
+        font-size: 0.875rem;
+        line-height: 1.6;
+    }
+}

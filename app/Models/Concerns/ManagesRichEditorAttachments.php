@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Support\RichEditorStorage;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 
 trait ManagesRichEditorAttachments
 {
@@ -39,6 +40,21 @@ trait ManagesRichEditorAttachments
 
             RichEditorStorage::deletePaths($paths);
         });
+    }
+
+    /** Whether the stored content already uses this image, at any depth. */
+    public function hasRichEditorAttachment(string $path): bool
+    {
+        foreach (static::richEditorAttachmentAttributes() as $attribute) {
+            $content = $this->getRawOriginal($attribute);
+            $decoded = is_string($content) ? json_decode($content, true) : $content;
+
+            if (in_array($path, Arr::flatten(Arr::wrap($decoded)), true) || in_array($path, RichEditorStorage::pathsInContent($content), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */
