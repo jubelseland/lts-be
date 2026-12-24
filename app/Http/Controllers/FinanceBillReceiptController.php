@@ -32,6 +32,6 @@ class FinanceBillReceiptController extends Controller
 
         abort_unless($financeBill->status === 'paid', 404);
 
-        return $this->pdfService->download($financeBill, $user, inline: true);
+        return $this->pdfService->download($financeBill, inline: true);
     }
 }

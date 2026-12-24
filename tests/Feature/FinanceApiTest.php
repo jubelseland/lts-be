@@ -305,6 +305,8 @@ test('student finance API exposes summary, bills, details, history and receipt d
     app(SettleFinancePayment::class)($admin, $attempt['id']);
     $bill->refresh();
 
+    expect($bill->receipt()->value('receipt_number'))->toStartWith('KW/');
+
     $this->app['auth']->forgetGuards();
     $this->withToken($token)
         ->getJson('/api/v1/pwa/student/bills/' . $bill->id)
@@ -337,7 +339,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
         ->getJson('/api/v1/pwa/student/bills/' . $bill->id . '/receipt')
         ->assertOk()
         ->assertJsonPath('data.invoice_number', $bill->invoice_number)
-        ->assertJsonPath('data.receipt_number', $bill->invoice_number)
+        ->assertJsonPath('data.receipt_number', $bill->receipt()->value('receipt_number'))
         ->assertJsonPath('data.bill.invoice_number', $bill->invoice_number)
         ->assertJsonPath('data.bill.status', 'Lunas')
         ->assertJsonPath('data.download_format', 'pdf');
@@ -349,7 +351,7 @@ test('student finance API exposes summary, bills, details, history and receipt d
     $downloadResponse
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf')
-        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . $bill->invoice_number . '.pdf"');
+        ->assertHeader('Content-Disposition', 'attachment; filename="kwitansi-' . str_replace('/', '-', $bill->receipt()->value('receipt_number')) . '.pdf"');
 
     expect($downloadResponse->getContent())->toStartWith('%PDF');
 });

@@ -21,6 +21,7 @@ use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
 use App\Models\CompetitionStanding;
 use App\Models\CompetitionTemplate;
+use App\Models\FinanceBillReceipt;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\PlatformQris;
@@ -48,12 +49,16 @@ use App\Services\TenantCompetitionRegistrationService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 // An installation migrates into SaaS mode. Tests start with no mode chosen and pick the one they cover.
 uses(TestCase::class, RefreshDatabase::class)
-    ->beforeEach(fn () => PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => null, 'version' => 0]))
+    ->beforeEach(function (): void {
+        PlatformSetting::query()->whereKey(1)->update(['deployment_mode' => null, 'version' => 0]);
+        Storage::fake(FinanceBillReceipt::DISK);
+    })
     ->in('Feature');
 uses(TestCase::class)->in('Integration');
 uses(TestCase::class)->in('Unit');
