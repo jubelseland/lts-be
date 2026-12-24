@@ -36,13 +36,20 @@ const loadGoogleMaps = (apiKey) => {
     return googleMapsPromise
 }
 
-const setLivewireState = (element, field, value) => {
+/**
+ * Sends every field of one pick in a single request, so a slower earlier request cannot overwrite the address.
+ */
+const setLivewireState = (element, updates) => {
     const componentId = element.dataset.livewireId
     const component = componentId ? window.Livewire?.find(componentId) : null
+    const entries = Object.entries(updates).filter(([, value]) => value !== null && value !== undefined)
 
-    if (component && value !== null && value !== undefined) {
-        component.set(`data.${field}`, value)
+    if (! component || entries.length === 0) {
+        return
     }
+
+    entries.forEach(([field, value]) => component.set(`data.${field}`, value, false))
+    component.$commit()
 }
 
 const fieldName = (element, attribute, fallback) => element.dataset[attribute] || fallback
@@ -55,13 +62,19 @@ const numberFromDataset = (value, fallback) => {
     return Number.isFinite(number) ? number : fallback
 }
 
-const updateAddressFields = (element, place) => {
+const coordinateUpdates = (element, latitude, longitude) => ({
+    [fieldName(element, 'latitudeField', 'maps_latitude')]: latitude.toFixed(7),
+    [fieldName(element, 'longitudeField', 'maps_longitude')]: longitude.toFixed(7),
+})
+
+const addressUpdates = (element, place) => {
     const components = place.address_components ?? []
     const getComponent = (types) => components.find((component) => types.some((type) => component.types.includes(type)))?.long_name ?? null
-
-    setLivewireState(element, fieldName(element, 'addressField', 'location_address'), place.formatted_address ?? null)
-    setLivewireState(element, fieldName(element, 'formattedAddressField', 'maps_formatted_address'), place.formatted_address ?? null)
-    setLivewireState(element, fieldName(element, 'placeIdField', 'maps_place_id'), place.place_id ?? null)
+    const updates = {
+        [fieldName(element, 'addressField', 'location_address')]: place.formatted_address ?? null,
+        [fieldName(element, 'formattedAddressField', 'maps_formatted_address')]: place.formatted_address ?? null,
+        [fieldName(element, 'placeIdField', 'maps_place_id')]: place.place_id ?? null,
+    }
     const optionalFields = [
         ['provinceField', ['administrative_area_level_1']],
         ['cityField', ['administrative_area_level_2', 'locality']],
@@ -73,20 +86,17 @@ const updateAddressFields = (element, place) => {
         const field = optionalFieldName(element, attribute)
 
         if (field) {
-            setLivewireState(element, field, getComponent(types))
+            updates[field] = getComponent(types)
         }
     })
+
+    return updates
 }
 
 const initializePicker = (element) => {
     const apiKey = element.dataset.apiKey
     const status = element.querySelector('[data-google-map-status]')
     const currentLocationButton = element.querySelector('[data-google-map-current]')
-
-    const setCoordinates = (latitude, longitude) => {
-        setLivewireState(element, fieldName(element, 'latitudeField', 'maps_latitude'), latitude.toFixed(7))
-        setLivewireState(element, fieldName(element, 'longitudeField', 'maps_longitude'), longitude.toFixed(7))
-    }
 
     const getCurrentLocation = (onSuccess) => {
         const isLocalhost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
@@ -121,7 +131,6 @@ const initializePicker = (element) => {
                 const latitude = position.coords.latitude
                 const longitude = position.coords.longitude
 
-                setCoordinates(latitude, longitude)
                 onSuccess({ lat: latitude, lng: longitude })
 
                 if (currentLocationButton) {
@@ -153,7 +162,9 @@ const initializePicker = (element) => {
 
     if (!apiKey) {
         currentLocationButton?.addEventListener('click', () => {
-            getCurrentLocation(() => {
+            getCurrentLocation(({ lat, lng }) => {
+                setLivewireState(element, coordinateUpdates(element, lat, lng))
+
                 if (status) {
                     status.textContent = 'Koordinat lokasi saat ini sudah diambil. Isi alamat secara manual karena Google Maps belum aktif.'
                 }
@@ -196,11 +207,10 @@ const initializePicker = (element) => {
 
                 marker.setPosition({ lat: nextLatitude, lng: nextLongitude })
                 map.panTo({ lat: nextLatitude, lng: nextLongitude })
-                setCoordinates(nextLatitude, nextLongitude)
-
-                if (place) {
-                    updateAddressFields(element, place)
-                }
+                setLivewireState(element, {
+                    ...coordinateUpdates(element, nextLatitude, nextLongitude),
+                    ...(place ? addressUpdates(element, place) : {}),
+                })
 
                 if (status) {
                     status.textContent = `Titik dipilih: ${nextLatitude.toFixed(7)}, ${nextLongitude.toFixed(7)}`
