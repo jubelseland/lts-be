@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MarketplaceSizeScheme;
 use App\Models\Concerns\HasTranslatedAttributes;
 use App\Models\Concerns\ManagesRichEditorAttachments;
 use App\Support\ImageStorage;
@@ -209,7 +210,18 @@ class MarketplaceProduct extends Model
     /** @return HasMany<MarketplaceProductSize, $this> */
     public function sizes(): HasMany
     {
-        return $this->hasMany(MarketplaceProductSize::class, 'marketplace_product_id');
+        return $this->hasMany(MarketplaceProductSize::class, 'marketplace_product_id')
+            ->orderBy('sort_order')
+            ->orderBy('size');
+    }
+
+    public function sizeScheme(): MarketplaceSizeScheme
+    {
+        $category = $this->category;
+
+        return $category instanceof MarketplaceCategory
+            ? $category->sizeScheme()
+            : MarketplaceSizeScheme::Apparel;
     }
 
     /** @return HasManyThrough<MarketplaceProductVariantSize, MarketplaceProductVariant, $this> */

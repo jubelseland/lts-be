@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\MarketplaceOrders\RelationManagers;
 
+use App\Enums\MarketplaceSizeScheme;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
 use App\Models\User;
@@ -63,7 +64,7 @@ class MarketplaceOrderItemsRelationManager extends RelationManager
     {
         $parts = array_values(array_filter([
             static::snapshotLabel($record->variant_name_snapshot),
-            static::snapshotLabel($record->size_snapshot),
+            MarketplaceSizeScheme::displayLabel($record->size_snapshot),
         ], fn (string $value): bool => $value !== '-'));
 
         return $parts === [] ? '-' : implode(' / ', $parts);

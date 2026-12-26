@@ -144,6 +144,7 @@ final class CreateMarketplaceOrder
             $this->cartService->removeCheckedOutItems($buyer, $normalizedLines);
 
             return $order->load([
+                'orderItems.product.category',
                 'orderItems.product.sizes',
                 'orderItems.product.variants.sizes',
                 'orderItems.variant',

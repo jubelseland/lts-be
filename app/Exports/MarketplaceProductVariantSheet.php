@@ -27,7 +27,7 @@ final class MarketplaceProductVariantSheet extends SafeExcelValueBinder implemen
     {
         return $this->query
             ->with([
-                'category:id,name',
+                'category:id,name,code',
                 'sizes:id,marketplace_product_id,size,price,stock_quantity,is_active',
                 'variants:id,marketplace_product_id,name,sku,is_active',
                 'variants.sizes:id,marketplace_product_variant_id,size,price,stock_quantity,is_active',
@@ -123,7 +123,7 @@ final class MarketplaceProductVariantSheet extends SafeExcelValueBinder implemen
             'Produk utama',
             null,
             null,
-            $this->sizeLabel($size->size),
+            $product->sizeScheme()->label($size->size),
             $product->price,
             $size->getRawOriginal('price'),
             $size->getRawOriginal('price') ?? $product->price,
@@ -168,7 +168,7 @@ final class MarketplaceProductVariantSheet extends SafeExcelValueBinder implemen
             'Varian',
             $variant->name,
             $variant->sku,
-            $this->sizeLabel($size->size),
+            $product->sizeScheme()->label($size->size),
             $product->price,
             $size->getRawOriginal('price'),
             $size->getRawOriginal('price') ?? $product->price,
@@ -176,11 +176,6 @@ final class MarketplaceProductVariantSheet extends SafeExcelValueBinder implemen
             $this->statusLabel($variant->is_active),
             $this->statusLabel($size->is_active),
         ];
-    }
-
-    private function sizeLabel(string $size): string
-    {
-        return $size === 'ALL_SIZE' ? 'All Size' : $size;
     }
 
     private function statusLabel(bool $isActive): string
