@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\MarketplaceSizeScheme;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Filament\App\Resources\MarketplaceProducts\Pages\ManageMarketplaceProducts;
+use App\Filament\App\Resources\MarketplaceProducts\Schemas\ProductSizeFields;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
 use App\Models\Role;
@@ -28,7 +30,7 @@ test('variant form pre-fills a product-based unique sku only when a product name
         ->first(fn (object $component): bool => $component->getName() === 'size_selection');
 
     expect($sizes)->toBeInstanceOf(CheckboxList::class)
-        ->and($sizes->getOptions())->toHaveKey('M')
+        ->and(ProductSizeFields::options(MarketplaceSizeScheme::Apparel, null))->toHaveKey('M')
         ->and(collect(MarketplaceProductResource::variantFormComponents())->first(fn (object $component): bool => $component->getName() === 'sizes'))->toBeInstanceOf(Repeater::class);
 });
 

@@ -78,7 +78,11 @@ class MarketplaceCategoryResource extends TenantResource
                                 ->options(fn (): array => MarketplaceCategoryType::options())
                                 ->icons(self::categoryIcons())
                                 ->extraAttributes(['class' => 'ssb-marketplace-category-picker'])
-                                ->disableOptionWhen(fn (string $value, ?MarketplaceCategory $record = null): bool => self::categoryIsUsed($value, $record))
+                                ->disableOptionWhen(fn (string $value, ?MarketplaceCategory $record = null): bool => self::categoryIsUsed($value, $record)
+                                    || self::changesSizeSchemeOfUsedCategory($value, $record))
+                                ->helperText(fn (?MarketplaceCategory $record = null): ?string => $record instanceof MarketplaceCategory && $record->hasProducts()
+                                    ? $record->sizeSchemeChangeRestrictionMessage()
+                                    : null)
                                 ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                                 ->live()
                                 ->afterStateUpdated(function (Set $set, ?string $state): void {
@@ -235,6 +239,14 @@ class MarketplaceCategoryResource extends TenantResource
         }
 
         return $query->exists();
+    }
+
+    private static function changesSizeSchemeOfUsedCategory(string $code, ?MarketplaceCategory $record = null): bool
+    {
+        return $record instanceof MarketplaceCategory
+            && $record->exists
+            && $record->changesSizeScheme($code)
+            && $record->hasProducts();
     }
 
     /** @return array<string, HtmlString> */

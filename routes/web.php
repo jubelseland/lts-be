@@ -32,6 +32,7 @@ use App\Http\Controllers\PublicCompetitionController;
 use App\Http\Controllers\PublicMatchController;
 use App\Http\Controllers\PublicStudentRegistrationController;
 use App\Http\Controllers\PublicTenantApplicationController;
+use App\Http\Controllers\PublicTenantApplicationEmailVerificationController;
 use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\ScheduleExportController;
 use App\Http\Controllers\ScholarshipStudentExportController;
@@ -64,6 +65,12 @@ Route::get('/gabung-ssb/wilayah/{level}', [PublicTenantApplicationController::cl
 Route::post('/gabung-ssb', [PublicTenantApplicationController::class, 'store'])
     ->middleware('throttle:tenant-application-submit')
     ->name('tenant-applications.store');
+Route::post('/gabung-ssb/verifikasi-email', [PublicTenantApplicationEmailVerificationController::class, 'send'])
+    ->middleware('throttle:tenant-application-email-code')
+    ->name('tenant-applications.email-code.send');
+Route::post('/gabung-ssb/verifikasi-email/cek', [PublicTenantApplicationEmailVerificationController::class, 'verify'])
+    ->middleware('throttle:tenant-application-email-verify')
+    ->name('tenant-applications.email-code.verify');
 Route::get('/gabung-ssb/cek-slug', [PublicTenantApplicationController::class, 'checkSlugAvailability'])
     ->middleware('throttle:tenant-application-slug-check')
     ->name('tenant-applications.slugs.available');

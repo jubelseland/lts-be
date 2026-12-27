@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\MarketplaceOrders;
 
 use App\Actions\Marketplace\CompleteMarketplaceOrder;
+use App\Enums\MarketplaceSizeScheme;
 use App\Filament\App\Resources\TenantResource;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
@@ -379,7 +380,7 @@ class MarketplaceOrderResource extends TenantResource
     {
         $attributes = array_values(array_filter([
             static::snapshotLabel($item->variant_name_snapshot),
-            static::snapshotLabel($item->size_snapshot),
+            MarketplaceSizeScheme::displayLabel($item->size_snapshot),
         ], fn (string $value): bool => $value !== '-'));
         $product = static::snapshotLabel($item->product_name_snapshot);
         $details = $attributes === [] ? '' : ' - ' . implode(' / ', $attributes);

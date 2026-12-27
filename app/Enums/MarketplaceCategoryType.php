@@ -41,6 +41,17 @@ enum MarketplaceCategoryType: string
         };
     }
 
+    public function sizeScheme(): MarketplaceSizeScheme
+    {
+        return match ($this) {
+            self::Jersey, self::Kaos, self::Celana, self::JaketTraining => MarketplaceSizeScheme::Apparel,
+            self::Sepatu => MarketplaceSizeScheme::Shoe,
+            self::Bola => MarketplaceSizeScheme::Ball,
+            self::Aksesori => MarketplaceSizeScheme::Accessory,
+            self::Merchandise => MarketplaceSizeScheme::OneSize,
+        };
+    }
+
     /** @return array<string, string> */
     public static function options(): array
     {

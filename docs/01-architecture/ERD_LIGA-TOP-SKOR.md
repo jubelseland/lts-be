@@ -136,9 +136,9 @@ Kode QR tidak mempunyai tabel tersendiri; nilainya disimpan di Session. Tidak ad
 |---|---|
 | `marketplace_categories` | tenant_id, name bilingual, metadata katalog, sort_order, is_active |
 | `marketplace_products` | category_id, name/description bilingual, SKU, price dasar, stock_quantity lama/sinkronisasi, image_path + image_paths, sort_order, is_active |
-| `marketplace_product_sizes` | product_id, size, price nullable, stock_quantity, is_active; kombinasi product + size unik |
+| `marketplace_product_sizes` | product_id, size, sort_order, price nullable, stock_quantity, is_active; kombinasi product + size unik; size harus sesuai skema ukuran kategori |
 | `marketplace_product_variants` | product_id, name, SKU unik, image_path + image_paths, is_active |
-| `marketplace_product_variant_sizes` | variant_id, size, price nullable, stock_quantity, is_active; kombinasi variant + size unik |
+| `marketplace_product_variant_sizes` | variant_id, size, sort_order, price nullable, stock_quantity, is_active; kombinasi variant + size unik; size harus sesuai skema ukuran kategori |
 | `marketplace_favorites` | user_id + product_id unik per tenant |
 | `marketplace_carts` | user_id, status; satu cart per status per user/tenant |
 | `marketplace_cart_items` | cart_id, product_id, variant_id/variant_size_id/product_size_id nullable, quantity |
@@ -208,9 +208,9 @@ Inventaris di bawah melengkapi peta tabel di atas. `id` UUID dan timestamp `crea
 | `finance_payments` | `finance_bill_id uuid`, `payment_attempt_id uuid`, `amount_paid/fee_amount decimal(14,2)`, `paid_at timestamp`, `settled_at timestamp?`, snapshot mode/merchant/rute/destination version nullable | `payment_attempt_id` unik |
 | `marketplace_categories` | `name json`, `code varchar(50)`, `icon varchar(100)`, `sort_order int`, `is_active bool` | unik (tenant, code) |
 | `marketplace_products` | `marketplace_category_id uuid`, `name/description json`, `sku varchar(100)?`, `price decimal(14,2)`, `stock_quantity int`, `image_path varchar(255)?`, `image_paths json?`, `sort_order int`, `is_active bool` | SKU unik per tenant bila terisi; harga dasar dan stok dapat mempunyai ukuran dasar/varian |
-| `marketplace_product_sizes` | `marketplace_product_id uuid`, `size varchar(40)`, `price decimal(14,2)?`, `stock_quantity unsigned int`, `is_active bool` | unik (product, size); `ALL_SIZE` tidak dicampur ukuran lain |
+| `marketplace_product_sizes` | `marketplace_product_id uuid`, `size varchar(40)`, `sort_order unsigned smallint`, `price decimal(14,2)?`, `stock_quantity unsigned int`, `is_active bool` | unik (product, size); `ALL_SIZE` tidak dicampur ukuran lain; ukuran baru harus ada di skema kategori (`MarketplaceSizeScheme`), `sort_order` diisi otomatis |
 | `marketplace_product_variants` | `marketplace_product_id uuid`, `name varchar(100)`, `sku varchar(100)?`, `image_path varchar(255)?`, `image_paths json?`, `is_active bool` | varian tidak lagi menyimpan color/size/price/stock langsung |
-| `marketplace_product_variant_sizes` | `marketplace_product_variant_id uuid`, `size varchar(40)`, `price decimal(14,2)?`, `stock_quantity unsigned int`, `is_active bool` | unik (variant, size) |
+| `marketplace_product_variant_sizes` | `marketplace_product_variant_id uuid`, `size varchar(40)`, `sort_order unsigned smallint`, `price decimal(14,2)?`, `stock_quantity unsigned int`, `is_active bool` | unik (variant, size); aturan skema dan `sort_order` sama dengan ukuran produk |
 | `marketplace_carts` / `marketplace_cart_items` | cart: tenant_id, user_id, status; item: cart_id, product_id, variant_id?, variant_size_id?, product_size_id?, quantity | cart unik per (tenant,user,status); item menunjuk pilihan katalog |
 | `marketplace_orders` / `marketplace_order_items` | order: buyer, nomor, status, payment_method, sale_note, completion/cancel timestamps; item: product/size/variant FK, `product_name_snapshot json`, `variant_name_snapshot?`, `size_snapshot?`, `unit_price_snapshot decimal(14,2)`, quantity | nomor unik per tenant; snapshot historis tetap ada setelah katalog berubah |
 | `marketplace_qris` | `tenant_id uuid`, `photo_qris varchar(255)` | gambar QRIS untuk pembayaran manual; tidak ada tabel payment gateway marketplace |

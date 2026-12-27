@@ -5,10 +5,16 @@ namespace App\Actions\TenantApplications;
 use App\Models\LtsUser;
 use App\Models\PlatformUser;
 use App\Models\TenantApplication;
+use App\Notifications\TenantApplicationRejectedNotification;
 use App\Services\TenantSlugRegistry;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Approves or rejects a pending SSB application. Approval provisions the tenant and emails the admin
+ * account; rejection emails the applicant the reason. Emails leave only after the review commits.
+ */
 class ReviewTenantApplication
 {
     public function __construct(
@@ -67,6 +73,16 @@ class ReviewTenantApplication
                 'reviewed_by_platform_user_id' => $reviewer instanceof PlatformUser ? $reviewer->getKey() : null,
                 'reviewed_at' => now(),
             ])->save();
+
+            if ($status === TenantApplication::STATUS_REJECTED) {
+                Notification::route('mail', $lockedApplication->email)
+                    ->notify(new TenantApplicationRejectedNotification(
+                        academyName: $lockedApplication->academy_name,
+                        contactName: $lockedApplication->contact_name,
+                        reason: trim((string) $note),
+                        applyAgainUrl: route('tenant-applications.create'),
+                    ));
+            }
 
             if ($status === TenantApplication::STATUS_APPROVED) {
                 if ($lockedApplication->tenant_id === null) {

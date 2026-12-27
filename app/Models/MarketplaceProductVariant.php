@@ -131,6 +131,8 @@ class MarketplaceProductVariant extends Model
     /** @return HasMany<MarketplaceProductVariantSize, $this> */
     public function sizes(): HasMany
     {
-        return $this->hasMany(MarketplaceProductVariantSize::class, 'marketplace_product_variant_id');
+        return $this->hasMany(MarketplaceProductVariantSize::class, 'marketplace_product_variant_id')
+            ->orderBy('sort_order')
+            ->orderBy('size');
     }
 }

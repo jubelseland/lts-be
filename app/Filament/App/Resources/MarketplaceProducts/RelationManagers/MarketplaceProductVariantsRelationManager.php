@@ -2,9 +2,11 @@
 
 namespace App\Filament\App\Resources\MarketplaceProducts\RelationManagers;
 
+use App\Enums\MarketplaceSizeScheme;
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
 use App\Models\MarketplaceProduct;
 use App\Models\MarketplaceProductVariant;
+use App\Models\MarketplaceProductVariantSize;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -48,7 +50,12 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                 TextColumn::make('sku')->label('SKU')->searchable()->placeholder('-'),
                 TextColumn::make('sizes')
                     ->label('Ukuran')
-                    ->state(fn (MarketplaceProductVariant $record): string => $record->sizes->pluck('size')->implode(', ') ?: '-'),
+                    ->state(function (MarketplaceProductVariant $record): string {
+                        $product = $this->getOwnerRecord();
+                        $scheme = $product instanceof MarketplaceProduct ? $product->sizeScheme() : MarketplaceSizeScheme::Apparel;
+
+                        return $record->sizes->map(fn (MarketplaceProductVariantSize $size): string => $scheme->label($size->size))->implode(', ') ?: '-';
+                    }),
                 TextColumn::make('variant_sizes_sum_stock_quantity')
                     ->label('Total stok')
                     ->state(fn (MarketplaceProductVariant $record): int => (int) $record->sizes
@@ -62,6 +69,7 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('sizes')
                 ->orderByDesc('is_active')
                 ->orderBy('name')
                 ->orderBy('id'))
@@ -132,6 +140,7 @@ class MarketplaceProductVariantsRelationManager extends RelationManager
         return MarketplaceProductResource::variantFormComponents(
             $product instanceof MarketplaceProduct ? $product->name_id : null,
             $product instanceof MarketplaceProduct ? (string) $product->tenant_id : auth()->user()?->tenant_id,
+            $product instanceof MarketplaceProduct ? (string) $product->marketplace_category_id : null,
         );
     }
 

@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
+use App\Notifications\TenantAccountReadyNotification;
 use App\Services\DeploymentModePolicy;
 use App\Services\EmployeeService;
 use App\Services\SubscriptionService;
@@ -20,6 +21,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Creates the tenant, its Super Admin account and public page for an approved application,
+ * then emails the admin their sign-in details once the transaction commits.
+ */
 class ProvisionTenantAccount
 {
     public function __construct(
@@ -138,6 +143,15 @@ class ProvisionTenantAccount
             ], 'admin');
 
             $lockedApplication->forceFill(['tenant_id' => $tenant->getKey()])->save();
+
+            $user->notify(new TenantAccountReadyNotification(
+                academyName: $lockedApplication->academy_name,
+                adminName: $name,
+                loginEmail: $email,
+                initialPassword: $password,
+                loginUrl: route('filament.ssb.auth.login'),
+                publicPageUrl: route('ssb.detail', ['slug' => $tenant->slug]),
+            ));
 
             return $user->refresh()->load('roles');
         });
