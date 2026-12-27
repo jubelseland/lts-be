@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CmsPublicationStatus;
+use App\Enums\OneTimeCodePurpose;
 use App\Filament\Lts\Resources\TenantApplications\Pages\ListTenantApplications;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
@@ -10,9 +11,14 @@ use App\Models\Tenant;
 use App\Models\TenantApplication;
 use App\Models\TenantCmsProfile;
 use App\Models\User;
+use App\Notifications\OneTimeCodeNotification;
+use App\Notifications\TenantAccountReadyNotification;
+use App\Notifications\TenantApplicationRejectedNotification;
 use App\Services\LtsAuthorizationSynchronizer;
 use Database\Seeders\PermissionSeeder;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -278,7 +284,7 @@ test('LTS admin can approve and reject applications with a review note', functio
         'city' => 'Kota Bandung',
         'status' => TenantApplication::STATUS_PENDING,
     ]);
-    unset($approvedData['privacy_consent']);
+    unset($approvedData['privacy_consent'], $approvedData['email_verification_token']);
     $approvedData['privacy_consent_at'] = now();
     $approved = TenantApplication::query()->create($approvedData);
 
@@ -290,7 +296,7 @@ test('LTS admin can approve and reject applications with a review note', functio
         'city' => 'Kota Bandung',
         'status' => TenantApplication::STATUS_PENDING,
     ]);
-    unset($rejectedData['privacy_consent']);
+    unset($rejectedData['privacy_consent'], $rejectedData['email_verification_token']);
     $rejectedData['privacy_consent_at'] = now();
     $rejected = TenantApplication::query()->create($rejectedData);
 
@@ -312,9 +318,16 @@ test('LTS admin can approve and reject applications with a review note', functio
     expect($rejected->fresh()->status)->toBe(TenantApplication::STATUS_REJECTED)
         ->and($rejected->fresh()->review_note)->toBe('Mohon lengkapi dokumen legalitas akademi.')
         ->and($rejected->fresh()->reviewed_by)->toBe($user->getKey());
+
+    Notification::assertSentOnDemand(
+        TenantApplicationRejectedNotification::class,
+        fn (TenantApplicationRejectedNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'contact@bintangutara.example'
+            && $notification->academyName === 'SSB Bintang Utara'
+            && $notification->reason === 'Mohon lengkapi dokumen legalitas akademi.',
+    );
 });
 
-test('approving an SSB application sends no email automatically', function (): void {
+test('approving an SSB application emails the new Super Admin their sign-in details', function (): void {
     Notification::fake();
     $reviewer = tenantApplicationSuperAdmin();
     Filament::setCurrentPanel(Filament::getPanel('lts'));
@@ -322,10 +335,60 @@ test('approving an SSB application sends no email automatically', function (): v
 
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
-        ->callTableAction('approve', $application)
+        ->callTableAction('approve', $application, data: [
+            'slug' => 'garuda-muda',
+            'admin_name' => 'Budi Santoso',
+            'admin_email' => 'admin@garudamuda.example',
+            'admin_password' => 'KataSandiAwal1',
+        ])
+        ->assertHasNoTableActionErrors()
         ->assertNotified('Pengajuan SSB disetujui');
 
-    Notification::assertNothingSent();
+    $admin = User::query()->where('email', 'admin@garudamuda.example')->firstOrFail();
+
+    Notification::assertSentTo(
+        $admin,
+        TenantAccountReadyNotification::class,
+        fn (TenantAccountReadyNotification $notification): bool => $notification->loginEmail === 'admin@garudamuda.example'
+            && $notification->initialPassword === 'KataSandiAwal1'
+            && $notification->adminName === 'Budi Santoso'
+            && $notification->loginUrl === route('filament.ssb.auth.login')
+            && $notification->publicPageUrl === route('ssb.detail', ['slug' => 'garuda-muda']),
+    );
+    Notification::assertNotSentTo($admin, TenantApplicationRejectedNotification::class);
+});
+
+test('the account email shows the sign-in details and the rejection email shows the reason', function (): void {
+    $account = (new TenantAccountReadyNotification(
+        academyName: 'SSB Garuda Muda',
+        adminName: 'Budi Santoso',
+        loginEmail: 'admin@garudamuda.example',
+        initialPassword: 'KataSandiAwal1',
+        loginUrl: 'https://lts.example/app/login',
+        publicPageUrl: 'https://lts.example/ssb/garuda-muda',
+    ))->toMail(new AnonymousNotifiable)->render();
+
+    expect((string) $account)
+        ->toContain('admin@garudamuda.example')
+        ->toContain('KataSandiAwal1')
+        ->toContain('https://lts.example/app/login')
+        ->toContain('https://lts.example/ssb/garuda-muda');
+
+    $rejection = (new TenantApplicationRejectedNotification(
+        academyName: 'SSB Garuda Muda',
+        contactName: 'Budi Santoso',
+        reason: 'Mohon lengkapi dokumen <legalitas>.',
+        applyAgainUrl: 'https://lts.example/gabung-ssb',
+    ))->toMail(new AnonymousNotifiable)->render();
+
+    expect((string) $rejection)
+        ->toContain('Mohon lengkapi dokumen &lt;legalitas&gt;.')
+        ->toContain('https://lts.example/gabung-ssb');
+});
+
+test('emails carrying a password or code are encrypted while they wait in the queue', function (): void {
+    expect(new TenantAccountReadyNotification('SSB', 'Admin', 'a@example.com', 'secret', 'https://lts.example'))->toBeInstanceOf(ShouldBeEncrypted::class)
+        ->and(new OneTimeCodeNotification(OneTimeCodePurpose::PasswordReset, '123456'))->toBeInstanceOf(ShouldBeEncrypted::class);
 });
 
 test('approved SSB application can provision one admin account with an initial password', function (): void {
@@ -363,7 +426,12 @@ test('approved SSB application can provision one admin account with an initial p
         ->and($adminRole->permissions()->count())->toBeGreaterThan(0);
 
     expect(Hash::check('KataSandiAwal1', $admin->password))->toBeTrue();
-    Notification::assertNothingSent();
+    Notification::assertSentTo(
+        $admin,
+        TenantAccountReadyNotification::class,
+        fn (TenantAccountReadyNotification $notification): bool => $notification->initialPassword === 'KataSandiAwal1'
+            && $notification->adminName === 'Budi Santoso',
+    );
 
     Livewire::actingAs($reviewer, 'lts')
         ->test(ListTenantApplications::class)
@@ -418,7 +486,7 @@ test('pending SSB stays hidden until ACC then immediately provisions tenant, sup
         ->and($cmsProfile->registration_open)->toBeTrue();
 
     expect(Hash::check('KataSandiAwal1', $admin->password))->toBeTrue();
-    Notification::assertNothingSent();
+    Notification::assertSentToTimes($admin, TenantAccountReadyNotification::class, 1);
 
     $this->actingAs($reviewer, 'lts')
         ->getJson(route('lts.tenant.switch-search'))

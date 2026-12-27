@@ -6,6 +6,7 @@ use App\Models\TenantApplication;
 use App\Rules\ValidTenantApplicationPhoneNumber;
 use App\Services\PhoneNumberNormalizer;
 use App\Services\SubscriptionService;
+use App\Services\TenantApplicationEmailVerification;
 use App\Services\TenantSlugRegistry;
 use App\Support\EmailNormalizer;
 use Closure;
@@ -37,15 +38,15 @@ class StoreTenantApplicationRequest extends FormRequest
                 },
             ],
             'contact_name' => ['required', 'string', 'max:150'],
-            'email' => [
+            'email' => self::emailRules(),
+            'email_verification_token' => [
                 'required',
-                config('app.validate_email_dns') ? 'email:rfc,dns' : 'email:rfc',
-                'max:150',
-                Rule::unique('tenant_applications', 'email')
-                    ->where(fn (Builder $query): Builder => $query->whereIn('status', [
-                        TenantApplication::STATUS_PENDING,
-                        TenantApplication::STATUS_APPROVED,
-                    ])),
+                'string',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! app(TenantApplicationEmailVerification::class)->isVerified((string) $value, $this->input('email'))) {
+                        $fail('Verifikasi email narahubung dengan kode yang kami kirim sebelum mengirim pengajuan.');
+                    }
+                },
             ],
             'phone' => [
                 'required',
@@ -65,6 +66,33 @@ class StoreTenantApplicationRequest extends FormRequest
         ];
     }
 
+    /**
+     * Shared with the email code request, so an address that cannot apply is refused before a code is sent.
+     *
+     * @return list<mixed>
+     */
+    public static function emailRules(): array
+    {
+        return [
+            'required',
+            config('app.validate_email_dns') ? 'email:rfc,dns' : 'email:rfc',
+            'max:150',
+            Rule::unique('tenant_applications', 'email')
+                ->where(fn (Builder $query): Builder => $query->whereIn('status', [
+                    TenantApplication::STATUS_PENDING,
+                    TenantApplication::STATUS_APPROVED,
+                ])),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function emailMessages(): array
+    {
+        return [
+            'email.email' => 'Email tidak valid atau domainnya tidak dapat menerima email. Periksa penulisannya (contoh: nama@gmail.com).',
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
         $this->merge([
@@ -78,7 +106,8 @@ class StoreTenantApplicationRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.email' => 'Email tidak valid atau domainnya tidak dapat menerima email. Periksa penulisannya (contoh: nama@gmail.com).',
+            ...self::emailMessages(),
+            'email_verification_token.required' => 'Verifikasi email narahubung dengan kode yang kami kirim sebelum mengirim pengajuan.',
             'phone.required' => 'Nomor WhatsApp wajib diisi.',
             'phone.max' => 'Nomor WhatsApp maksimal 20 karakter.',
             'subscription_plan_id.required' => 'Pilih paket langganan.',

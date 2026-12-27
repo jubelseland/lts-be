@@ -115,7 +115,7 @@ class TenantApplicationsTable
                         self::initialPasswordInput('password'),
                     ])
                     ->modalHeading('Buat akun admin SSB')
-                    ->modalDescription('Tenant SSB dan akun admin akan dibuat. Email akun dan kata sandi dikirim manual oleh operator.')
+                    ->modalDescription('Tenant SSB dan akun admin akan dibuat. Email akun dan kata sandi awal dikirim otomatis ke email admin.')
                     ->modalSubmitActionLabel('Buat akun')
                     ->action(function (array $data, TenantApplication $record) use ($resource): void {
                         abort_unless($resource::canEdit($record), 403);
@@ -128,7 +128,7 @@ class TenantApplicationsTable
 
                         Notification::make()
                             ->title('Akun admin SSB berhasil dibuat')
-                            ->body('Kirim email akun dan kata sandi awal ke admin SSB secara manual.')
+                            ->body('Email akun dan kata sandi awal sedang dikirim otomatis ke admin SSB.')
                             ->success()
                             ->send();
                     })
@@ -175,7 +175,7 @@ class TenantApplicationsTable
                         self::initialPasswordInput('admin_password'),
                     ])
                     ->modalHeading('Setujui & Aktifkan SSB')
-                    ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, dan menyiapkan halaman publik. Email akun dan kata sandi dikirim manual oleh operator.')
+                    ->modalDescription('Persetujuan akan langsung membuat SSB aktif, menetapkan akun Super Admin, dan menyiapkan halaman publik. Email akun dan kata sandi awal dikirim otomatis ke email Super Admin.')
                     ->modalSubmitActionLabel('Setujui & Aktifkan SSB')
                     ->action(function (array $data, TenantApplication $record) use ($resource): void {
                         $reviewer = $resource::operator();
@@ -190,7 +190,8 @@ class TenantApplicationsTable
                         );
 
                         $pageUrl = route('ssb.detail', ['slug' => $updated->slug]);
-                        $body = "Halaman {$pageUrl} dan akun Super Admin SSB telah disiapkan. Kirim email akun dan kata sandi awal ke {$updated->email} secara manual.";
+                        $adminEmail = (string) ($data['admin_email'] ?? $updated->email);
+                        $body = "Halaman {$pageUrl} dan akun Super Admin SSB telah disiapkan. Email akun dan kata sandi awal sedang dikirim otomatis ke {$adminEmail}.";
 
                         Notification::make()
                             ->title('Pengajuan SSB disetujui')
@@ -212,6 +213,7 @@ class TenantApplicationsTable
                             ->rows(4),
                     ])
                     ->modalHeading('Tolak pengajuan SSB')
+                    ->modalDescription('Alasan penolakan dikirim otomatis ke email pendaftar.')
                     ->modalSubmitActionLabel('Tolak pengajuan')
                     ->action(function (array $data, TenantApplication $record) use ($resource): void {
                         $reviewer = $resource::operator();
@@ -224,7 +226,11 @@ class TenantApplicationsTable
                             $data['review_note'],
                         );
 
-                        Notification::make()->title('Pengajuan SSB ditolak')->success()->send();
+                        Notification::make()
+                            ->title('Pengajuan SSB ditolak')
+                            ->body('Alasan penolakan sedang dikirim otomatis ke email pendaftar.')
+                            ->success()
+                            ->send();
                     })
                     ->visible(fn (TenantApplication $record): bool => $record->status === TenantApplication::STATUS_PENDING
                         && $resource::canEdit($record)),
@@ -242,6 +248,6 @@ class TenantApplicationsTable
             ->required()
             ->minLength(8)
             ->maxLength(100)
-            ->helperText('Disalin dan dikirim manual bersama email akun ke admin SSB. Admin dapat mengubahnya setelah masuk.');
+            ->helperText('Dikirim otomatis bersama email akun ke admin SSB. Admin dapat menggantinya lewat "Lupa kata sandi?" di halaman masuk.');
     }
 }

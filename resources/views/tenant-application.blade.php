@@ -53,7 +53,7 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('tenant-applications.store') }}" class="space-y-6" x-data="tenantApplicationAddressForm()" @submit="submitting = true">
+                    <form method="POST" action="{{ route('tenant-applications.store') }}" class="space-y-6" x-data="tenantApplicationAddressForm()" @submit="handleSubmit($event)">
                         @csrf
 
                         @if ($selectedPlan !== null)
@@ -173,10 +173,41 @@
                                     @error('phone') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
                                 </div>
 
-                                <div class="sm:col-span-2">
+                                @php
+                                    $emailVerification = [
+                                        'email' => (string) old('email', ''),
+                                        'token' => (string) old('email_verification_token', ''),
+                                        'verified' => app(\App\Services\TenantApplicationEmailVerification::class)->isVerified(old('email_verification_token'), old('email')),
+                                        'sendUrl' => route('tenant-applications.email-code.send'),
+                                        'verifyUrl' => route('tenant-applications.email-code.verify'),
+                                        'csrf' => csrf_token(),
+                                    ];
+                                @endphp
+                                <div class="sm:col-span-2" x-data="tenantApplicationEmailVerification(@js($emailVerification))" @email-verification-required.window="requireVerification()">
                                     <label for="email" class="mb-2 block text-sm font-bold text-slate-800">Email narahubung <span class="text-red-600">*</span></label>
-                                    <input id="email" name="email" type="email" value="{{ old('email') }}" required maxlength="150" autocomplete="email" class="application-field @error('email') !border-red-500 @enderror" placeholder="nama@akademi.id" @error('email') aria-invalid="true" @enderror>
+                                    <div class="flex flex-col gap-2 sm:flex-row">
+                                        <input id="email" name="email" type="email" value="{{ old('email') }}" x-model.trim="email" @input="emailChanged()" x-ref="email" required maxlength="150" autocomplete="email" class="application-field sm:flex-1 @error('email') !border-red-500 @enderror @error('email_verification_token') !border-red-500 @enderror" placeholder="nama@akademi.id" @error('email') aria-invalid="true" @enderror aria-describedby="email-verification-help">
+                                        <button type="button" x-show="!verified" @click="sendCode()" :disabled="sending || cooldown > 0" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-[#293B91] px-5 text-sm font-bold text-white transition hover:bg-[#1E2A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-not-allowed disabled:opacity-60 tabular-nums" x-text="sendLabel">Kirim kode verifikasi</button>
+                                        <span x-cloak x-show="verified" class="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-50 px-5 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                            <svg class="size-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.5 7.57a1 1 0 0 1-1.42 0l-3.5-3.53a1 1 0 1 1 1.42-1.408l2.79 2.814 6.79-6.854a1 1 0 0 1 1.414-.006Z" clip-rule="evenodd"/></svg>
+                                            Terverifikasi
+                                        </span>
+                                    </div>
+                                    <p id="email-verification-help" class="mt-1.5 text-xs leading-5 text-slate-500">Kami kirim kode 6 angka ke email ini untuk memastikan alamatnya benar. Hasil peninjauan juga dikirim ke email ini.</p>
+
+                                    <div x-cloak x-show="codeSent && !verified" class="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                                        <label for="email_otp" class="mb-2 block text-sm font-bold text-slate-800">Kode verifikasi</label>
+                                        <div class="flex flex-col gap-2 sm:flex-row">
+                                            <input id="email_otp" type="text" x-model.trim="code" x-ref="code" @keydown.enter.prevent="verifyCode()" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="application-field font-mono tracking-[0.4em] sm:max-w-48" placeholder="000000">
+                                            <button type="button" @click="verifyCode()" :disabled="verifying" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl border border-[#293B91]/30 bg-white px-5 text-sm font-bold text-[#293B91] transition hover:bg-[#F5F7FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-wait disabled:opacity-60" x-text="verifying ? 'Memeriksa…' : 'Verifikasi'">Verifikasi</button>
+                                        </div>
+                                        <p class="mt-1.5 text-xs leading-5 text-slate-500">Kode berlaku 10 menit. Tidak menerima email? Periksa folder spam atau kirim ulang kode.</p>
+                                    </div>
+
+                                    <p x-cloak x-show="message" x-text="message" :class="messageIsError ? 'text-red-700' : 'text-emerald-700'" class="mt-2 text-sm font-semibold" role="status" aria-live="polite"></p>
+                                    <input type="hidden" name="email_verification_token" :value="token" value="{{ old('email_verification_token') }}">
                                     @error('email') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
+                                    @error('email_verification_token') <p class="mt-1.5 text-sm text-red-700" x-show="!verified">{{ $message }}</p> @enderror
                                 </div>
                             </div>
                         </section>
@@ -486,6 +517,174 @@
             }
         })();
 
+        window.tenantApplicationEmailVerification = (config) => ({
+            email: config.email,
+            token: config.verified ? config.token : '',
+            verified: config.verified,
+            verifiedEmail: config.verified ? config.email.toLowerCase() : '',
+            codeEmail: '',
+            codeSent: false,
+            code: '',
+            sending: false,
+            verifying: false,
+            cooldown: 0,
+            timer: null,
+            message: '',
+            messageIsError: false,
+
+            get sendLabel() {
+                if (this.sending) {
+                    return 'Mengirim…';
+                }
+
+                if (this.cooldown > 0) {
+                    return `Kirim ulang (${this.cooldown} dtk)`;
+                }
+
+                return this.codeSent ? 'Kirim ulang kode' : 'Kirim kode verifikasi';
+            },
+
+            say(message, isError = false) {
+                this.message = message;
+                this.messageIsError = isError;
+            },
+
+            emailChanged() {
+                const current = this.email.toLowerCase();
+
+                if (this.verified && current !== this.verifiedEmail) {
+                    this.verified = false;
+                    this.token = '';
+                    this.say('Email berubah. Kirim kode verifikasi untuk email yang baru.');
+                }
+
+                if (this.codeSent && current !== this.codeEmail) {
+                    this.codeSent = false;
+                    this.code = '';
+                }
+            },
+
+            requireVerification() {
+                this.say(this.codeSent
+                    ? 'Masukkan kode dari email, lalu tekan Verifikasi sebelum mengirim pengajuan.'
+                    : 'Verifikasi email narahubung dulu: tekan "Kirim kode verifikasi", lalu masukkan kodenya.', true);
+                this.$refs.email.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                (this.codeSent ? this.$refs.code : this.$refs.email).focus({ preventScroll: true });
+            },
+
+            async post(url, body) {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': config.csrf,
+                    },
+                    body: JSON.stringify(body),
+                });
+                let data = {};
+
+                try {
+                    data = await response.json();
+                } catch {
+                    data = {};
+                }
+
+                return { response, data };
+            },
+
+            errorFrom(data) {
+                const first = Object.values(data.errors ?? {})[0];
+
+                return Array.isArray(first) ? first[0] : (data.message ?? 'Terjadi kesalahan. Coba lagi.');
+            },
+
+            startCooldown(seconds) {
+                clearInterval(this.timer);
+                this.cooldown = Math.max(0, Math.ceil(Number(seconds) || 0));
+
+                if (this.cooldown === 0) {
+                    return;
+                }
+
+                this.timer = setInterval(() => {
+                    this.cooldown -= 1;
+
+                    if (this.cooldown <= 0) {
+                        this.cooldown = 0;
+                        clearInterval(this.timer);
+                    }
+                }, 1000);
+            },
+
+            async sendCode() {
+                if (this.email === '') {
+                    this.say('Isi email narahubung terlebih dahulu.', true);
+                    this.$refs.email.focus();
+
+                    return;
+                }
+
+                this.sending = true;
+                this.say('');
+
+                try {
+                    const { response, data } = await this.post(config.sendUrl, { email: this.email });
+
+                    if (response.ok) {
+                        this.codeSent = true;
+                        this.codeEmail = this.email.toLowerCase();
+                        this.code = '';
+                        this.say(data.message);
+                        this.startCooldown(data.retry_after ?? 60);
+                        this.$nextTick(() => this.$refs.code.focus());
+                    } else if (response.status === 429) {
+                        this.say(data.retry_after ? data.message : 'Terlalu banyak permintaan kode dari perangkat ini. Coba lagi beberapa menit lagi.', true);
+                        this.startCooldown(data.retry_after ?? response.headers.get('Retry-After') ?? 60);
+                    } else {
+                        this.say(this.errorFrom(data), true);
+                    }
+                } catch {
+                    this.say('Kode tidak dapat dikirim. Periksa koneksi, lalu coba lagi.', true);
+                } finally {
+                    this.sending = false;
+                }
+            },
+
+            async verifyCode() {
+                if (!/^\d{6}$/.test(this.code)) {
+                    this.say('Masukkan 6 angka kode verifikasi dari email.', true);
+                    this.$refs.code.focus();
+
+                    return;
+                }
+
+                this.verifying = true;
+
+                try {
+                    const { response, data } = await this.post(config.verifyUrl, { email: this.email, otp: this.code });
+
+                    if (response.ok) {
+                        this.token = data.token;
+                        this.verified = true;
+                        this.verifiedEmail = this.email.toLowerCase();
+                        this.codeSent = false;
+                        this.code = '';
+                        this.startCooldown(0);
+                        this.say('Email terverifikasi. Silakan lanjutkan mengisi formulir.');
+                    } else if (response.status === 429) {
+                        this.say('Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.', true);
+                    } else {
+                        this.say(this.errorFrom(data), true);
+                    }
+                } catch {
+                    this.say('Kode tidak dapat diperiksa. Periksa koneksi, lalu coba lagi.', true);
+                } finally {
+                    this.verifying = false;
+                }
+            },
+        });
+
         window.tenantApplicationAddressForm = () => ({
             provinceCode: @js(old('province_code', '')),
             regencyCode: @js(old('regency_code', '')),
@@ -496,6 +695,19 @@
             villages: [],
             submitting: false,
             loading: { regencies: false, districts: false, villages: false },
+
+            handleSubmit(event) {
+                const proof = event.target.querySelector('[name="email_verification_token"]');
+
+                if (proof && proof.value === '') {
+                    event.preventDefault();
+                    window.dispatchEvent(new CustomEvent('email-verification-required'));
+
+                    return;
+                }
+
+                this.submitting = true;
+            },
             regionError: '',
             endpoint: @js(route('tenant-applications.regions', ['level' => '__LEVEL__'])),
 

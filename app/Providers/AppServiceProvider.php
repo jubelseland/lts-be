@@ -131,6 +131,17 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by($request->ip());
         });
 
+        RateLimiter::for('tenant-application-email-code', function (Request $request): array {
+            return [
+                Limit::perMinute(3)->by('minute:' . $request->ip()),
+                Limit::perDay(20)->by('day:' . $request->ip()),
+            ];
+        });
+
+        RateLimiter::for('tenant-application-email-verify', function (Request $request): Limit {
+            return Limit::perMinute(10)->by($request->ip());
+        });
+
         if (app()->environment('production')) {
             URL::forceScheme('https');
         }

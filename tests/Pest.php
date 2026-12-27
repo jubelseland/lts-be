@@ -9,6 +9,7 @@ use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
 use App\Enums\DeploymentMode;
+use App\Enums\OneTimeCodePurpose;
 use App\Models\AgeClass;
 use App\Models\Competition;
 use App\Models\CompetitionAgeGroup;
@@ -36,6 +37,7 @@ use App\Models\Tournament;
 use App\Models\TournamentRoster;
 use App\Models\TournamentTeam;
 use App\Models\User;
+use App\Notifications\OneTimeCodeNotification;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionLeagueScheduleService;
 use App\Services\CompetitionLifecycleService;
@@ -45,10 +47,13 @@ use App\Services\MatchEventService;
 use App\Services\MatchLineupService;
 use App\Services\MatchResultService;
 use App\Services\StandingsService;
+use App\Services\TenantApplicationEmailVerification;
 use App\Services\TenantCompetitionRegistrationService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -91,9 +96,10 @@ function tenantApplicationSuperAdmin(): LtsUser
     return $user;
 }
 
+/** A complete public SSB application, including proof that the contact email was verified. */
 function validTenantApplicationPayload(array $overrides = []): array
 {
-    return array_merge([
+    $payload = array_merge([
         'academy_name' => 'SSB Garuda Muda',
         'slug' => 'garuda-muda',
         'contact_name' => 'Budi Santoso',
@@ -108,6 +114,12 @@ function validTenantApplicationPayload(array $overrides = []): array
         'message' => 'Kami ingin bergabung dengan Liga Top Skor.',
         'privacy_consent' => '1',
     ], $overrides);
+
+    if (! array_key_exists('email_verification_token', $overrides)) {
+        $payload['email_verification_token'] = app(TenantApplicationEmailVerification::class)->proofFor((string) $payload['email']);
+    }
+
+    return $payload;
 }
 
 function makeTenantApplication(array $overrides = []): TenantApplication
@@ -118,7 +130,7 @@ function makeTenantApplication(array $overrides = []): TenantApplication
         'status' => TenantApplication::STATUS_PENDING,
         ...$overrides,
     ]);
-    unset($data['privacy_consent']);
+    unset($data['privacy_consent'], $data['email_verification_token']);
     $data['privacy_consent_at'] = now();
 
     return TenantApplication::query()->create($data);
@@ -536,4 +548,30 @@ function e2eFinishLeaguePhase(CompetitionCategory $category, LtsUser $operator, 
     foreach (e2eLeagueMatches($category) as $match) {
         e2ePlayByStrength($match, $operator, $strength);
     }
+}
+
+/** Returns the code emailed to the address for the purpose, failing the test when none was sent. */
+function sentOneTimeCode(string $email, OneTimeCodePurpose $purpose = OneTimeCodePurpose::PasswordReset): string
+{
+    $code = null;
+
+    Notification::assertSentOnDemand(
+        OneTimeCodeNotification::class,
+        function (OneTimeCodeNotification $notification, array $channels, AnonymousNotifiable $notifiable) use ($email, $purpose, &$code): bool {
+            if ($notifiable->routes['mail'] !== $email || $notification->purpose !== $purpose) {
+                return false;
+            }
+
+            $code = $notification->code;
+
+            return true;
+        },
+    );
+
+    return (string) $code;
+}
+
+function sentPasswordResetCode(string $email): string
+{
+    return sentOneTimeCode($email);
 }
