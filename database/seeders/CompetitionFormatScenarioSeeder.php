@@ -17,6 +17,7 @@ use App\Models\TournamentTeam;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionRosterService;
+use App\Support\DemoSeedingGuard;
 use Database\Seeders\Concerns\PlaysScenarioMatches;
 use Database\Seeders\Concerns\RegistersApprovedDemoEntries;
 use Database\Seeders\Concerns\SeedsDemoSsbs;
@@ -103,9 +104,7 @@ class CompetitionFormatScenarioSeeder extends Seeder
         CompetitionLifecycleService $competitionLifecycle,
         CompetitionRosterService $rosterService,
     ): void {
-        if (! app()->environment('local')) {
-            throw new RuntimeException('Competition scenario data may only be seeded in the local environment.');
-        }
+        DemoSeedingGuard::assertAllowed('The competition scenario seeder', ['local']);
 
         $this->call(CompetitionTemplateSeeder::class);
 
@@ -118,8 +117,8 @@ class CompetitionFormatScenarioSeeder extends Seeder
         $this->actor = $actor;
         $this->lifecycle = $competitionLifecycle;
         $largest = max(array_column(self::scenarios(), 'teams'));
-        $this->seedSsbs($largest, self::AGES);
-        $pools = collect(self::AGES)->mapWithKeys(fn (int $age): array => [$age => $this->teamPool($age)]);
+        $ssbs = $this->seedSsbs($largest, self::AGES);
+        $pools = collect(self::AGES)->mapWithKeys(fn (int $age): array => [$age => $this->teamPool($ssbs, $age)]);
         $created = 0;
 
         $plans = array_map(fn (array $scenario): array => [...$scenario, 'completed' => false, 'ages' => self::AGES], self::scenarios());
@@ -170,15 +169,17 @@ class CompetitionFormatScenarioSeeder extends Seeder
     }
 
     /**
+     * Takes only the team the seeder made for each demo SSB, so another team an SSB created itself never joins a scenario.
+     *
+     * @param  array<string, array{slug: string, teams: array<int, array{team: TournamentTeam, students: list<Student>}>}>  $ssbs
      * @return Collection<int, TournamentTeam>
      */
-    private function teamPool(int $age): Collection
+    private function teamPool(array $ssbs, int $age): Collection
     {
-        return TournamentTeam::query()
-            ->whereHas('tenant', fn ($query) => $query->where('slug', 'like', 'development%'))
-            ->whereHas('ageClass', fn ($query) => $query->where('age', $age))
-            ->orderBy('name')
-            ->get();
+        return collect($ssbs)
+            ->map(fn (array $ssb): TournamentTeam => $ssb['teams'][$age]['team'])
+            ->sortBy('name')
+            ->values();
     }
 
     /**
