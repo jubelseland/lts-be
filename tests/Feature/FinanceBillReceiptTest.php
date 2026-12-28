@@ -29,7 +29,7 @@ test('receipt date falls back to the paid bill update date when legacy payment r
         'updated_at' => '2026-10-20 10:00:00',
     ]);
 
-    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill, $this->admin);
+    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill);
 
     expect($receiptData['paidAt'])->toBe('20 Okt 2026');
 });
@@ -58,7 +58,7 @@ test('receipt date uses the actual payment date when a payment row exists', func
         'paid_at' => '2026-10-18 14:30:00',
     ]);
 
-    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill, $this->admin);
+    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill);
 
     expect($receiptData['paidAt'])->toBe('18 Okt 2026');
 });
@@ -89,7 +89,7 @@ test('receipt uses the payment record date when BTN paid_at predates its attempt
         'updated_at' => '2026-10-19 01:10:00',
     ]);
 
-    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill, $this->admin);
+    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill);
 
     expect($receiptData['paidAt'])->toBe('19 Okt 2026');
 });
@@ -116,7 +116,7 @@ test('receipt displays the BTN label instead of its external idempotency referen
         'payment_attempt_id' => $attempt->id,
     ]);
 
-    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill, $this->admin);
+    $receiptData = app(FinanceBillReceiptService::class)->viewData($bill);
 
     expect($receiptData['paymentReference'])->toBe('BTN');
 });
@@ -146,7 +146,7 @@ test('paid bills can be rendered as one-page PDF receipts', function (): void {
         'amount_paid' => 350000,
     ]);
 
-    expect(app(FinanceBillReceiptService::class)->viewData($bill, $this->admin)['paymentReference'])->toBe('VA-123456');
+    expect(app(FinanceBillReceiptService::class)->viewData($bill)['paymentReference'])->toBe('VA-123456');
 
     $this->tenant->update([
         'name' => 'FC Binna Banua',
@@ -214,7 +214,7 @@ function paidBillWithFees(Tenant $tenant, int $payerFee, int $mdr, int $adminFee
 test('the receipt shows everything the student paid including the fees', function (int $payerFee, string $total, ?string $adminFee): void {
     [$bill] = paidBillWithFees($this->tenant, $payerFee, 3532, 1000);
 
-    $data = app(FinanceBillReceiptService::class)->viewData($bill, $this->admin);
+    $data = app(FinanceBillReceiptService::class)->viewData($bill);
 
     expect($data['paidAmount'])->toBe($total)
         ->and($data['billAmount'])->toBe('Rp 500.000')
@@ -228,7 +228,7 @@ test('the receipt shows everything the student paid including the fees', functio
 test('the receipt pdf with fee details still fits on one page', function (): void {
     [$bill] = paidBillWithFees($this->tenant, 4532, 3532, 1000);
 
-    $html = view('finance.bills.receipt-pdf', app(FinanceBillReceiptService::class)->viewData($bill, $this->admin))->render();
+    $html = view('finance.bills.receipt-pdf', app(FinanceBillReceiptService::class)->viewData($bill))->render();
 
     expect($html)->toContain('Rincian pembayaran')
         ->toContain('Diterima dari')
@@ -263,7 +263,7 @@ test('the student receipt api breaks down what was paid', function (): void {
 test('the receipt says so when the SSB bears the fees instead of the student', function (): void {
     [$bill] = paidBillWithFees($this->tenant, 0, 3532, 1000);
 
-    $html = view('finance.bills.receipt-pdf', app(FinanceBillReceiptService::class)->viewData($bill, $this->admin))->render();
+    $html = view('finance.bills.receipt-pdf', app(FinanceBillReceiptService::class)->viewData($bill))->render();
 
     expect($html)->toContain('ditanggung SSB')
         ->not->toContain('Dibayar siswa dan ditambahkan ke total');
@@ -283,7 +283,7 @@ test('a receipt with very long details stays on one page with the signature belo
     Student::query()->whereKey($bill->student_id)->update(['name' => 'Muhammad Ilham Nugraha Pratama Wijaya Kusuma Atmadja']);
     $bill->update(['title' => 'Iuran Latihan, Seragam, dan Turnamen Antar Akademi Periode September sampai Desember 2026']);
 
-    $data = app(FinanceBillReceiptService::class)->viewData($bill->refresh(), $this->admin);
+    $data = app(FinanceBillReceiptService::class)->viewData($bill->refresh());
     $html = view('finance.bills.receipt-pdf', $data)->render();
 
     expect(strpos($html, 'class="footer"'))->toBeLessThan(strpos($html, '</main>'));

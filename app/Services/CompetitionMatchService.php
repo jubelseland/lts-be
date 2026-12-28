@@ -198,8 +198,8 @@ class CompetitionMatchService
             $competition = Competition::query()->lockForUpdate()->findOrFail($competitionId);
             $category = CompetitionCategory::query()->lockForUpdate()->whereKey($locked->competition_category_id)->firstOrFail();
 
-            if (! in_array($competition->status, [CompetitionStatus::Registration, CompetitionStatus::Active], true)) {
-                throw ValidationException::withMessages(['competition' => 'Pertandingan hanya dapat dimulai saat kompetisi berada pada tahap Pendaftaran atau Berjalan.']);
+            if ($competition->status !== CompetitionStatus::Active) {
+                throw ValidationException::withMessages(['competition' => 'Pertandingan baru bisa dimulai setelah kompetisi berstatus Berjalan. Ubah dulu status kompetisinya.']);
             }
 
             if ($locked->kickoff_at === null || $locked->home_entry_id === null || $locked->away_entry_id === null

@@ -21,6 +21,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\RawJs;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /** Tabs and sections follow the order of the public SSB page, so admins fill it the way visitors read it. */
@@ -287,14 +288,18 @@ class TenantCmsProfileForm
     {
         return TextInput::make($name)
             ->label($label)
+            ->prefix('Rp')
+            ->placeholder('Contoh: 400.000')
+            ->mask(RawJs::make("\$money(\$input, ',', '.', 0)"))
+            ->stripCharacters('.')
             ->numeric()
             ->integer()
             ->minValue(0)
             ->maxValue(TenantCmsProfile::MAX_FEE)
-            ->prefix('Rp')
-            ->helperText(fn (mixed $state): string => is_numeric($state) && (int) $state >= 0
-                ? 'Tampil sebagai ' . RupiahFormatter::format((int) $state) . '.'
-                : 'Angka saja, tanpa titik. Jika kosong tampil "Hubungi akademi".')
+            ->validationMessages([
+                'max' => "{$label} maksimal " . RupiahFormatter::format(TenantCmsProfile::MAX_FEE) . '.',
+            ])
+            ->helperText('Titik ribuan muncul otomatis. Jika kosong tampil "Hubungi akademi".')
             ->live(onBlur: true);
     }
 

@@ -361,8 +361,8 @@ it('lets an SSB admin set the payout account, request and cancel a withdrawal fr
 
     Livewire::test(ListSsbWalletEntries::class)
         ->assertSee('Rp 500.000')
-        ->assertActionVisible('requestWithdrawal')
-        ->assertActionDisabled('requestWithdrawal');
+        ->assertActionHidden('requestWithdrawal')
+        ->assertDontSee('Tarik Saldo');
 
     Livewire::test(ManageSsbPayoutAccounts::class)
         ->assertActionVisible('createAccount')
@@ -370,37 +370,16 @@ it('lets an SSB admin set the payout account, request and cancel a withdrawal fr
         ->assertNotified('Rekening pencairan ditambahkan')
         ->assertActionVisible('createAccount');
 
-    Livewire::test(ListSsbWalletEntries::class)
-        ->assertActionEnabled('requestWithdrawal')
-        ->callAction('requestWithdrawal', ['amount' => 9_000, 'payout_account_id' => SsbPayoutAccount::query()->value('id')])
-        ->assertHasActionErrors(['amount']);
-
-    Livewire::test(ListSsbWalletEntries::class)
-        ->mountAction('requestWithdrawal')
-        ->set('mountedActions.0.data.amount', '9.000')
-        ->assertHasErrors(['mountedActions.0.data.amount' => 'min'])
-        ->tap(fn ($page) => expect($page->errors()->first('mountedActions.0.data.amount'))->toStartWith('Penarikan minimal Rp'))
-        ->set('mountedActions.0.data.amount', '900.000')
-        ->assertHasErrors(['mountedActions.0.data.amount' => 'max'])
-        ->tap(fn ($page) => expect($page->errors()->first('mountedActions.0.data.amount'))->toStartWith('Nominal melebihi saldo yang dapat ditarik'))
-        ->set('mountedActions.0.data.amount', '100.000')
-        ->assertHasNoErrors();
-
-    Livewire::test(ListSsbWalletEntries::class)
-        ->callAction('requestWithdrawal', ['amount' => '100.000', 'payout_account_id' => SsbPayoutAccount::query()->value('id')])
-        ->assertNotified('Penarikan diajukan');
-
-    expect((int) SsbWithdrawal::query()->value('amount'))->toBe(100_000);
-
-    $withdrawal = SsbWithdrawal::query()->firstOrFail();
+    $withdrawal = app(SsbWithdrawalService::class)->request($admin, 100_000);
     $entry = SsbWalletEntry::query()->where('source_type', SsbWalletEntry::SOURCE_WITHDRAWAL)->firstOrFail();
 
     expect($withdrawal->bank_name)->toBe('Bank Rakyat Indonesia (BRI)')
         ->and($withdrawal->account_number)->toBe('555556666')
+        ->and($withdrawal->source)->toBe('manual')
         ->and(app(SsbWalletLedger::class)->balanceFor((string) $this->tenant->id))->toBe(400_000);
 
     Livewire::test(ListSsbWalletEntries::class)
-        ->assertActionDisabled('requestWithdrawal')
+        ->assertActionHidden('requestWithdrawal')
         ->assertCanSeeTableRecords([$entry])
         ->assertActionHidden(TestAction::make('viewProof')->table($entry))
         ->callAction(TestAction::make('cancel')->table($entry))

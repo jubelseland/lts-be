@@ -6,10 +6,10 @@ use App\Enums\CompetitionEntryStatus;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
+use App\Support\RupiahInput;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -80,7 +80,7 @@ class CompetitionInvoiceForm
                         $fee = $state ? CompetitionEntry::query()->with('category')->find($state)?->category?->registration_fee : null;
                         $set('amount', $fee);
                     }),
-                TextInput::make('amount')->label('Nominal tagihan')->numeric()->integer()->minValue(1)->prefix('Rp')->required()
+                RupiahInput::make('amount')->label('Nominal tagihan')->minValue(1)->required()
                     ->helperText('Nilai ini menjadi snapshot tagihan dan tidak mengikuti perubahan biaya kategori.'),
                 DatePicker::make('due_at')->label('Jatuh tempo')->native(false),
                 Textarea::make('notes')->label('Catatan internal')->rows(3)->maxLength(10000)->columnSpanFull(),

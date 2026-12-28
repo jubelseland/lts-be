@@ -38,8 +38,8 @@ class PlatformWorkflowNotificationService
 
             $this->send(
                 'Bukti langganan menunggu verifikasi',
-                implode(' · ', [$invoice->tenant->name, $invoice->invoice_number, RupiahFormatter::format((int) $invoice->total_amount)]),
-                SubscriptionInvoiceResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                implode(' · ', [$invoice->tenant->name, $invoice->number, RupiahFormatter::format((int) $invoice->total_amount)]),
+                SubscriptionInvoiceResource::getUrl('index', ['search' => $invoice->number], isAbsolute: false, panel: 'platform'),
                 category: 'subscription',
             );
         });
@@ -57,8 +57,8 @@ class PlatformWorkflowNotificationService
 
             $this->send(
                 'Bukti tagihan siswa menunggu verifikasi',
-                implode(' · ', array_filter([$bill->student?->name, $bill->tenant?->name, RupiahFormatter::format((int) $attempt->grossAmount())])),
-                StudentPaymentVerificationResource::getUrl('index', ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
+                implode(' · ', array_filter([$bill->student?->name, $bill->tenant?->name, $bill->invoice_number, RupiahFormatter::format((int) $attempt->grossAmount())])),
+                StudentPaymentVerificationResource::getUrl('index', filled($bill->invoice_number) ? ['search' => $bill->invoice_number] : ['tab' => 'pending'], isAbsolute: false, panel: 'platform'),
                 category: 'payment',
             );
         });
@@ -105,7 +105,7 @@ class PlatformWorkflowNotificationService
             }
 
             $this->send(
-                'Penarikan dana menunggu transfer',
+                $withdrawal->isAutomatic() ? 'Penarikan otomatis menunggu transfer' : 'Penarikan dana menunggu transfer',
                 implode(' · ', array_filter([$withdrawal->tenant?->name, RupiahFormatter::format((int) $withdrawal->amount), $withdrawal->bank_name])),
                 SsbWithdrawalResource::getUrl('index', ['tab' => 'requested'], isAbsolute: false, panel: 'platform'),
                 category: 'withdrawal',

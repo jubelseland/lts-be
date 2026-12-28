@@ -18,6 +18,7 @@ use App\Models\CompetitionRound;
 use App\Models\CompetitionTemplate;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Models\Notification;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Services\CompetitionBracketService;
@@ -311,6 +312,24 @@ test('the age group finishes only after the final and the third place match', fu
     expect($category->third_place_entry_id)->toBe($thirdPlace->home_entry_id)
         ->and($category->finished_at)->not->toBeNull()
         ->and($category->champion_entry_id)->toBe($final->home_entry_id);
+});
+
+test('SSBs hear about their titles only once third place is settled too', function (): void {
+    [$category, $bracket, $actor] = thirdStartedFourTeamCup();
+    CompetitionEntry::query()->where('competition_category_id', $category->getKey())->get()
+        ->each(fn (CompetitionEntry $entry) => subscriptionAdmin((string) $entry->tenant_id));
+    $titles = fn (): array => Notification::query()->where('type', 'competition_entry_podium')->get()
+        ->map(fn (Notification $notification): string => (string) $notification->title_id)->sort()->values()->all();
+
+    thirdWinHome(thirdTie($bracket, CompetitionRoundKind::Knockout, 1, 1), $actor);
+    thirdWinHome(thirdTie($bracket, CompetitionRoundKind::Knockout, 1, 2), $actor);
+    thirdWinHome(thirdTie($bracket, CompetitionRoundKind::Knockout, 2), $actor);
+
+    expect($titles())->toBe([]);
+
+    thirdWinHome(thirdTie($bracket, CompetitionRoundKind::Placement), $actor);
+
+    expect($titles())->toBe(['Tim Anda meraih juara 1', 'Tim Anda meraih juara 2', 'Tim Anda meraih juara 3']);
 });
 
 test('a cup without a third place match finishes at the final', function (): void {

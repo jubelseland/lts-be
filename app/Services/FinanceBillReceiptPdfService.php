@@ -3,18 +3,16 @@
 namespace App\Services;
 
 use App\Models\FinanceBill;
-use App\Models\FinancePayment;
-use App\Models\Tenant;
-use App\Models\User;
+use App\Models\FinanceBillReceipt;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use LogicException;
 use RuntimeException;
 
 final class FinanceBillReceiptPdfService
 {
-    private const TEMPLATE_VERSION = 23;
-
     private const PAPER_WIDTH = 595.28;
 
     /** @var list<float> A5 landscape first; taller only when long names or titles do not fit. */
@@ -24,31 +22,82 @@ final class FinanceBillReceiptPdfService
         private readonly FinanceBillReceiptService $receiptService,
     ) {}
 
-    public function download(FinanceBill $bill, User $user, bool $inline = false): Response
+    /** Issues the receipt of a paid bill and stores its PDF once; later calls return it unchanged. */
+    public function issue(FinanceBill $bill): FinanceBillReceipt
     {
-        $disk = Storage::disk((string) config('filesystems.default'));
-        $path = $this->cachePath($bill);
+        $receipt = FinanceBillReceipt::query()->where('finance_bill_id', $bill->getKey())->first();
 
-        if (! $disk->exists($path)) {
-            $disk->put($path, $this->render($this->receiptService->viewData($bill, $user)), [
-                'visibility' => 'private',
-                'ContentType' => 'application/pdf',
-            ]);
+        if ($receipt?->hasStoredPdf()) {
+            return $receipt;
         }
 
-        $contents = $disk->get($path);
+        return DB::transaction(function () use ($bill): FinanceBillReceipt {
+            $lockedBill = FinanceBill::query()->whereKey($bill->getKey())->lockForUpdate()->firstOrFail();
 
-        if (! is_string($contents)) {
-            throw new RuntimeException('PDF kwitansi tidak dapat dibaca dari storage.');
-        }
+            if ($lockedBill->status !== 'paid') {
+                throw new LogicException('Only paid bills have a receipt.');
+            }
 
-        $filename = 'kwitansi-' . $this->receiptService->receiptNumber($bill) . '.pdf';
+            $receipt = FinanceBillReceipt::issueFor($lockedBill);
+
+            if (! $receipt->hasStoredPdf()) {
+                $this->storePdf($lockedBill, $receipt);
+            }
+
+            return $receipt;
+        });
+    }
+
+    public function download(FinanceBill $bill, bool $inline = false): Response
+    {
+        $receipt = $this->issue($bill);
+        $contents = $this->readStoredPdf($receipt) ?? $this->restorePdf($bill, $receipt);
+        $filename = 'kwitansi-' . str_replace('/', '-', $receipt->receipt_number) . '.pdf';
 
         return response($contents, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($inline ? 'inline' : 'attachment') . '; filename="' . $filename . '"',
             'Content-Length' => (string) strlen($contents),
         ]);
+    }
+
+    private function readStoredPdf(FinanceBillReceipt $receipt): ?string
+    {
+        $disk = Storage::disk(FinanceBillReceipt::DISK);
+        $path = (string) $receipt->file_path;
+        $contents = $disk->exists($path) ? $disk->get($path) : null;
+
+        return is_string($contents) && hash_equals((string) $receipt->file_sha256, hash('sha256', $contents))
+            ? $contents
+            : null;
+    }
+
+    /** A lost or altered file is rebuilt under the same number and date rather than leaving the payer without proof. */
+    private function restorePdf(FinanceBill $bill, FinanceBillReceipt $receipt): string
+    {
+        report(new RuntimeException('Stored PDF of receipt ' . $receipt->receipt_number . ' is missing or altered and was rendered again.'));
+
+        return DB::transaction(function () use ($bill, $receipt): string {
+            $lockedBill = FinanceBill::query()->whereKey($bill->getKey())->lockForUpdate()->firstOrFail();
+
+            return $this->storePdf($lockedBill, $receipt);
+        });
+    }
+
+    private function storePdf(FinanceBill $bill, FinanceBillReceipt $receipt): string
+    {
+        $contents = $this->render($this->receiptService->viewData($bill, $receipt));
+        $path = $receipt->tenant_id . '/' . $receipt->getKey() . '.pdf';
+
+        Storage::disk(FinanceBillReceipt::DISK)->put($path, $contents);
+
+        $receipt->update([
+            'file_path' => $path,
+            'file_sha256' => hash('sha256', $contents),
+            'file_size' => strlen($contents),
+        ]);
+
+        return $contents;
     }
 
     /** @param array<string, mixed> $viewData */
@@ -73,31 +122,5 @@ final class FinanceBillReceiptPdfService
         }
 
         return $contents;
-    }
-
-    private function cachePath(FinanceBill $bill): string
-    {
-        $tenant = Tenant::query()->whereKey($bill->tenant_id)->first();
-        $payments = FinancePayment::query()
-            ->where('finance_bill_id', $bill->id)
-            ->with('paymentAttempt:id,created_at')
-            ->orderBy('id')
-            ->get(['id', 'payment_attempt_id', 'amount_paid', 'paid_at', 'updated_at'])
-            ->map(fn (FinancePayment $payment): array => [
-                'id' => (string) $payment->id,
-                'amount_paid' => (string) $payment->amount_paid,
-                'paid_at' => (string) $payment->getRawOriginal('paid_at'),
-                'updated_at' => (string) $payment->getRawOriginal('updated_at'),
-                'payment_attempt_created_at' => $payment->paymentAttempt?->getRawOriginal('created_at'),
-            ])
-            ->all();
-        $version = hash('sha256', serialize([
-            self::TEMPLATE_VERSION,
-            (string) $bill->getRawOriginal('updated_at'),
-            $tenant?->logo_path,
-            $payments,
-        ]));
-
-        return 'finance/receipts/' . $bill->tenant_id . '/' . $bill->id . '/' . $version . '.pdf';
     }
 }

@@ -56,6 +56,14 @@ class CompetitionMatch extends Model
         'kickoff_at', 'venue_id', 'matchday', 'notes',
     ];
 
+    /**
+     * Pekan pertandingan liga/grup berasal dari jadwal yang dibuat, sehingga tidak ikut diubah saat mengatur waktu.
+     */
+    public function hasFixedMatchday(): bool
+    {
+        return $this->competition_bracket_tie_id === null && $this->matchday !== null;
+    }
+
     protected function casts(): array
     {
         return [

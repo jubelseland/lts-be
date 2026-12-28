@@ -76,7 +76,7 @@ class NewsArticles
                         'heading' => 'Jadwal Penting & Prosedur Pendaftaran Klub',
                         'paragraphs' => [
                             'Pendaftaran dibuka mulai tanggal 18 September 2026 dan akan ditutup otomatis begitu kuota 32 tim per kelompok umur terpenuhi atau paling lambat pada 25 Oktober 2026. Technical meeting dan pengundian grup (draw) dijadwalkan berlangsung pada awal November 2026 di Jakarta.',
-                            'Bagi akademi sepak bola yang berminat, seluruh berkas pendaftaran dan registrasi nomor punggung dapat dilakukan secara mandiri melalui dasbor admin klub pada aplikasi resmi Liga TopSkor.',
+                            'Bagi akademi sepak bola yang berminat, seluruh berkas pendaftaran dan registrasi nomor punggung dapat dilakukan secara mandiri melalui dashboard admin klub pada aplikasi resmi Liga TopSkor.',
                         ],
                     ],
                 ],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 
 use App\Actions\Marketplace\CancelMarketplaceOrder;
 use App\Actions\Marketplace\CreateMarketplaceOrder;
+use App\Enums\MarketplaceSizeScheme;
 use App\Exceptions\ApiException;
 use App\Http\Requests\Api\V1\StoreMarketplaceCartItemRequest;
 use App\Http\Requests\Api\V1\StoreMarketplaceOrderRequest;
@@ -45,7 +46,7 @@ trait MarketplaceEndpoints
             ->orderBy('created_at')
             ->orderBy('id');
 
-        return $this->success($this->paginateOrGet($query, $request));
+        return $this->success($this->marketplaceCategoryUrls($this->paginateOrGet($query, $request)));
     }
 
     public function marketplaceProducts(Request $request): JsonResponse
@@ -57,10 +58,10 @@ trait MarketplaceEndpoints
             $term = '%' . addcslashes((string) $request->string('q'), '%_') . '%';
             $productQuery->where(function (Builder $searchQuery) use ($term): void {
                 $searchQuery
-                    ->where('name->id', 'like', $term)
-                    ->orWhere('name->en', 'like', $term)
-                    ->orWhere('description->id', 'like', $term)
-                    ->orWhere('description->en', 'like', $term);
+                    ->whereLike('name->id', $term)
+                    ->orWhereLike('name->en', $term)
+                    ->orWhereLike('description->id', $term)
+                    ->orWhereLike('description->en', $term);
             });
         });
 
@@ -96,9 +97,14 @@ trait MarketplaceEndpoints
         $query->when($request->boolean('in_stock'), function (Builder $productQuery): void {
             $productQuery->where(function (Builder $stockQuery): void {
                 $stockQuery->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0))
-                    ->orWhereHas('variants.sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0))
+                    ->orWhereHas('variants', fn (Builder $variantQuery): Builder => $variantQuery
+                        ->where('is_active', true)
+                        ->whereHas('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true)->where('stock_quantity', '>', 0)))
                     ->orWhere(function (Builder $baseStockQuery): void {
-                        $baseStockQuery->whereDoesntHave('sizes')->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))->where('stock_quantity', '>', 0);
+                        $baseStockQuery
+                            ->whereDoesntHave('sizes', fn (Builder $sizeQuery): Builder => $sizeQuery->where('is_active', true))
+                            ->whereDoesntHave('variants', fn (Builder $variantQuery): Builder => $variantQuery->where('is_active', true))
+                            ->where('stock_quantity', '>', 0);
                     });
             });
         });
@@ -222,6 +228,7 @@ trait MarketplaceEndpoints
     {
         $user = $this->buyer($request);
         $query = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->with([
+            'orderItems.product.category',
             'orderItems.product.sizes',
             'orderItems.product.variants.sizes',
             'orderItems.variant',
@@ -236,6 +243,7 @@ trait MarketplaceEndpoints
     {
         $user = $this->buyer($request);
         $record = MarketplaceOrder::query()->where('tenant_id', $user->tenant_id)->where('buyer_user_id', $user->id)->whereKey($order)->with([
+            'orderItems.product.category',
             'orderItems.product.sizes',
             'orderItems.product.variants.sizes',
             'orderItems.variant',
@@ -326,14 +334,100 @@ trait MarketplaceEndpoints
         $product['description'] = RichEditorStorage::contentForApi($product['description'] ?? null);
         $product['image_path'] = ImageStorage::publicUrl($product['image_path'] ?? null);
         $product['image_paths'] = $this->marketplaceImageUrls($product['image_paths'] ?? null, $product['image_path'] ?? null);
+        $scheme = $this->marketplaceSizeScheme($product);
+
+        if (is_array($product['category'] ?? null)) {
+            $product['category'] = $this->marketplaceCategoryPayload($product['category']);
+        }
+
+        if (array_key_exists('sizes', $product)) {
+            $product['sizes'] = $this->marketplaceSizesPayload($product['sizes'], $scheme);
+        }
 
         if (is_array($product['variants'] ?? null)) {
-            $product['variants'] = array_map(function (array $variant): array {
-                return $this->marketplaceProductVariantPayload($variant);
+            $product['variants'] = array_map(function (array $variant) use ($scheme): array {
+                return $this->marketplaceProductVariantPayload($variant, $scheme);
             }, $product['variants']);
         }
 
         return $product;
+    }
+
+    private function marketplaceCategoryUrls(mixed $payload): mixed
+    {
+        if (! is_array($payload)) {
+            return $payload;
+        }
+
+        if (array_key_exists('data', $payload) && is_array($payload['data'])) {
+            $payload['data'] = array_map(fn (array $category): array => $this->marketplaceCategoryPayload($category), $payload['data']);
+
+            return $payload;
+        }
+
+        return array_map(fn (array $category): array => $this->marketplaceCategoryPayload($category), $payload);
+    }
+
+    /**
+     * Tells the client which size list the category uses: apparel, shoe, ball, accessory, or one_size.
+     *
+     * @param  array<string, mixed>  $category
+     * @return array<string, mixed>
+     */
+    private function marketplaceCategoryPayload(array $category): array
+    {
+        $code = $category['code'] ?? null;
+        $category['size_scheme'] = MarketplaceSizeScheme::forCategoryCode(is_string($code) ? $code : null)->value;
+
+        return $category;
+    }
+
+    /** @param array<string, mixed> $product */
+    private function marketplaceSizeScheme(array $product): MarketplaceSizeScheme
+    {
+        $code = data_get($product, 'category.code');
+
+        return MarketplaceSizeScheme::forCategoryCode(is_string($code) ? $code : null);
+    }
+
+    /** @return array<int, mixed> */
+    private function marketplaceSizesPayload(mixed $sizes, MarketplaceSizeScheme $scheme): array
+    {
+        if (! is_array($sizes)) {
+            return [];
+        }
+
+        return array_map(fn (mixed $size): mixed => $this->marketplaceSizePayload($size, $scheme), $sizes);
+    }
+
+    private function marketplaceSizePayload(mixed $size, MarketplaceSizeScheme $scheme): mixed
+    {
+        if (! is_array($size) || ! (is_string($size['size'] ?? null) || is_int($size['size'] ?? null))) {
+            return $size;
+        }
+
+        $size['size_label'] = $scheme->label((string) $size['size']);
+
+        return $size;
+    }
+
+    /**
+     * Adds `size_label` to the size a cart or order item points to, using the item's product category.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function marketplaceItemSizesPayload(array $item): array
+    {
+        $scheme = $this->marketplaceSizeScheme(is_array($item['product'] ?? null) ? $item['product'] : []);
+
+        foreach (['product_size', 'variant_size'] as $key) {
+            if (is_array($item[$key] ?? null)) {
+                $item[$key] = $this->marketplaceSizePayload($item[$key], $scheme);
+            }
+        }
+
+        return $item;
     }
 
     /** @param array<string, mixed> $cart */
@@ -344,6 +438,8 @@ trait MarketplaceEndpoints
         }
 
         $cart['items'] = array_map(function (array $item): array {
+            $item = $this->marketplaceItemSizesPayload($item);
+
             if (is_array($item['product'] ?? null)) {
                 $item['product'] = $this->marketplaceProductPayload($item['product']);
             }
@@ -428,6 +524,8 @@ trait MarketplaceEndpoints
         }
 
         $order['order_items'] = array_map(function (array $item): array {
+            $item = $this->marketplaceItemSizesPayload($item);
+
             if (is_array($item['product'] ?? null)) {
                 $item['product'] = $this->marketplaceProductPayload($item['product']);
             }
@@ -442,11 +540,18 @@ trait MarketplaceEndpoints
         return $order;
     }
 
-    /** @param array<string, mixed> $variant */
-    private function marketplaceProductVariantPayload(array $variant): array
+    /**
+     * @param  array<string, mixed>  $variant
+     * @return array<string, mixed>
+     */
+    private function marketplaceProductVariantPayload(array $variant, ?MarketplaceSizeScheme $scheme = null): array
     {
         $variant['image_path'] = ImageStorage::publicUrl($variant['image_path'] ?? null);
         $variant['image_paths'] = $this->marketplaceImageUrls($variant['image_paths'] ?? null, $variant['image_path'] ?? null);
+
+        if ($scheme instanceof MarketplaceSizeScheme && is_array($variant['sizes'] ?? null)) {
+            $variant['sizes'] = $this->marketplaceSizesPayload($variant['sizes'], $scheme);
+        }
 
         return $variant;
     }

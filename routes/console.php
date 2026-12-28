@@ -2,6 +2,7 @@
 
 use App\Jobs\AutoCompleteOpenedTrainingSessions;
 use App\Models\NewsArticleView;
+use App\Services\SsbAutoWithdrawalService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -23,6 +24,11 @@ Schedule::call(static fn () => AutoCompleteOpenedTrainingSessions::dispatchSync(
     ->withoutOverlapping(5);
 Schedule::command('finance:bills:generate-recurring')->dailyAt('00:10')->withoutOverlapping();
 Schedule::command('subscriptions:process')->dailyAt('00:20')->withoutOverlapping();
+Schedule::command('ssb-withdrawals:process-auto')
+    ->everyFifteenMinutes()
+    ->timezone('Asia/Jakarta')
+    ->when(static fn (): bool => app(SsbAutoWithdrawalService::class)->isRunTime())
+    ->withoutOverlapping();
 Schedule::command('student-reminders:send')->hourly()->withoutOverlapping();
 Schedule::command('application-logs:prune')->dailyAt('03:30')->withoutOverlapping();
 Schedule::call(static fn () => NewsArticleView::query()->where('viewed_at', '<', now()->subDays(30))->delete())

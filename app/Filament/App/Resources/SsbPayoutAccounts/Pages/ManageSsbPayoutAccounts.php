@@ -15,7 +15,7 @@ class ManageSsbPayoutAccounts extends ManageTenantRecords
 
     public function getSubheading(): string | Htmlable | null
     {
-        return 'Rekening tujuan pencairan saldo dompet. Rekening utama dipilih otomatis saat menarik saldo.';
+        return 'Rekening tujuan pencairan saldo dompet. Penarikan saldo selalu dikirim ke rekening utama.';
     }
 
     protected function getHeaderActions(): array
@@ -27,7 +27,7 @@ class ManageSsbPayoutAccounts extends ManageTenantRecords
                 ->modalHeading('Tambah rekening pencairan')
                 ->modalDescription('Dana ditransfer ke rekening ini.')
                 ->modalSubmitActionLabel('Simpan rekening')
-                ->schema(SsbPayoutAccountResource::accountFormFields())
+                ->schema(fn (): array => SsbPayoutAccountResource::accountFormFields(canChooseDefault: SsbPayoutAccountResource::getEloquentQuery()->exists()))
                 ->visible(fn (): bool => SsbWalletAccess::canManage())
                 ->action(fn (array $data) => SsbPayoutAccountResource::createAccount($data)),
         ];

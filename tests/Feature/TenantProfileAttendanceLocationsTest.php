@@ -5,7 +5,9 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantLocation;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 test('tenant profile persists ten attendance locations', function (): void {
     $tenant = Tenant::factory()->create();
@@ -79,4 +81,40 @@ test('tenant profile rejects out of range attendance coordinates before saving',
     ]))->toThrow(ValidationException::class);
 
     expect($tenant->locations()->count())->toBe(0);
+});
+
+test('every attendance location map mounts when it is added and survives a re-render', function (): void {
+    $tenant = Tenant::factory()->create();
+    $role = Role::query()->create([
+        'tenant_id' => $tenant->id,
+        'code' => 'admin',
+        'name' => 'Administrator',
+        'is_system' => true,
+    ]);
+    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user->roles()->attach($role->id);
+    $this->actingAs($user);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    $html = Livewire::test(TenantProfile::class)
+        ->set('data.attendance_location_count', 2)
+        ->assertSeeHtml('data-latitude-field="location_two_latitude"')
+        ->html();
+
+    expect(substr_count($html, "x-init=\"\$dispatch('ssb-google-map-picker-added')\""))->toBe(2)
+        ->and(preg_match_all('/data-google-map-(?:canvas|search|status|current)\s+wire:ignore/', $html))->toBe(8);
+});
+
+test('the map picker sends the coordinates and the address of one pick in a single request', function (): void {
+    $script = file_get_contents(resource_path('js/ssb-google-map-picker.js'));
+
+    expect($script)
+        ->toContain('component.set(`data.${field}`, value, false)')
+        ->toContain('component.$commit()')
+        ->toContain('...coordinateUpdates(element, nextLatitude, nextLongitude)')
+        ->toContain('...(place ? addressUpdates(element, place) : {})')
+        ->not->toContain('setCoordinates(latitude, longitude)')
+        ->and(substr_count($script, 'component.$commit()'))->toBe(1)
+        ->and(preg_match('/getCurrentPosition\(\s*\(position\) => \{(?:(?!\(error\)).)*setLivewireState/s', $script))->toBe(0);
 });

@@ -3,12 +3,11 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Exceptions\OneTimeCodeThrottledException;
 use App\Identity\ApiAccess;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
-use App\Support\EmailNormalizer;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -16,6 +15,7 @@ class AuthService
 {
     public function __construct(
         private UserRepositoryInterface $users,
+        private PasswordRecoveryService $passwordRecovery,
     ) {}
 
     /**
@@ -78,51 +78,39 @@ class AuthService
         }
     }
 
-    public function sendPasswordResetLink(string $email): ?string
+    /**
+     * Emails a reset code when the address belongs to an SSB account. The response never says which.
+     */
+    public function sendPasswordResetCode(string $email): void
     {
-        $email = EmailNormalizer::normalize($email) ?? '';
-        $resetToken = null;
-        $status = Password::broker()->sendResetLink(
-            ['email' => $email],
-            function (User $user, string $token) use (&$resetToken): string {
-                $resetToken = $token;
-
-                return Password::RESET_LINK_SENT;
-            },
-        );
-
-        if ($status === Password::RESET_THROTTLED) {
+        try {
+            $this->passwordRecovery->sendCode($email, PasswordRecoveryService::API_ACCOUNTS);
+        } catch (OneTimeCodeThrottledException $exception) {
             throw new ApiException(
                 errorCode: 'RATE_LIMITED',
-                message: 'Permintaan reset password terlalu sering',
+                message: $exception->userMessage(),
                 status: 429,
+                errors: ['retry_after_seconds' => $exception->retryAfterSeconds],
             );
         }
-
-        return $resetToken;
     }
 
     /**
-     * @param  array<string, mixed>  $credentials
+     * @param  array{email: string, otp: string, password: string}  $credentials
      */
     public function resetPassword(array $credentials): void
     {
-        $credentials['email'] = EmailNormalizer::normalize($credentials['email'] ?? null) ?? '';
-        $status = Password::broker()->reset(
-            $credentials,
-            function (User $user, string $password): void {
-                $user->forceFill([
-                    'password' => Hash::make($password),
-                ])->save();
-
-                $user->tokens()->delete();
-            },
+        $reset = $this->passwordRecovery->reset(
+            $credentials['email'],
+            $credentials['otp'],
+            $credentials['password'],
+            PasswordRecoveryService::API_ACCOUNTS,
         );
 
-        if ($status !== Password::PASSWORD_RESET) {
+        if (! $reset) {
             throw new ApiException(
                 errorCode: 'VALIDATION_ERROR',
-                message: 'Token reset password tidak valid atau sudah kedaluwarsa',
+                message: 'Kode verifikasi salah atau sudah kedaluwarsa. Minta kode baru bila perlu.',
                 status: 422,
             );
         }

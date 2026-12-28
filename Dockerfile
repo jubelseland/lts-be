@@ -68,6 +68,14 @@ RUN apt-get update \
         libzip-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# Apache mod_php ignores public/.user.ini, so the limits live in the PHP config itself.
+# PDF receipts need ~115 MB to render; uploads allow images up to 5 MB and documents up to 10 MB.
+RUN printf '%s\n' \
+        'memory_limit=256M' \
+        'upload_max_filesize=12M' \
+        'post_max_size=16M' \
+        > /usr/local/etc/php/conf.d/zz-liga-topskor.ini
+
 FROM php-base AS vendor
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

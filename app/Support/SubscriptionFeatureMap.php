@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\SubscriptionFeature;
 use App\Filament\App\Pages\AvailableCompetitions;
 use App\Filament\App\Pages\BulkSchedules;
+use App\Filament\App\Pages\CompetitionTitles;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\Subscription;
 use App\Filament\App\Pages\TenantProfile;
@@ -90,6 +91,7 @@ final class SubscriptionFeatureMap
 
         AvailableCompetitions::class => SubscriptionFeature::Competition,
         CompetitionRegistrationResource::class => SubscriptionFeature::Competition,
+        CompetitionTitles::class => SubscriptionFeature::Competition,
         TournamentTeamResource::class => SubscriptionFeature::Competition,
 
         AnnouncementResource::class => SubscriptionFeature::Announcement,

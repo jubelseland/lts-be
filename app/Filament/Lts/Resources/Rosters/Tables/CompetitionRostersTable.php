@@ -13,6 +13,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
@@ -70,6 +71,7 @@ class CompetitionRostersTable
                         abort_unless($actor instanceof LtsUser, 403);
                         $service->verify($record, $actor, $data['verification_notes'] ?? null);
                         $livewire->dispatch('competition-roster-updated');
+                        Notification::make()->success()->title('Roster diverifikasi')->send();
                     }),
                 Action::make('reject')->label('Tolak')->color('danger')->schema([
                     Textarea::make('rejection_reason')->label('Alasan penolakan')->required()->minLength(3)->maxLength(5000)->rows(3),
@@ -80,6 +82,7 @@ class CompetitionRostersTable
                         abort_unless($actor instanceof LtsUser, 403);
                         $service->reject($record, $actor, $data['rejection_reason']);
                         $livewire->dispatch('competition-roster-updated');
+                        Notification::make()->success()->title('Roster ditolak')->send();
                     }),
                 Action::make('withdraw')
                     ->label('Tarik roster')
@@ -97,6 +100,7 @@ class CompetitionRostersTable
                         abort_unless($actor instanceof LtsUser, 403);
                         $service->withdraw($record, $actor, $data['withdrawal_reason']);
                         $livewire->dispatch('competition-roster-updated');
+                        Notification::make()->success()->title('Roster ditarik')->send();
                     }),
                 Action::make('eligibility')
                     ->label('Kelayakan')

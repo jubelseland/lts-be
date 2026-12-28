@@ -3,6 +3,9 @@
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
+use App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\Pages\CreateCompetitionExpense;
+use App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\Pages\ListCompetitionExpenses;
+use App\Filament\Lts\Resources\Finance\Expenses\CompetitionExpenses\Widgets\CompetitionExpenseSummaryStats;
 use App\Models\Competition;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionEntry;
@@ -12,13 +15,16 @@ use App\Models\CompetitionPayment;
 use App\Models\LtsPermission;
 use App\Models\LtsRole;
 use App\Models\LtsUser;
+use App\Queries\LtsDashboardAnalyticsQuery;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionFinanceService;
 use App\Services\CompetitionLifecycleService;
 use App\Services\CompetitionMatchService;
+use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 function financeActor(array $permissions = ['competition-finance.manage', 'competition-finance.view']): LtsUser
 {
@@ -288,4 +294,47 @@ test('a rolled back settlement does not persist an invoice settled notification'
 
     expect($invoice->fresh()->payments()->count())->toBe(0)
         ->and($recipient->notifications()->count())->toBe($notificationsBefore);
+});
+
+test('a dotted Rupiah nominal is stored as a whole number and counted on the dashboard', function (): void {
+    $actor = financeActor();
+    $competition = financeCompetitionInRegistration();
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::test(CreateCompetitionExpense::class)
+        ->fillForm([
+            'competition_id' => $competition->getKey(),
+            'description' => 'Sewa lapangan',
+            'amount' => '1.250.000',
+            'occurred_on' => today()->toDateString(),
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $dashboard = app(LtsDashboardAnalyticsQuery::class)->financialSummaryByCompetition(null, $competition->getKey());
+
+    expect(CompetitionExpense::query()->sole()->amount)->toBe(1_250_000)
+        ->and($dashboard['totals']['expenses'])->toBe(1_250_000)
+        ->and($dashboard['totals']['balance'])->toBe(-1_250_000);
+});
+
+test('expense summary cards skip voided expenses and follow the table search', function (): void {
+    $this->actingAs(financeActor(), 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    CompetitionExpense::factory()->create(['description' => 'Sewa lapangan', 'amount' => 400_000, 'payee' => 'Stadion Mini']);
+    CompetitionExpense::factory()->create(['description' => 'Konsumsi wasit', 'amount' => 150_000, 'occurred_on' => today()->subMonths(2)]);
+    CompetitionExpense::factory()->create(['description' => 'Salah input', 'amount' => 90_000, 'voided_at' => now()]);
+
+    Livewire::test(CompetitionExpenseSummaryStats::class)
+        ->assertSee(['Rp550.000', '2 pengeluaran aktif', 'Rp400.000', 'Rp90.000']);
+
+    Livewire::test(CompetitionExpenseSummaryStats::class, ['tableSearch' => 'wasit'])
+        ->assertSee(['Rp150.000', '1 pengeluaran aktif'])
+        ->assertDontSee('Rp550.000');
+
+    Livewire::test(ListCompetitionExpenses::class)
+        ->searchTable('Stadion Mini')
+        ->assertCanSeeTableRecords(CompetitionExpense::query()->where('payee', 'Stadion Mini')->get())
+        ->assertCountTableRecords(1);
 });

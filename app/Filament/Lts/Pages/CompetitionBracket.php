@@ -6,6 +6,9 @@ use App\Enums\CompetitionBracketStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionRoundKind;
 use App\Enums\CompetitionStatus;
+use App\Filament\Concerns\AdvancesCompetitionStatus;
+use App\Filament\Concerns\ManagesScheduledMatches;
+use App\Models\Competition;
 use App\Models\CompetitionBracket as CompetitionBracketRecord;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionMatch as CompetitionMatchRecord;
@@ -18,6 +21,7 @@ use App\Services\MatchEventScoreProjection;
 use App\Services\MatchEventService;
 use App\Services\MatchResultService;
 use App\Support\CompetitionCategoryStepGuide;
+use App\Support\CompetitionStartReadiness;
 use App\Support\MatchResultFormSupport;
 use App\Support\TenantTimezone;
 use BackedEnum;
@@ -43,6 +47,9 @@ use UnitEnum;
 
 class CompetitionBracket extends Page
 {
+    use AdvancesCompetitionStatus;
+    use ManagesScheduledMatches;
+
     protected static ?string $slug = 'competition-bracket';
 
     protected static ?string $navigationLabel = 'Bagan Knockout';
@@ -100,6 +107,16 @@ class CompetitionBracket extends Page
         $this->form->fill(['categoryId' => $categoryId]);
     }
 
+    public function openStartTaskCategoryId(string $task): ?string
+    {
+        return in_array($task, [CompetitionStartReadiness::CREATE_BRACKET, CompetitionStartReadiness::LOCK_BRACKET], true) ? $this->categoryId : null;
+    }
+
+    public function statusCompetition(): ?Competition
+    {
+        return blank($this->categoryId) ? null : CompetitionCategory::query()->whereKey($this->categoryId)->first()?->competition;
+    }
+
     public function getViewData(): array
     {
         $categories = CompetitionCategory::query()
@@ -129,6 +146,7 @@ class CompetitionBracket extends Page
             'categories' => $categories,
             'selectedCategory' => $category,
             'bracket' => $bracket,
+            'canReopenBracket' => $bracket !== null && app(CompetitionBracketService::class)->canReopen($bracket),
             'rounds' => $rounds,
             'thirdPlaceTie' => $thirdPlaceTie,
             'tieProgress' => [
@@ -267,6 +285,7 @@ class CompetitionBracket extends Page
                 fn (array $arguments): string => $this->matchSubmitLabel($this->bracketMatch((string) $arguments['matchId']))
             )
             ->schema(fn (array $arguments): array => $this->matchInputSchema($this->bracketMatch((string) $arguments['matchId'])))
+            ->extraModalFooterActions(fn (array $arguments): array => $this->lineupFooterActions($this->bracketMatch((string) $arguments['matchId'])))
             ->fillForm(fn (array $arguments): array => $this->matchInputDefaults($this->bracketMatch((string) $arguments['matchId'])))
             ->action(function (
                 array $data,
@@ -301,6 +320,7 @@ class CompetitionBracket extends Page
                     if ($match->status === CompetitionMatchStatus::Scheduled) {
                         $matchService->start($match, $actor);
                         Notification::make()->success()->title('Pertandingan dimulai')->body('Catat gol dan hasil pertandingan di formulir ini.')->send();
+                        $this->forceRender();
                         $this->replaceMountedAction('liveMatchInput', ['matchId' => (string) $match->getKey()]);
 
                         return;
@@ -309,7 +329,7 @@ class CompetitionBracket extends Page
                     if ($match->status === CompetitionMatchStatus::Live) {
                         DB::transaction(function () use ($data, $match, $actor, $eventService, $matchService, $projection, $resultService): void {
                             $extraTimePlayed = (bool) ($data['extra_time_played'] ?? false);
-                            foreach ($data['events'] ?? [] as $event) {
+                            foreach (MatchResultFormSupport::inTimelineOrder($data['events'] ?? []) as $event) {
                                 $minute = (int) $event['minute'];
                                 $period = $event['period'] ?? 'regular_time';
                                 [$minuteOffset, $periodLength, $requiresExtraTime] = match ($period) {
@@ -413,14 +433,15 @@ class CompetitionBracket extends Page
         if ($match->status === CompetitionMatchStatus::Scheduled) {
             return [
                 Placeholder::make('scheduled_start_info')->label('Jadwal pertandingan')->content('Tanggal dan jam jadwal hanya sebagai acuan. Pertandingan bisa dimulai kapan saja setelah bagan dikunci.'),
+                $this->lineupReminder($match),
             ];
         }
 
         if ($match->status === CompetitionMatchStatus::Live) {
             return [
+                Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 MatchResultFormSupport::eventsRepeater($match),
                 MatchResultFormSupport::liveEventsPreview($match),
-                Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
                 ...$this->penaltyFields($match),
                 MatchResultFormSupport::evidenceUpload(),
             ];
@@ -429,8 +450,8 @@ class CompetitionBracket extends Page
         if ($match->status === CompetitionMatchStatus::AwaitingResult) {
             return [
                 MatchResultFormSupport::scorePreview($match),
-                MatchResultFormSupport::goalsRepeater($match),
                 Toggle::make('extra_time_played')->label('Ada perpanjangan waktu (2 × 15 menit)')->default(false)->live(),
+                MatchResultFormSupport::goalsRepeater($match),
                 ...$this->penaltyFields($match),
                 MatchResultFormSupport::evidenceUpload(),
                 Textarea::make('notes')->label('Catatan hasil')->rows(2)->maxLength(5000),
@@ -535,6 +556,11 @@ class CompetitionBracket extends Page
             ->whereHas('bracketTie', fn ($query) => $query->where('competition_bracket_id', $bracket->getKey()))
             ->with(['homeEntry.tenant', 'awayEntry.tenant', 'result', 'bracketTie.bracket'])
             ->firstOrFail();
+    }
+
+    protected function scheduledMatch(string $matchId): CompetitionMatchRecord
+    {
+        return $this->bracketMatch($matchId);
     }
 
     public function canManageMatch(CompetitionMatchRecord $match): bool

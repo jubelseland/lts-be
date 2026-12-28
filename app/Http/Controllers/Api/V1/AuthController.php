@@ -38,19 +38,21 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $token = $this->authService->sendPasswordResetLink(
+        $this->authService->sendPasswordResetCode(
             $request->string('email')->toString(),
         );
 
         return $this->success(
-            data: $token === null ? null : ['token' => $token],
-            message: 'Token reset password dibuat untuk penggunaan lokal',
+            data: null,
+            message: 'Jika email terdaftar, kode verifikasi telah dikirim ke email tersebut',
         );
     }
 
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $this->authService->resetPassword($request->validated());
+        /** @var array{email: string, otp: string, password: string} $credentials */
+        $credentials = $request->safe()->only(['email', 'otp', 'password']);
+        $this->authService->resetPassword($credentials);
 
         return $this->success(
             data: null,

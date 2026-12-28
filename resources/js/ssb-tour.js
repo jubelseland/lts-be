@@ -155,7 +155,7 @@ const navigationTourSteps = [
         selector: '#ssb-tour-dompet-digital',
         title: '7. Dompet Digital',
         description:
-            'Pantau saldo dan riwayat Dompet Digital, ajukan penarikan saldo, lalu kelola Rekening Pencairan.',
+            'Pantau saldo dan riwayat Dompet Digital, lalu isi Rekening Pencairan. Penarikan diajukan otomatis oleh sistem.',
     },
     {
         selector: '#ssb-tour-toko-merchandise',
@@ -349,7 +349,7 @@ const pageTourDefinitions = [
             path.includes('/app/ssb-payout-accounts'),
         title: 'Dompet Digital',
         description:
-            'Lihat saldo dan riwayat transaksi, ajukan penarikan lewat tombol Tarik Saldo, dan atur rekening pencairan.',
+            'Lihat saldo dan riwayat transaksi. Penarikan diajukan otomatis oleh sistem sesuai pengaturan Platform, jadi pastikan rekening pencairan sudah diisi.',
         steps: listPageSteps('dompet digital'),
     },
     {

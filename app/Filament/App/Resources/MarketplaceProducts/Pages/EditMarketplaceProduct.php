@@ -3,16 +3,33 @@
 namespace App\Filament\App\Resources\MarketplaceProducts\Pages;
 
 use App\Filament\App\Resources\MarketplaceProducts\MarketplaceProductResource;
+use App\Filament\App\Resources\MarketplaceProducts\Pages\Concerns\ReportsProductSaveRestrictions;
 use App\Models\MarketplaceProduct;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class EditMarketplaceProduct extends EditRecord
 {
+    use ReportsProductSaveRestrictions;
+
     protected static string $resource = MarketplaceProductResource::class;
 
     protected static ?string $title = 'Edit Produk';
+
+    public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
+    {
+        try {
+            parent::save($shouldRedirect, $shouldSendSavedNotification);
+        } catch (LogicException | ValidationException $exception) {
+            if (! $this->reportProductSaveRestriction($exception)) {
+                throw $exception;
+            }
+
+            $this->getRecord()->refresh();
+        }
+    }
 
     protected function onValidationError(ValidationException $exception): void
     {

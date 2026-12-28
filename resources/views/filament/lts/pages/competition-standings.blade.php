@@ -9,6 +9,14 @@
         {{ $this->form }}
     </x-filament::section>
 
+    @if ($statusCompetition = $this->statusCompetition())
+        @include('filament.lts.components.competition-status-flow', ['competition' => $statusCompetition])
+    @endif
+
+    @if ($drawGuide = $this->drawGuide)
+        @include('filament.lts.components.draw-guide', $drawGuide)
+    @endif
+
     @php($summary = $this->summary)
 
     @if ($summary)
@@ -20,7 +28,9 @@
                 </p>
                 <p class="mt-3 text-3xl font-bold tabular-nums text-gray-950 dark:text-white">{{ $summary['teams'] }}</p>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    @if ($summary['tied'] > 0)
+                    @if ($summary['awaits_results'])
+                        Peringkat masih sementara
+                    @elseif ($summary['tied'] > 0)
                         {{ $summary['tied'] }} tim masih seri peringkat
                     @else
                         Peringkat sudah jelas

@@ -1,30 +1,8 @@
 <x-filament-panels::page>
     <div class="space-y-6">
         <x-filament::section class="lts-competition-selector lts-competition-selector--compact">
-            <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-                <div class="min-w-0">
-                    {{ $this->form }}
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
-                    @if ($selectedCategory && $canGenerateGroups && $groups->isEmpty())
-                        <x-filament::button
-                            type="button"
-                            color="gray"
-                            wire:click="mountAction('generateGroups')"
-                            icon="heroicon-o-squares-plus"
-                            wire:loading.attr="disabled"
-                        >
-                            Buat &amp; acak grup otomatis
-                        </x-filament::button>
-                    @endif
-
-                    @if ($selectedCategory && $groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage') && ! $groups->contains(fn ($g): bool => $g->groupEntries->where('entry.status', \App\Enums\CompetitionEntryStatus::Approved)->count() < 2) && $unassignedApprovedEntries->isEmpty())
-                        <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
-                            Buat jadwal otomatis
-                        </x-filament::button>
-                    @endif
-                </div>
+            <div class="min-w-0">
+                {{ $this->form }}
             </div>
 
             @if ($selectedCategory)
@@ -48,9 +26,6 @@
                         <span class="rounded-lg bg-amber-50 px-3 py-1.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Jadwal belum dibuat</span>
                     @endif
                 </div>
-                @if ($scheduleBlocker)
-                    <p class="mt-3 text-sm text-amber-700 dark:text-amber-300">Jadwal belum bisa dibuat: {{ $scheduleBlocker }}</p>
-                @endif
             @elseif ($categories->isNotEmpty())
                 <div class="mt-5 space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
                     <div>
@@ -82,6 +57,7 @@
         </x-filament::section>
 
         @if ($selectedCategory)
+            @include('filament.lts.components.competition-status-flow', ['competition' => $selectedCategory->competition])
             @include('filament.lts.components.category-step-guide', ['steps' => $guideSteps, 'pageUrl' => $guidePageUrl])
         @endif
 
@@ -96,13 +72,29 @@
                 <h2 class="text-xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $selectedCategory->competition->name }} · {{ $selectedCategory->ageGroup->name }}</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Jadwal dibuat dari tim yang disetujui. Klasemen dihitung otomatis setelah hasil pertandingan dikonfirmasi.</p>
                 <div class="flex flex-wrap items-center gap-3 pt-2">
-                    {{ $this->closePhaseAction }}
-                    {{ $this->reopenPhaseAction }}
-                    {{ $this->decideBestRankedAction }}
-                    {{ $this->clearBestRankedDecisionAction }}
-                    {{ $this->finishLeagueAction }}
-                    {{ $this->finishLeagueManuallyAction }}
-                    {{ $this->reopenLeagueAction }}
+                    @if ($groups->isNotEmpty() && $matchCount === 0 && $hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage') && ! $groups->contains(fn ($g): bool => $g->groupEntries->where('entry.status', \App\Enums\CompetitionEntryStatus::Approved)->count() < 2) && $unassignedApprovedEntries->isEmpty())
+                        <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
+                            Buat jadwal otomatis
+                        </x-filament::button>
+                    @endif
+                    @if ($scheduleBlocker)
+                        <p class="text-sm text-amber-700 dark:text-amber-300">Jadwal belum bisa dibuat: {{ $scheduleBlocker }}</p>
+                    @endif
+                    @foreach ([
+                        $this->closePhaseAction,
+                        $this->reopenPhaseAction,
+                        $this->decideGroupTieAction,
+                        $this->decideBestRankedAction,
+                        $this->clearBestRankedDecisionAction,
+                        $this->finishLeagueAction,
+                        $this->finishLeagueManuallyAction,
+                        $this->reopenLeagueAction,
+                        $this->viewStandingsAction,
+                    ] as $headerAction)
+                        @if ($headerAction->isVisible())
+                            {{ $headerAction }}
+                        @endif
+                    @endforeach
                     @if ($finishBlocker)
                         <p class="text-sm text-amber-700 dark:text-amber-300">{{ $finishBlocker }}</p>
                     @endif

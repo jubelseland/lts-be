@@ -6,6 +6,7 @@ use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionTemplateFormat;
 use App\Enums\CompetitionType;
+use App\Filament\Lts\Pages\CompetitionLeague;
 use App\Models\Competition;
 use App\Models\CompetitionAgeGroup;
 use App\Models\CompetitionBracket;
@@ -29,9 +30,11 @@ use App\Services\CompetitionStandingOverrideService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\MatchResultService;
 use App\Services\StandingsService;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 function phaseActor(): LtsUser
@@ -332,4 +335,19 @@ test('closing the phase tells only the SSBs that qualified', function (): void {
     $notified = Notification::query()->where('type', 'competition_entry_qualified')->pluck('user_id');
 
     expect($notified->sort()->values()->all())->toBe($admins->take(4)->map(fn ($admin) => $admin->getKey())->sort()->values()->all());
+});
+
+test('closing the league phase lists each playoff qualifier on its own row', function (): void {
+    [$category] = phaseLeague(6, 4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $page = Livewire::withQueryParams(['category' => $category->getKey()])
+        ->actingAs(phaseActor(), 'lts')
+        ->test(CompetitionLeague::class)
+        ->mountAction('closePhase');
+    $html = implode("\n", $page->effects['partials'] ?? []) . "\n" . $page->html();
+
+    expect($html)->toContain('Tim yang lolos ke playoff')
+        ->not->toContain('Dua tim dari grup yang sama')
+        ->and(substr_count($html, 'data-qualifier-row'))->toBe(4);
 });

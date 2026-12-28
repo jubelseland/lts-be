@@ -121,3 +121,46 @@ test('documents and facilities damaged by the old autosave are still readable', 
 
     Storage::disk('s3')->assertExists($path);
 });
+
+test('the create page stays usable until it redirects, without allowing a second profile', function (): void {
+    $page = Livewire::actingAs($this->admin)
+        ->test(CreateTenantCmsProfile::class)
+        ->fillForm(['vision' => 'Visi akademi'])
+        ->call('create')
+        ->assertHasNoFormErrors()
+        ->assertRedirect();
+
+    $page->call('$refresh')->assertOk();
+    $page->set('isCreating', false)->call('create');
+
+    expect(TenantCmsProfile::query()->where('tenant_id', $this->tenant->id)->count())->toBe(1);
+
+    Livewire::actingAs($this->admin)->test(CreateTenantCmsProfile::class)->assertForbidden();
+});
+
+test('fees typed with thousands separators are stored as whole rupiah', function (): void {
+    Livewire::actingAs($this->admin)
+        ->test(CreateTenantCmsProfile::class)
+        ->fillForm(['registration_fee' => '400.000', 'monthly_tuition' => '1.250.000'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $profile = TenantCmsProfile::query()->where('tenant_id', $this->tenant->id)->firstOrFail();
+
+    expect($profile->registration_fee)->toBe(400000)
+        ->and($profile->monthly_tuition)->toBe(1250000);
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(EditTenantCmsProfile::class, ['record' => $profile->getRouteKey()])
+        ->set('data.registration_fee', '550.000')
+        ->set('data.monthly_tuition', '2.000.000.000');
+
+    expect($profile->fresh()->registration_fee)->toBe(550000)
+        ->and($profile->fresh()->monthly_tuition)->toBe(1250000);
+
+    $page->call('save')->assertHasFormErrors(['monthly_tuition']);
+
+    $page->set('data.monthly_tuition', '300.000')->call('save')->assertHasNoFormErrors();
+
+    expect($profile->fresh()->monthly_tuition)->toBe(300000);
+});

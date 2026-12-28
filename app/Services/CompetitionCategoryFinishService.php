@@ -284,18 +284,25 @@ class CompetitionCategoryFinishService
 
     /**
      * The podium is written again after every final or placement result, so an SSB hears only about a place that is new.
+     * Nothing is announced before the age group is finished, because the title is not listed on the SSB page until then.
      *
      * @param  array<string, mixed>  $attributes
      */
     private function updateCategory(string $categoryId, array $attributes): void
     {
-        $previous = CompetitionCategory::query()->whereKey($categoryId)->first(self::PODIUM_COLUMNS);
+        $previous = CompetitionCategory::query()->whereKey($categoryId)->first([...self::PODIUM_COLUMNS, 'finished_at']);
         CompetitionCategory::query()->whereKey($categoryId)->update($attributes);
+
+        if (($attributes['finished_at'] ?? null) === null) {
+            return;
+        }
+
+        $wasFinished = $previous?->finished_at !== null;
 
         foreach (self::PODIUM_COLUMNS as $index => $column) {
             $entryId = $attributes[$column] ?? null;
 
-            if ($entryId !== null && (string) $entryId !== (string) $previous?->getAttribute($column)) {
+            if ($entryId !== null && (! $wasFinished || (string) $entryId !== (string) $previous->getAttribute($column))) {
                 app(SsbWorkflowNotificationService::class)->competitionPodiumDecided((string) $entryId, $index + 1);
             }
         }

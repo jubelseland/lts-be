@@ -17,6 +17,8 @@ use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Services\CompetitionBracketService;
 use App\Services\CompetitionGroupService;
+use App\Services\CompetitionLeagueScheduleService;
+use App\Services\CompetitionMatchService;
 use App\Services\CompetitionPhaseService;
 use App\Services\LtsAuthorizationSynchronizer;
 use Filament\Facades\Filament;
@@ -168,8 +170,8 @@ test('unlocking the bracket is explained once a knockout match has a result', fu
     ]);
 
     expect(gdnHtml(gdnPage(CompetitionBracket::class, $category)))
-        ->toContain('Buka kunci bagan')
-        ->toContain('Bagan tidak bisa dibuka kuncinya karena sudah ada hasil pertandingan.');
+        ->toContain('Susunan bagan sudah final karena ada pertandingan yang dijadwalkan atau dicatat.')
+        ->not->toContain('Buka kunci bagan');
 });
 
 test('no guidance text uses internal words', function (): void {
@@ -178,4 +180,34 @@ test('no guidance text uses internal words', function (): void {
         . strip_tags(gdnHtml(gdnPage(CompetitionLeague::class, $category)));
 
     expect($text)->not->toMatch('/\b(template|seed|entry|override)\b/i');
+});
+
+test('header actions that do not apply are left out instead of shown disabled', function (): void {
+    [$category] = gdnCategory(CompetitionType::League, 4);
+
+    expect(strip_tags(gdnHtml(gdnPage(CompetitionLeague::class, $category))))
+        ->not->toContain('Putuskan urutan peringkat')
+        ->not->toContain('Batalkan keputusan urutan');
+});
+
+test('starting a match from the league page is refused out loud until the competition is running', function (): void {
+    [$category, $competition] = gdnCategory(CompetitionType::League, 4);
+    $actor = gdnActor();
+    app(CompetitionLeagueScheduleService::class)->generate($category, $actor);
+    $match = $category->matches()->firstOrFail();
+    app(CompetitionMatchService::class)->schedule($match, now()->addHour(), null, null, $actor);
+
+    gdnPage(CompetitionLeague::class, $category->refresh())
+        ->callAction('matchInput', arguments: ['matchId' => (string) $match->getKey()])
+        ->assertNotified('Pertandingan belum bisa dimulai');
+
+    expect($match->refresh()->status)->toBe(CompetitionMatchStatus::Scheduled);
+
+    setCompetitionStatus($competition, CompetitionStatus::Active);
+
+    gdnPage(CompetitionLeague::class, $category->refresh())
+        ->callAction('matchInput', arguments: ['matchId' => (string) $match->getKey()])
+        ->assertNotified('Pertandingan dimulai');
+
+    expect($match->refresh()->status)->toBe(CompetitionMatchStatus::Live);
 });

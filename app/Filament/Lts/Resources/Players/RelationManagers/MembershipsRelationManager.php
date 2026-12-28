@@ -45,7 +45,7 @@ class MembershipsRelationManager extends RelationManager
             CreateAction::make()->schema([
                 Select::make('club_id')->label('Klub')->searchable()->required()
                     ->getSearchResultsUsing(fn (string $search): array => Club::query()->where('is_active', true)
-                        ->where('name', 'like', '%' . addcslashes($search, '%_') . '%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                        ->whereLike('name', '%' . addcslashes($search, '%_') . '%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                     ->getOptionLabelUsing(fn (?string $value): ?string => $value ? Club::query()->whereKey($value)->value('name') : null),
                 DatePicker::make('started_at')->label('Mulai bergabung')->native(false)->required(),
                 Textarea::make('notes')->label('Catatan')->rows(3)->maxLength(2000),

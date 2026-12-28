@@ -7,6 +7,7 @@ use App\Enums\PlatformFeeMode;
 use App\Models\SsbPayoutAccount;
 use App\Models\SsbWalletEntry;
 use App\Models\SsbWithdrawal;
+use App\Models\Tenant;
 use App\Support\BasisPointFormatter;
 use App\Support\RupiahFormatter;
 use App\Support\SsbBankCatalog;
@@ -45,6 +46,20 @@ final class SsbWalletOverviewService
             'minimum' => $this->withdrawals->minimumAmount($tenantId),
             'has_open_request' => $this->withdrawals->hasOpenRequest($tenantId),
         ];
+    }
+
+    /**
+     * One line telling the SSB how often its money is withdrawn, following the setting that applies to it.
+     */
+    public function withdrawalNote(?Tenant $tenant): string
+    {
+        if (! $this->withdrawals->autoWithdrawalEnabled($tenant)) {
+            return 'Penarikan saldo sedang tidak aktif.';
+        }
+
+        $days = $this->withdrawals->autoWithdrawalIntervalDays($tenant);
+
+        return 'Penarikan saldo dilakukan setiap ' . ($days === 1 ? 'hari' : $days . ' hari') . '.';
     }
 
     /**

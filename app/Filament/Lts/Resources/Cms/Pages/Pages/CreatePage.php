@@ -2,6 +2,7 @@
 
 namespace App\Filament\Lts\Resources\Cms\Pages\Pages;
 
+use App\Filament\Lts\Resources\Cms\Concerns\AutosavesRichEditorUploads;
 use App\Filament\Lts\Resources\Cms\Pages\PageResource;
 use App\Models\Page;
 use App\Support\PageDraftAutosaver;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CreatePage extends CreateRecord
 {
+    use AutosavesRichEditorUploads;
+
     protected static string $resource = PageResource::class;
 
     public function updated(string $propertyName, mixed $value): void
@@ -20,7 +23,7 @@ class CreatePage extends CreateRecord
         }
 
         $page = app(PageDraftAutosaver::class)->save(
-            $this->data ?? [],
+            $this->autosaveState(),
             $this->record instanceof Page ? $this->record : null,
         );
 

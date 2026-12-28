@@ -7,7 +7,8 @@ Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:api-login');
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
     ->middleware('throttle:api-login');
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])
+    ->middleware('throttle:api-login');
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::middleware(['tenant', 'api-access', 'subscription'])->group(function (): void {

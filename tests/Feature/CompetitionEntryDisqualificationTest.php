@@ -839,7 +839,8 @@ test('the card view shows live scoreboard cards inside the same page and keeps t
         ->and($cards->instance()->getTable()->getContentGrid())->not->toBeNull()
         ->and($cards->instance()->getTable()->getPollingInterval())->toBe('10s');
 
-    $cards->set('viewMode', 'bukan-mode')->assertSet('viewMode', 'tabel');
+    $cards->assertSet('tableRecordsPerPage', 6);
+    $cards->set('viewMode', 'bukan-mode')->assertSet('viewMode', 'tabel')->assertSet('tableRecordsPerPage', 10);
 
     $this->get('/lts/matches?tampilan=kartu')->assertOk()->assertSee('Skor sementara')->assertSee('Gamma');
     $this->get('/lts/matches')->assertOk()->assertDontSee('Skor sementara');

@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionStatus;
+use App\Enums\MatchResultStatus;
 use App\Models\CompetitionCategory;
 use App\Models\CompetitionGroup;
+use App\Models\CompetitionMatch;
 use App\Models\CompetitionStanding;
 use App\Models\CompetitionStandingOverride;
 use App\Models\LtsUser;
@@ -28,6 +31,10 @@ class CompetitionStandingOverrideService
         DB::transaction(function () use ($row, $orderedEntryIds, $actor): void {
             $current = $this->freshRow($row);
             $category = $this->assertEditable($current);
+
+            if ($this->awaitsResults($category, $current->competition_group_id)) {
+                throw ValidationException::withMessages(['order' => 'Tunggu semua pertandingan punya hasil resmi sebelum mengundi.']);
+            }
 
             if ($current->tie_group === null) {
                 throw ValidationException::withMessages(['order' => 'Tim ini tidak sedang seri.']);
@@ -76,6 +83,25 @@ class CompetitionStandingOverrideService
 
             $this->rebuild($category, $current->competition_group_id);
         });
+    }
+
+    /**
+     * Whether a league or group table can still change: a draw recorded now could silently apply to the final table.
+     * Without a group this looks at every match of the first phase of the age group.
+     */
+    public function awaitsResults(CompetitionCategory $category, ?string $groupId = null): bool
+    {
+        $matches = CompetitionMatch::query()
+            ->where('competition_category_id', $category->getKey())
+            ->whereNull('competition_round_id')
+            ->where('status', '!=', CompetitionMatchStatus::Cancelled->value)
+            ->when($groupId !== null, fn (Builder $query) => $query->where('competition_group_id', $groupId));
+
+        return (clone $matches)->doesntExist() || $matches
+            ->where(fn (Builder $query) => $query
+                ->where('status', '!=', CompetitionMatchStatus::Completed->value)
+                ->orWhereDoesntHave('result', fn (Builder $result) => $result->where('status', MatchResultStatus::Confirmed->value)))
+            ->exists();
     }
 
     /**

@@ -11,12 +11,12 @@ REST API berisi auth dan PWA. Panel tenant/Platform menggunakan Filament dan ses
 | Method | Endpoint | Fungsi |
 |---|---|---|
 | POST | `/auth/login` | Password login dengan field `login` (email, username, atau NISN) dan `password` |
-| POST | `/auth/forgot-password` | Membuat token reset untuk email |
-| POST | `/auth/reset-password` | Reset password memakai token |
+| POST | `/auth/forgot-password` | Mengirim kode verifikasi 6 angka ke email akun SSB (`{email}`) |
+| POST | `/auth/reset-password` | Reset password memakai kode dari email (`{email, otp, password, password_confirmation}`) |
 | POST | `/auth/logout` | Cabut token aktif |
 | GET | `/auth/me` | Akun, role, permission, actor contexts, profil |
 
-Login password mengeluarkan Sanctum bearer token. Password reset memakai broker Laravel; respons forgot-password pada lingkungan lokal dapat mengembalikan token. Endpoint auth yang terautentikasi memakai tenant scope. `active_actor` bernilai `student`, `coach`, atau `employee` dan bisa dibawa pada request atau header `X-Active-Actor`; bila akun punya beberapa konteks, endpoint domain mewajibkannya.
+Login password mengeluarkan Sanctum bearer token. Lupa password memakai kode verifikasi yang dikirim ke email: berlaku 10 menit, sekali pakai, gugur setelah 5 kali salah, kirim ulang paling cepat 60 detik dan maksimal 5 kode per email per jam (`429 RATE_LIMITED` dengan `errors.retry_after_seconds`). Respons forgot-password selalu sama (`data: null`) baik email terdaftar maupun tidak, dan tidak pernah memuat token. Kode salah atau kedaluwarsa memberi `422 VALIDATION_ERROR`; reset berhasil mencabut semua bearer token akun. Endpoint auth yang terautentikasi memakai tenant scope. `active_actor` bernilai `student`, `coach`, atau `employee` dan bisa dibawa pada request atau header `X-Active-Actor`; bila akun punya beberapa konteks, endpoint domain mewajibkannya.
 
 Admin dapat menerima token dan mengakses route shared yang mengizinkan admin. Middleware `EnsureApiAccess` juga mengizinkan admin pada path `/pwa/employee/*` melalui pengecualian path walaupun route memakai `api-access` biasa; controller masih memeriksa actor dan permission per aksi. Route Marketplace berada di group shared tetapi setiap endpoint Marketplace memeriksa buyer Student/Coach. `GET /auth/me` dan `POST /auth/logout` tidak mendapat pengecualian admin, sedangkan `GET /pwa/me` mendapatkannya.
 

@@ -5,6 +5,8 @@ namespace App\Filament\App\Resources\Students\Pages;
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Filament\App\Resources\Students\Schemas\StudentForm;
 use App\Filament\App\Resources\Students\StudentResource;
+use App\Filament\Concerns\ShowsActionValidationErrors;
+use App\Models\Student;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -15,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 class CreateStudent extends CreateRecord
 {
+    use ShowsActionValidationErrors;
+
     protected static string $resource = StudentResource::class;
 
     protected static ?string $title = 'Tambah Siswa';
@@ -32,7 +36,9 @@ class CreateStudent extends CreateRecord
 
         abort_unless($user instanceof User, 403);
 
-        return app(CreateStudentWithAccount::class)($user, $data);
+        return $this->showActionValidationErrors(
+            fn (): Student => app(CreateStudentWithAccount::class)($user, $data),
+        );
     }
 
     protected function onValidationError(ValidationException $exception): void

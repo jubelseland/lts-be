@@ -156,13 +156,79 @@ class CompetitionGroupQualificationService
      */
     public function lineBlocker(CompetitionCategory $category): ?string
     {
+        return $this->lineTie($category)['message'] ?? null;
+    }
+
+    /**
+     * The group and one of its level standings rows that lineBlocker() is waiting on, or null when no group table needs a call.
+     *
+     * @return array{group: CompetitionGroup, row: CompetitionStanding}|null
+     */
+    public function blockingGroupTie(CompetitionCategory $category): ?array
+    {
+        $tie = $this->lineTie($category);
+
+        return isset($tie['group'], $tie['row']) ? ['group' => $tie['group'], 'row' => $tie['row']] : null;
+    }
+
+    /**
+     * Every tie inside a group that has to be drawn before the group stage can close: first those on the direct
+     * qualification line, then those that decide who represents a group in the best ranked comparison.
+     *
+     * @return Collection<int, array{group: CompetitionGroup, tied: Collection<int, CompetitionStanding>, position: int}>
+     */
+    public function requiredGroupTies(CompetitionCategory $category): Collection
+    {
         $split = $this->quotaSplit($category);
         $tables = $this->groupTables($category);
+        $required = [];
 
         foreach ($tables as $table) {
-            if ($this->tieCrosses($table['rows'], $split->perGroup)) {
-                return "Ada tim dengan nilai sama persis di garis lolos {$table['group']->name} (peringkat {$split->perGroup} dan " . ($split->perGroup + 1) . '). Putuskan urutannya di menu Klasemen.';
+            $tied = $this->crossingTie($table['rows'], $split->perGroup);
+
+            if ($tied !== null) {
+                $required[] = ['group' => $table['group'], 'tied' => $tied, 'position' => $split->perGroup];
             }
+        }
+
+        if ($split->bestRanked === 0) {
+            return collect($required);
+        }
+
+        $position = $split->perGroup + 1;
+        $rows = $this->comparableRows($category, $position);
+        $lineStrength = $rows->get($split->bestRanked - 1);
+
+        foreach ($tables as $table) {
+            $tied = $this->crossingTie($table['rows'], $position);
+            $candidate = $rows->first(fn (array $row): bool => $row['group']->getKey() === $table['group']->getKey());
+
+            if ($tied === null || $candidate === null) {
+                continue;
+            }
+
+            $index = $rows->search(fn (array $row): bool => $row['entry']->getKey() === $candidate['entry']->getKey());
+            $onTheLine = $lineStrength !== null && $this->sameStrength($candidate, $lineStrength);
+
+            if ($index < $split->bestRanked || $onTheLine) {
+                $required[] = ['group' => $table['group'], 'tied' => $tied, 'position' => $position];
+            }
+        }
+
+        return collect($required);
+    }
+
+    /**
+     * @return array{message: string, group?: CompetitionGroup, row?: CompetitionStanding}|null
+     */
+    private function lineTie(CompetitionCategory $category): ?array
+    {
+        $split = $this->quotaSplit($category);
+        $required = $this->requiredGroupTies($category);
+        $direct = $required->firstWhere('position', $split->perGroup);
+
+        if ($direct !== null) {
+            return $this->groupLineTie($direct['group'], $direct['tied'], $direct['position']);
         }
 
         if ($split->bestRanked === 0) {
@@ -171,33 +237,33 @@ class CompetitionGroupQualificationService
 
         $position = $split->perGroup + 1;
         $rows = $this->comparableRows($category, $position);
+        $levelRows = $this->tiedAtLine($rows, $split->bestRanked);
 
-        if ($this->tiedAtLine($rows, $split->bestRanked) !== []) {
-            return "Ada tim peringkat {$position} dari grup berbeda dengan nilai sama persis di garis lolos. Putuskan urutannya.";
+        if ($levelRows !== []) {
+            $names = collect($levelRows)->map(fn (array $row): string => "{$row['entry']->display_name} ({$row['group']->name})")->join(', ', ' dan ');
+            $strongerCount = $rows->search(fn (array $row): bool => $this->sameStrength($row, $levelRows[0]));
+
+            return ['message' => "{$names} nilainya sama persis, padahal jatah peringkat {$position} terbaik tinggal " . ($split->bestRanked - $strongerCount) . ". Undi dulu, lalu klik \"Putuskan urutan peringkat {$position} terbaik\"."];
         }
 
-        $lineStrength = $rows->get($split->bestRanked - 1);
+        $representative = $required->firstWhere('position', $position);
 
-        foreach ($tables as $table) {
-            if (! $this->tieCrosses($table['rows'], $position)) {
-                continue;
-            }
+        return $representative === null ? null : $this->groupLineTie($representative['group'], $representative['tied'], $position);
+    }
 
-            $candidate = $rows->first(fn (array $row): bool => $row['group']->getKey() === $table['group']->getKey());
+    /**
+     * @param  Collection<int, CompetitionStanding>  $tied
+     * @return array{message: string, group: CompetitionGroup, row: CompetitionStanding}
+     */
+    private function groupLineTie(CompetitionGroup $group, Collection $tied, int $position): array
+    {
+        $names = $tied->map(fn (CompetitionStanding $row): string => $row->entry->display_name)->join(', ', ' dan ');
 
-            if ($candidate === null) {
-                continue;
-            }
-
-            $index = $rows->search(fn (array $row): bool => $row['entry']->getKey() === $candidate['entry']->getKey());
-            $onTheLine = $lineStrength !== null && $this->sameStrength($candidate, $lineStrength);
-
-            if ($index < $split->bestRanked || $onTheLine) {
-                return "Ada tim dengan nilai sama persis di garis lolos {$table['group']->name} (peringkat {$position} dan " . ($position + 1) . '). Putuskan urutannya di menu Klasemen.';
-            }
-        }
-
-        return null;
+        return [
+            'message' => "{$names} ({$group->name}) nilainya sama persis di peringkat {$position} dan " . ($position + 1) . ". Undi dulu, lalu klik \"Putuskan urutan {$group->name}\".",
+            'group' => $group,
+            'row' => $tied->first(),
+        ];
     }
 
     /**
@@ -225,6 +291,11 @@ class CompetitionGroupQualificationService
 
         DB::transaction(function () use ($category, $orderedEntryIds, $actor): void {
             $locked = $this->lockEditable($category);
+
+            if (app(CompetitionStandingOverrideService::class)->awaitsResults($locked)) {
+                throw ValidationException::withMessages(['order' => 'Tunggu semua pertandingan grup punya hasil resmi sebelum mengundi.']);
+            }
+
             $tiedIds = $this->tiedAtBestRankedLine($locked)->map(fn (CompetitionEntry $entry): string => (string) $entry->getKey())->all();
 
             if ($tiedIds === []) {
@@ -327,16 +398,17 @@ class CompetitionGroupQualificationService
     }
 
     /**
-     * Whether an exact tie in one group table reaches over the line between the given position and the next.
+     * The rows of an exact tie that reaches over the line between the given position and the next.
      *
      * @param  Collection<int, CompetitionStanding>  $rows
+     * @return Collection<int, CompetitionStanding>|null
      */
-    private function tieCrosses(Collection $rows, int $position): bool
+    private function crossingTie(Collection $rows, int $position): ?Collection
     {
         return $rows->where('is_tied', true)
             ->whereNotNull('tie_group')
             ->groupBy('tie_group')
-            ->contains(fn (Collection $tied): bool => $tied->min('rank') <= $position && $tied->max('rank') > $position);
+            ->first(fn (Collection $tied): bool => $tied->min('rank') <= $position && $tied->max('rank') > $position);
     }
 
     /**

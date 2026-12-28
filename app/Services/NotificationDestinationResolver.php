@@ -27,6 +27,10 @@ class NotificationDestinationResolver
             return $financeUrl;
         }
 
+        if ($titleUrl = $this->competitionTitleNotificationUrl($notification)) {
+            return $titleUrl;
+        }
+
         $sourceRoutes = [
             'App\\Models\\Announcement' => 'filament.ssb.resources.announcements.view',
             'App\\Models\\FinanceBill' => 'filament.ssb.resources.finance-bills.view',
@@ -114,6 +118,19 @@ class NotificationDestinationResolver
             ?? $attempt->financeBill?->invoice_number;
 
         return $this->indexUrl($routeName, is_string($search) ? $search : null);
+    }
+
+    private function competitionTitleNotificationUrl(Notification $notification): ?string
+    {
+        $routeName = 'filament.ssb.pages.juara-kompetisi';
+
+        if ($notification->type !== 'competition_entry_podium' || ! Route::has($routeName)) {
+            return null;
+        }
+
+        $entryId = is_array($notification->data) ? ($notification->data['competition_entry_id'] ?? null) : null;
+
+        return route($routeName, filled($entryId) ? ['tim' => (string) $entryId] : []);
     }
 
     private function trainingSessionNotificationUrl(Notification $notification): ?string

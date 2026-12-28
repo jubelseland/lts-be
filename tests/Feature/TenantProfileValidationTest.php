@@ -241,10 +241,26 @@ it('validates general settings timezone selection', function (): void {
     expect($tenant->fresh()->settings?->timezone)->toBe('Asia/Makassar');
 });
 
+it('shows the receiving account tab only while the BTN provider is on', function (bool $providerEnabled): void {
+    $tenant = Tenant::factory()->create();
+    $this->actingAs(createTenantAdminForProfileValidation($tenant));
+    setProfileValidationDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->whereKey(1)->update(['btn_provider_enabled' => $providerEnabled]);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    Filament::setTenant($tenant);
+
+    $page = Livewire::test(TenantProfile::class)->assertSee('Pengaturan Umum');
+
+    $providerEnabled
+        ? $page->assertSee('Rekening Penerimaan')->assertSee('BTN Giro Tujuan')
+        : $page->assertDontSee('Rekening Penerimaan')->assertDontSee('BTN Giro Tujuan');
+})->with(['provider off' => false, 'provider on' => true]);
+
 it('validates receiving account giro fields and paired completeness', function (): void {
     $tenant = Tenant::factory()->create(['phone' => null]);
     $this->actingAs(createTenantAdminForProfileValidation($tenant));
     setProfileValidationDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->whereKey(1)->update(['btn_provider_enabled' => true]);
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     Filament::setTenant($tenant);
 

@@ -74,6 +74,8 @@ Route operasional/review berada di prefix Employee tetapi tidak otomatis diberik
 
 Setiap endpoint Marketplace memanggil pemeriksaan buyer Student/Coach di controller; `allow-admin` pada group shared saja tidak memberi admin akses katalog atau checkout. Produk dan item cart/order dapat mereferensikan ukuran dasar atau ukuran varian. Pembatalan milik buyer hanya untuk order pending.
 
+Ukuran mengikuti kategori. Setiap kategori (termasuk `category` di dalam produk) membawa `size_scheme`: `apparel` (XS–XXXL, All Size), `shoe` (EU 28–46), `ball` (3, 4, 5), `accessory` (S–XL, All Size), atau `one_size` (All Size saja). Setiap objek ukuran (`sizes[]`, `variants[].sizes[]`, serta `product_size`/`variant_size` pada item cart dan order) membawa `size_label` untuk ditampilkan, misalnya `All Size`, `Size 5`, atau `40`. Nilai `size` tetap dikirim apa adanya dan daftar ukuran sudah terurut. Client menampilkan `size_label` dan tidak perlu menambah pilihan ukuran sendiri; `ALL_SIZE` berarti tanpa pilihan ukuran. Riwayat order tetap menyimpan `size_snapshot` mentah. Request cart dan checkout tidak berubah.
+
 ## 6. Tidak ada route aktif
 
 Tidak ada `/pwa/home`, endpoint Guardian, API registrasi publik, REST CRUD admin/platform, atau endpoint rujukan cedera. Untuk bentuk respons dan aturan lintas domain lihat [API Contract](API_CONTRACT_LIGA-TOP-SKOR.md).
@@ -87,7 +89,7 @@ Tidak ada `/pwa/home`, endpoint Guardian, API registrasi publik, REST CRUD admin
 | Izin | Pengajuan baru berstatus `submitted`. Coach dapat mengubah Student Leave ke `coach_approved` atau `rejected`; admin/pegawai berizin dapat mengambil keputusan akhir dari `submitted` atau `coach_approved`. Tidak ada timer auto-approve aktif. |
 | Cedera | Laporan siswa berstatus `pending` sampai Coach/Admin meninjau. Penolakan membutuhkan catatan review. |
 | Finance | Filter `status` daftar tagihan: `issued`, `partially_paid`, `paid`, `overdue`, `cancelled`. `payment-proofs` adalah alur QRIS dengan unggah bukti yang diverifikasi Platform ([Kontrak Pembayaran QRIS Siswa](PWA_STUDENT_QRIS_PAYMENT_CONTRACT.md)); `payment-attempts` dimatikan (410); `payment` memulai BTN VA dengan `Idempotency-Key`, sedangkan `payment-status` hanya membaca state lokal. Attempt/VA aktif bukan bukti lunas; pembayaran tercatat setelah konfirmasi yang tervalidasi. Lihat [BTN Student Billing API](../api/student-billing-btn-va.md). |
-| Marketplace | `use_cart=true` membaca cart aktif jika `items` tidak dikirim; cart kosong menghasilkan `CART_EMPTY` (422). Buyer dapat membatalkan order `pending` miliknya saja. Order `completed` dicatat panel tenant, bukan lewat route buyer. |
+| Marketplace | `use_cart=true` membaca cart aktif jika `items` tidak dikirim; cart kosong menghasilkan `CART_EMPTY` (422). Buyer dapat membatalkan order `pending` miliknya saja. Order `completed` dicatat panel tenant, bukan lewat route buyer. Filter `in_stock=1` hanya menghitung stok yang bisa dibeli: ukuran aktif, varian aktif dengan ukuran aktif, atau stok dasar bila produk tidak punya ukuran/varian aktif. |
 
 ### Contoh request ringkas
 

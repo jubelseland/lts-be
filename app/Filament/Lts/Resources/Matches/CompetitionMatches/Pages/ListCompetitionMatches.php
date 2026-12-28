@@ -77,6 +77,10 @@ class ListCompetitionMatches extends ListRecords
     {
         $this->cardSnapshots = null;
         $this->bootedInteractsWithTable();
+
+        if (! in_array($this->tableRecordsPerPage, $this->getTable()->getPaginationPageOptions())) {
+            $this->tableRecordsPerPage = $this->getDefaultTableRecordsPerPageSelectOption();
+        }
     }
 
     /** @return array<string, mixed> */

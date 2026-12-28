@@ -2419,6 +2419,15 @@
         z-index: 31;
     }
 
+    /* The image editor is not a modal, but it opens full screen from inside the page, so it needs the same lift. */
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-fo-file-upload-editor:not([x-cloak]):not([style*="display: none"])) .fi-main-ctn {
+        z-index: 31;
+    }
+
+    :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-fo-file-upload-editor:not([x-cloak]):not([style*="display: none"])) .fi-main-sidebar {
+        pointer-events: none;
+    }
+
     :is(.fi-panel-ssb, .fi-panel-lts, .fi-panel-platform):has(.fi-modal-open:not([data-fi-modal-id="database-notifications"])) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
         border-color: transparent;
         background-color: transparent;
@@ -5978,7 +5987,6 @@
 }
 
 .ssb-wallet__recent,
-.ssb-wallet__quick-actions,
 .ssb-wallet__monthly-note {
     overflow: hidden;
     border: 1px solid #e5e7eb;
@@ -6034,8 +6042,7 @@
     border-top: 1px solid #f4f4f5;
 }
 
-.ssb-wallet__transaction-icon,
-.ssb-wallet__quick-icon {
+.ssb-wallet__transaction-icon {
     display: grid;
     width: 2.25rem;
     height: 2.25rem;
@@ -6051,8 +6058,7 @@
     color: #c2410c;
 }
 
-.ssb-wallet__transaction-icon svg,
-.ssb-wallet__quick-icon svg {
+.ssb-wallet__transaction-icon svg {
     width: 1.1rem;
     height: 1.1rem;
 }
@@ -6855,6 +6861,35 @@
     font-weight: 600;
 }
 
+.ssb-wallet__pocket-alert {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin-top: 0.65rem;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid #fcd34d;
+    border-radius: 0.65rem;
+    background: #fffbeb;
+    color: #78350f;
+    font-size: 0.72rem;
+    line-height: 1.4;
+}
+
+.ssb-wallet__pocket-alert svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex: none;
+    color: #b45309;
+}
+
+.ssb-wallet__pocket-alert strong {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
 .ssb-wallet__pocket-reserved {
     position: relative;
     z-index: 1;
@@ -6950,13 +6985,20 @@
     flex: none;
 }
 
+.ssb-wallet__pocket-actions.is-account-only .ssb-wallet__pocket-action--account {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+}
+
 .ssb-wallet__pocket-action--topup .fi-ac,
 .ssb-wallet__pocket-action--account .fi-ac {
     display: flex;
     width: 100%;
 }
 
-.ssb-wallet__pocket-action--topup .fi-btn {
+.ssb-wallet__pocket-action--topup .fi-btn,
+.ssb-wallet__pocket-action--account .fi-btn {
     flex: 1;
     width: 100%;
     min-height: 2.75rem;
@@ -6970,8 +7012,19 @@
 }
 
 .ssb-wallet__pocket-action--topup .fi-btn svg,
-.ssb-wallet__pocket-action--topup .fi-btn .fi-btn-icon {
+.ssb-wallet__pocket-action--topup .fi-btn .fi-btn-icon,
+.ssb-wallet__pocket-action--account .fi-btn svg {
     color: white !important;
+}
+
+.ssb-wallet__pocket-actions.is-account-missing .ssb-wallet__pocket-action--account .fi-btn {
+    border-color: #fff !important;
+    background: #fff !important;
+    color: #1d3fb0 !important;
+}
+
+.ssb-wallet__pocket-actions.is-account-missing .ssb-wallet__pocket-action--account .fi-btn svg {
+    color: #1d3fb0 !important;
 }
 
 .ssb-wallet__pocket-action--account .fi-icon-btn {
@@ -6989,79 +7042,15 @@
     color: white !important;
 }
 
-.ssb-wallet__quick-actions {
-    display: grid;
-    gap: 0.9rem;
-    padding: 1rem;
-}
-
-.ssb-wallet__quick-heading {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.ssb-wallet__quick-heading > span:last-child,
 .ssb-wallet__monthly-note > span {
     display: grid;
     gap: 0.2rem;
 }
 
-.ssb-wallet__quick-heading strong,
 .ssb-wallet__monthly-note strong {
     color: #27272a;
     font-size: 0.8rem;
     font-weight: 650;
-}
-
-.ssb-wallet__quick-heading small {
-    color: #71717a;
-    font-size: 0.7rem;
-}
-
-.ssb-wallet__quick-balance {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #e4e4e7;
-}
-
-.ssb-wallet__quick-balance-copy {
-    display: grid;
-    gap: 0.2rem;
-    min-width: 0;
-}
-
-.ssb-wallet__quick-balance-copy small:first-child {
-    color: #71717a;
-    font-size: 0.65rem;
-    font-weight: 600;
-}
-
-.ssb-wallet__quick-balance-copy strong {
-    color: #1d4ed8;
-    font-size: 1.05rem;
-    font-variant-numeric: tabular-nums;
-    font-weight: 750;
-    white-space: nowrap;
-}
-
-.ssb-wallet__quick-balance-copy small:last-child {
-    color: #71717a;
-    font-size: 0.62rem;
-    line-height: 1.35;
-}
-
-.ssb-wallet__quick-balance .fi-ac {
-    justify-self: end;
-}
-
-.ssb-wallet__quick-actions .fi-btn {
-    justify-content: center;
-    border-radius: 0.75rem;
-    white-space: nowrap;
 }
 
 .ssb-wallet__monthly-note {
@@ -7193,7 +7182,6 @@
         grid-column: 1;
     }
 
-    .ssb-wallet__quick-actions,
     .ssb-wallet__monthly-note {
         order: 0;
         grid-column: 1;
@@ -7203,18 +7191,6 @@
 @media (max-width: 479px) {
     .ssb-wallet__summary-grid {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .ssb-wallet__quick-actions {
-        padding: 0.85rem;
-    }
-
-    .ssb-wallet__quick-balance {
-        gap: 0.5rem;
-    }
-
-    .ssb-wallet__quick-balance-copy strong {
-        font-size: 0.95rem;
     }
 
     .ssb-wallet__recent-row {

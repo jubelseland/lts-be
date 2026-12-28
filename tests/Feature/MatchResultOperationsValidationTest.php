@@ -32,6 +32,8 @@ use App\Models\Tenant;
 use App\Models\TournamentTeam;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\MatchEventScoreProjection;
+use App\Services\MatchEventService;
+use App\Services\MatchLineupService;
 use App\Services\MatchLiveSnapshotService;
 use App\Support\MatchResultFormSupport;
 use Filament\Actions\Testing\TestAction;
@@ -346,6 +348,262 @@ test('goal scorer options come from verified rosters without requiring a lineup'
     ])->assertHasNoActionErrors();
 
     expect(MatchEvent::query()->where('competition_match_id', $match->getKey())->where('minute', 30)->exists())->toBeTrue();
+});
+
+test('recording an event explains on the form why the service refused it', function (): void {
+    [$actor, $match, $homeRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Live->value]);
+    $eventsBefore = MatchEvent::query()->where('competition_match_id', $match->getKey())->count();
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $manager = fn () => Livewire::test(MatchEventsRelationManager::class, [
+        'ownerRecord' => $match->fresh(),
+        'pageClass' => ViewCompetitionMatchOperations::class,
+    ]);
+    $event = [
+        'type' => 'goal',
+        'competition_entry_id' => $homeRoster->competition_entry_id,
+        'primary_competition_roster_id' => $homeRoster->getKey(),
+        'minute' => 30,
+    ];
+
+    $manager()->callAction(TestAction::make('recordEvent')->table(), [...$event, 'stoppage_minute' => 11])
+        ->assertHasActionErrors(['stoppage_minute']);
+
+    $manager()->callAction(TestAction::make('recordEvent')->table(), [...$event, 'type' => 'second_yellow_red'])
+        ->assertNotified('Peristiwa belum bisa dicatat');
+
+    expect(MatchEvent::query()->where('competition_match_id', $match->getKey())->count())->toBe($eventsBefore);
+
+    $manager()->callAction(TestAction::make('recordEvent')->table(), [...$event, 'stoppage_minute' => 10])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Peristiwa dicatat');
+});
+
+test('lineup table can be filtered per team of the match', function (): void {
+    [$actor, $match, $homeRoster, $awayRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Scheduled->value]);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $component = Livewire::test(MatchLineupsRelationManager::class, [
+        'ownerRecord' => $match->fresh(),
+        'pageClass' => ViewCompetitionMatchOperations::class,
+    ]);
+
+    $component->assertSet('activeTab', 'all')
+        ->assertSee(['Semua tim', $homeRoster->entry->display_name, $awayRoster->entry->display_name, '0 inti · 0 cadangan'])
+        ->assertCanSeeTableRecords([$homeRoster, $awayRoster])
+        ->set('activeTab', 'home')
+        ->assertCanSeeTableRecords([$homeRoster])
+        ->assertCanNotSeeTableRecords([$awayRoster])
+        ->callAction(TestAction::make('addToLineup')->table($homeRoster), ['role' => 'starter', 'is_captain' => false, 'sort_order' => 1])
+        ->assertSee('1 inti · 0 cadangan')
+        ->set('activeTab', 'away')
+        ->assertCanSeeTableRecords([$awayRoster])
+        ->assertCanNotSeeTableRecords([$homeRoster]);
+});
+
+test('a team cannot field more than eleven starters while substitutes stay unlimited', function (): void {
+    [$actor, $match, $homeRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Scheduled->value]);
+
+    foreach (range(1, 12) as $number) {
+        $roster = CompetitionRoster::factory()->create([
+            'competition_entry_id' => $homeRoster->competition_entry_id,
+            'student_id' => Student::factory()->create(['tenant_id' => $homeRoster->entry->tenant_id])->getKey(),
+        ]);
+        CompetitionRoster::query()->whereKey($roster->getKey())->update(['status' => CompetitionRosterStatus::Verified->value]);
+    }
+
+    $service = app(MatchLineupService::class);
+    $match = $match->fresh();
+
+    expect(fn () => $service->autoFill($match, $actor, 12))->toThrow(ValidationException::class, 'Jumlah starter harus 1 sampai 11 pemain.');
+
+    $service->autoFill($match, $actor);
+
+    $homeLineups = fn () => MatchLineup::query()->where('competition_match_id', $match->getKey())
+        ->whereHas('roster', fn ($query) => $query->where('competition_entry_id', $homeRoster->competition_entry_id));
+
+    expect($homeLineups()->where('role', 'starter')->count())->toBe(11)
+        ->and($homeLineups()->where('role', 'substitute')->count())->toBe(2);
+
+    $substitute = $homeLineups()->where('role', 'substitute')->firstOrFail();
+
+    expect(fn () => $service->update($substitute, 'starter', false, $substitute->sort_order, $actor))
+        ->toThrow(ValidationException::class, 'Starter maksimal 11 pemain per tim.');
+
+    $starter = $homeLineups()->where('role', 'starter')->where('is_captain', false)->firstOrFail();
+    $service->update($starter, 'starter', false, 30, $actor);
+    $service->update($starter, 'substitute', false, 30, $actor);
+    $service->update($substitute, 'starter', false, $substitute->sort_order, $actor);
+
+    expect($homeLineups()->where('role', 'starter')->count())->toBe(11);
+});
+
+test('the card rules of football are enforced on recorded events', function (): void {
+    [$actor, $match, $homeRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Live->value]);
+    $match = $match->fresh();
+    $record = fn (string $type, int $minute) => app(MatchEventService::class)->create($match, [
+        'type' => $type,
+        'competition_entry_id' => (string) $homeRoster->competition_entry_id,
+        'primary_competition_roster_id' => (string) $homeRoster->getKey(),
+        'secondary_competition_roster_id' => null,
+        'minute' => $minute,
+        'stoppage_minute' => null,
+        'notes' => null,
+    ], $actor);
+
+    $record('yellow_card', 20);
+
+    expect(fn () => $record('yellow_card', 30))->toThrow(ValidationException::class, 'sudah mendapat kartu kuning');
+
+    $record('red_card', 40);
+
+    expect(fn () => $record('goal', 50))->toThrow(ValidationException::class, 'sudah mendapat kartu merah');
+
+    $record('goal', 10);
+
+    expect(MatchEvent::query()->where('competition_match_id', $match->getKey())->whereIn('minute', [30, 50])->count())->toBe(0);
+});
+
+test('events are checked in match order however the rows were filled in', function (): void {
+    $ordered = MatchResultFormSupport::inTimelineOrder([
+        ['minute' => 5, 'period' => 'extra_time_first'],
+        ['minute' => 80],
+        ['minute' => 45, 'stoppage_minute' => 2],
+        ['minute' => 45],
+    ]);
+
+    expect(array_map(fn (array $event): string => $event['minute'] . '+' . ($event['stoppage_minute'] ?? 0), $ordered))
+        ->toBe(['45+0', '45+2', '80+0', '5+0']);
+});
+
+test('the live event form flags an impossible minute before saving', function (): void {
+    [$actor, $match] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Live->value]);
+    $category = $match->category;
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $component = Livewire::withQueryParams(['category' => $category->getKey()])
+        ->test(CompetitionBracketPage::class)
+        ->mountAction('matchInput', ['matchId' => (string) $match->getKey()])
+        ->assertMountedActionModalDontSee('Perpanjangan 1');
+
+    $component->set('mountedActions.0.data.events', ['row' => ['type' => 'goal', 'period' => 'regular_time']])
+        ->set('mountedActions.0.data.events.row.minute', 95)
+        ->assertHasErrors(['mountedActions.0.data.events.row.minute'])
+        ->set('mountedActions.0.data.events.row.minute', 55)
+        ->assertHasNoErrors(['mountedActions.0.data.events.row.minute'])
+        ->set('mountedActions.0.data.events.row.stoppage_minute', 55)
+        ->assertHasErrors(['mountedActions.0.data.events.row.stoppage_minute'])
+        ->set('mountedActions.0.data.extra_time_played', true)
+        ->assertMountedActionModalSee('Perpanjangan 1')
+        ->set('mountedActions.0.data.events.row.period', 'extra_time_first')
+        ->set('mountedActions.0.data.events.row.minute', 55)
+        ->assertHasErrors(['mountedActions.0.data.events.row.minute']);
+});
+
+test('event dropdowns only offer players who can take that event at that minute', function (): void {
+    [$actor, $match, $homeRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Scheduled->value]);
+    $bench = CompetitionRoster::factory()->create([
+        'competition_entry_id' => $homeRoster->competition_entry_id,
+        'student_id' => Student::factory()->create(['tenant_id' => $homeRoster->entry->tenant_id])->getKey(),
+    ]);
+    CompetitionRoster::query()->whereKey($bench->getKey())->update(['status' => CompetitionRosterStatus::Verified->value]);
+    $lineups = app(MatchLineupService::class);
+    $lineups->add($match->fresh(), $homeRoster, 'starter', false, 1, $actor);
+    $lineups->add($match->fresh(), $bench->fresh(), 'substitute', false, 2, $actor);
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Live->value]);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $component = Livewire::withQueryParams(['category' => $match->competition_category_id])
+        ->test(CompetitionBracketPage::class)
+        ->mountAction('matchInput', ['matchId' => (string) $match->getKey()]);
+    $teamId = (string) $homeRoster->competition_entry_id;
+    $row = fn (string $type, int $minute, array $extra = []): array => [
+        'type' => $type, 'competition_entry_id' => $teamId, 'period' => 'regular_time', 'minute' => $minute, ...$extra,
+    ];
+    $field = function (array $rows, string $name) use ($component) {
+        $component->set('mountedActions.0.data.events', $rows);
+
+        return $component->instance()->getSchema('mountedActionSchema0')->getFlatFields(withHidden: true)["events.current.{$name}"];
+    };
+    $players = fn (array $rows, string $name = 'competition_roster_id'): array => array_keys($field($rows, $name)->getOptions());
+    $starterId = (string) $homeRoster->getKey();
+    $benchId = (string) $bench->getKey();
+    $redCard = ['card' => $row('red_card', 40, ['competition_roster_id' => $starterId])];
+    $swap = ['swap' => $row('substitution', 50, ['competition_roster_id' => $starterId, 'secondary_competition_roster_id' => $benchId])];
+
+    expect($players(['current' => $row('substitution', 60)]))->toBe([$starterId])
+        ->and($players(['current' => $row('substitution', 60)], 'secondary_competition_roster_id'))->toBe([$benchId])
+        ->and($players([...$swap, 'current' => $row('substitution', 60)]))->toBe([$benchId])
+        ->and($players([...$redCard, 'current' => $row('goal', 30)]))->toContain($starterId)
+        ->and($players([...$redCard, 'current' => $row('goal', 60)]))->not->toContain($starterId)
+        ->and($field(['current' => $row('goal', 60)], 'type')->isOptionDisabled('second_yellow_red', 'x'))->toBeTrue();
+
+    $yellow = ['card' => $row('yellow_card', 20, ['competition_roster_id' => $starterId])];
+
+    expect($field([...$yellow, 'current' => $row('goal', 60)], 'type')->isOptionDisabled('second_yellow_red', 'x'))->toBeFalse()
+        ->and($players([...$yellow, 'current' => $row('yellow_card', 60)]))->not->toContain($starterId)
+        ->and($players([...$yellow, 'current' => $row('second_yellow_red', 60)]))->toBe([$starterId]);
+});
+
+test('service errors for match events land on the matching form field', function (string $field): void {
+    expect(MatchResultFormSupport::mapToMountedAction([$field => ['Pesan']]))
+        ->toBe(["mountedActions.0.data.{$field}" => ['Pesan']]);
+})->with(['type', 'competition_entry_id', 'primary_competition_roster_id', 'secondary_competition_roster_id', 'minute', 'stoppage_minute', 'competition_roster_id', 'is_captain', 'sort_order']);
+
+test('a second captain is refused with a message instead of silently', function (): void {
+    [$actor, $match, $homeRoster] = cupMatchAwaitingResult();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['status' => CompetitionMatchStatus::Scheduled->value]);
+    $secondRoster = CompetitionRoster::factory()->create([
+        'competition_entry_id' => $homeRoster->competition_entry_id,
+        'student_id' => Student::factory()->create(['tenant_id' => $homeRoster->entry->tenant_id])->getKey(),
+    ]);
+    CompetitionRoster::query()->whereKey($secondRoster->getKey())->update(['status' => CompetitionRosterStatus::Verified->value]);
+
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $addAsCaptain = fn (CompetitionRoster $roster) => Livewire::test(MatchLineupsRelationManager::class, [
+        'ownerRecord' => $match->fresh(),
+        'pageClass' => ViewCompetitionMatchOperations::class,
+    ])->callAction(TestAction::make('addToLineup')->table($roster), ['role' => 'starter', 'is_captain' => true, 'sort_order' => 1]);
+
+    $addAsCaptain($homeRoster)->assertHasNoActionErrors()->assertNotified('Pemain masuk susunan');
+    $addAsCaptain($secondRoster->refresh())->assertHasActionErrors(['is_captain'])->assertNotified('Susunan belum bisa disimpan');
+});
+
+test('the bracket card shows the penalty score of a match decided on penalties', function (): void {
+    [$actor, $match, , $awayRoster] = cupMatchAwaitingResult();
+    $this->actingAs($actor, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
+        ->callAction('confirmResult', [
+            'actual_started_at' => $match->actual_started_at->format('Y-m-d H:i:s'),
+            'actual_ended_at' => $match->actual_ended_at->format('Y-m-d H:i:s'),
+            'goals' => [awayGoalPayload($awayRoster)],
+            'penalties_played' => true,
+            'home_penalty_score' => 5,
+            'away_penalty_score' => 4,
+        ])->assertHasNoActionErrors();
+    CompetitionMatch::query()->whereKey($match->getKey())->update(['kickoff_at' => '2026-12-28 08:00:00']);
+
+    Livewire::withQueryParams(['category' => $match->competition_category_id])->test(CompetitionBracketPage::class)
+        ->assertSee('Adu penalti 5 – 4')
+        ->assertSee('28 Des 2026, 15:00 WIB');
 });
 
 test('result form records missing goal scorers into the match timeline', function (): void {

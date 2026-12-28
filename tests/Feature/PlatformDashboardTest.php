@@ -224,7 +224,7 @@ it('stacks the three revenue sources in the revenue chart', function (): void {
 });
 
 it('renders the whole dashboard for an active platform user', function (): void {
-    $tenant = Tenant::factory()->create(['name' => 'SSB Uji Dasbor']);
+    $tenant = Tenant::factory()->create(['name' => 'SSB Uji Dashboard']);
     dashboardInvoice($tenant);
     $this->actingAs(PlatformUser::factory()->create(), 'platform');
     Filament::setCurrentPanel(Filament::getPanel('platform'));
@@ -241,7 +241,7 @@ it('renders the whole dashboard for an active platform user', function (): void 
         ->assertSee('Rp99.300');
     Livewire::test(PlatformActionQueue::class)->assertSee('Penarikan menunggu transfer');
     Livewire::test(PlatformKeyStats::class, ['pageFilters' => ['period' => '6']])->assertSee('Pendapatan berulang bulanan');
-    Livewire::test(PlatformWatchlists::class, ['pageFilters' => ['period' => '6']])->assertSee('SSB Uji Dasbor');
+    Livewire::test(PlatformWatchlists::class, ['pageFilters' => ['period' => '6']])->assertSee('SSB Uji Dashboard');
     Livewire::test(PlatformSubscriptionChart::class)->assertOk();
     Livewire::test(PlatformTransactionChart::class, ['pageFilters' => ['period' => '30d']])->assertOk();
     Livewire::test(PlatformSsbGrowthChart::class, ['pageFilters' => ['period' => '12']])->assertOk();
@@ -252,7 +252,7 @@ it('links to the public home page right below the dashboard menu', function (): 
 
     $this->get('/platform')
         ->assertOk()
-        ->assertSeeInOrder(['Dasbor', 'href="' . route('home') . '"', 'Halaman Beranda', 'Kelola SSB'], false);
+        ->assertSeeInOrder(['Dashboard', 'href="' . route('home') . '"', 'Halaman Beranda', 'Kelola SSB'], false);
 });
 
 it('leaves subscriptions off the dashboard of a dedicated installation', function (): void {

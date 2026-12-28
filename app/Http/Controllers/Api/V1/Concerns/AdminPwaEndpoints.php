@@ -158,8 +158,8 @@ trait AdminPwaEndpoints
 
         if (filled($filters['search'] ?? null)) {
             $query->whereHas('employee', function (Builder $employeeQuery) use ($filters): void {
-                $employeeQuery->where('full_name', 'like', '%' . $filters['search'] . '%')
-                    ->orWhere('employee_number', 'like', '%' . $filters['search'] . '%');
+                $employeeQuery->whereLike('full_name', '%' . $filters['search'] . '%')
+                    ->orWhereLike('employee_number', '%' . $filters['search'] . '%');
             });
         }
 

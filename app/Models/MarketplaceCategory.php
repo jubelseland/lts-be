@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Enums\MarketplaceCategoryType;
+use App\Enums\MarketplaceSizeScheme;
 use App\Models\Concerns\HasTranslatedAttributes;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class MarketplaceCategory extends Model
@@ -50,6 +52,16 @@ class MarketplaceCategory extends Model
                 ->max('sort_order') + 1;
         });
 
+        static::updating(function (MarketplaceCategory $category): void {
+            if (! $category->isDirty('code') || ! $category->changesSizeScheme((string) $category->code)) {
+                return;
+            }
+
+            if ($category->products()->exists()) {
+                throw ValidationException::withMessages(['code' => $category->sizeSchemeChangeRestrictionMessage()]);
+            }
+        });
+
         static::deleting(function (MarketplaceCategory $category): void {
             if ($category->hasProducts()) {
                 throw new LogicException($category->deletionRestrictionMessage());
@@ -88,6 +100,24 @@ class MarketplaceCategory extends Model
     public function hasProducts(): bool
     {
         return (int) ($this->getAttribute('products_count') ?? $this->products()->count()) > 0;
+    }
+
+    public function sizeScheme(): MarketplaceSizeScheme
+    {
+        return MarketplaceSizeScheme::forCategoryCode($this->code);
+    }
+
+    public function changesSizeScheme(string $code): bool
+    {
+        $originalCode = $this->exists ? $this->getRawOriginal('code') : $this->code;
+
+        return MarketplaceSizeScheme::forCategoryCode(is_string($originalCode) ? $originalCode : null)
+            !== MarketplaceSizeScheme::forCategoryCode($code);
+    }
+
+    public function sizeSchemeChangeRestrictionMessage(): string
+    {
+        return 'Kategori ini sudah dipakai produk, jadi hanya bisa diganti ke kategori dengan jenis ukuran yang sama.';
     }
 
     public function deletionRestrictionMessage(): string

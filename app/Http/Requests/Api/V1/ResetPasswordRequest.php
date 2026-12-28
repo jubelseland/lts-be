@@ -18,15 +18,18 @@ class ResetPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string'],
             'email' => ['required', 'email'],
+            'otp' => ['required', 'digits:6'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ];
     }
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['email' => EmailNormalizer::normalize($this->input('email'))]);
+        $this->merge([
+            'email' => EmailNormalizer::normalize($this->input('email')),
+            'otp' => is_string($this->input('otp')) ? trim($this->input('otp')) : $this->input('otp'),
+        ]);
     }
 
     /**
@@ -35,9 +38,10 @@ class ResetPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'token.required' => 'Token reset password wajib diisi',
             'email.required' => 'Email wajib diisi',
             'email.email' => 'Format email tidak valid',
+            'otp.required' => 'Kode verifikasi wajib diisi',
+            'otp.digits' => 'Kode verifikasi terdiri dari 6 angka',
             'password.required' => 'Password baru wajib diisi',
             'password.min' => 'Password minimal 8 karakter',
             'password.confirmed' => 'Konfirmasi password tidak cocok',

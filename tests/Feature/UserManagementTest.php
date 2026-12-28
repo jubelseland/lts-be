@@ -14,6 +14,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -193,11 +194,13 @@ test('password recovery accepts uppercase account email', function (): void {
         'email' => 'recovery@example.com',
     ]);
 
-    $token = $this->postJson('/api/v1/auth/forgot-password', [
-        'email' => 'RECOVERY@EXAMPLE.COM',
-    ])->assertOk()->json('data.token');
+    NotificationFacade::fake();
 
-    expect($token)->toBeString()->not->toBeEmpty();
+    $this->postJson('/api/v1/auth/forgot-password', [
+        'email' => 'RECOVERY@EXAMPLE.COM',
+    ])->assertOk()->assertJsonPath('data', null);
+
+    $code = sentPasswordResetCode('recovery@example.com');
 
     $accessToken = $user->createToken('before-password-reset')->plainTextToken;
 
@@ -206,7 +209,7 @@ test('password recovery accepts uppercase account email', function (): void {
         ->assertOk();
 
     $this->postJson('/api/v1/auth/reset-password', [
-        'token' => $token,
+        'otp' => $code,
         'email' => 'RECOVERY@EXAMPLE.COM',
         'password' => 'newpassword123',
         'password_confirmation' => 'newpassword123',

@@ -20,6 +20,19 @@ class CreateTenantCmsProfile extends CreateRecord
         return 'Cukup isi yang sudah siap, sisanya bisa menyusul. Profil disimpan sebagai draf dan baru tampil setelah diterbitkan.';
     }
 
+    /**
+     * Upload fields reload their files between the save and the redirect. An SSB may only have one profile,
+     * so those requests would be refused as a second create and shown to the admin as an error.
+     */
+    protected function authorizeAccess(): void
+    {
+        if ($this->record instanceof TenantCmsProfile && TenantCmsProfileResource::canEdit($this->record)) {
+            return;
+        }
+
+        parent::authorizeAccess();
+    }
+
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()->label('Simpan sebagai draf');

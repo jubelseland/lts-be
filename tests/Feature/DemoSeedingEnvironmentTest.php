@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CompetitionEntryStatus;
+use App\Enums\CompetitionStatus;
 use App\Enums\CompetitionType;
 use App\Models\Banner;
 use App\Models\Competition;
@@ -9,11 +10,14 @@ use App\Models\EcosystemPartner;
 use App\Models\LtsUser;
 use App\Models\NewsArticle;
 use App\Models\PlatformUser;
+use App\Models\Role;
 use App\Models\Student;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\DemoSeedingGuard;
 use Database\Seeders\CompetitionDemoSeeder;
+use Database\Seeders\CompetitionFormatScenarioSeeder;
+use Database\Seeders\CompletedCompetitionScenarioSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LtsCmsDemoContentSeeder;
 use Database\Seeders\LtsDevelopmentAccountSeeder;
@@ -65,6 +69,8 @@ dataset('demo seeders', [
     'LTS development account' => [LtsDevelopmentAccountSeeder::class],
     'LTS CMS demo content' => [LtsCmsDemoContentSeeder::class],
     'competition demo' => [CompetitionDemoSeeder::class],
+    'competition scenarios' => [CompetitionFormatScenarioSeeder::class],
+    'finished competition scenarios' => [CompletedCompetitionScenarioSeeder::class],
 ]);
 
 test('staging with the opt-in seeds the complete demo data with secret passwords and stays idempotent', function (): void {
@@ -73,27 +79,31 @@ test('staging with the opt-in seeds the complete demo data with secret passwords
     runSeeder(DatabaseSeeder::class);
 
     $lts = LtsUser::query()->where('email', 'lts@gmail.com')->firstOrFail();
-    $cups = Competition::query()->where('type', CompetitionType::Tournament)->where('slug', 'like', 'liga-topskor-%')->get();
-    $leagues = Competition::query()->where('type', CompetitionType::League)->where('slug', 'like', 'liga-topskor-%')->get();
+    $readyToRun = Competition::query()->where('slug', 'like', 'skenario-%')->get();
+    $finished = Competition::query()->where('slug', 'like', 'contoh-selesai-%')->get();
     $ssbAdmins = User::query()->where('email', 'like', 'admin@%.test')->get();
 
     expect(LtsUser::query()->count())->toBe(1)
         ->and(Hash::check(DEMO_LTS_SECRET, $lts->password))->toBeTrue()
         ->and(Hash::check('password', $lts->password))->toBeFalse()
-        ->and(Tenant::query()->count())->toBe(20)
-        ->and(Student::query()->where('registration_status', 'accepted')->where('player_status', 'active')->count())->toBe(480)
+        ->and(Tenant::query()->count())->toBe(12)
+        ->and(Student::query()->where('registration_status', 'accepted')->where('player_status', 'active')->count())->toBe(288)
         ->and(NewsArticle::query()->count())->toBe(7)
         ->and(Banner::query()->count())->toBe(3)
         ->and(EcosystemPartner::query()->count())->toBe(4)
-        ->and($cups)->toHaveCount(2)
-        ->and($leagues)->toHaveCount(2)
-        ->and(CompetitionEntry::query()->whereHas('category', fn (Builder $query) => $query->whereIn('competition_id', $cups->modelKeys()))->where('status', CompetitionEntryStatus::Approved)->count())->toBe(64)
-        ->and(CompetitionEntry::query()->whereHas('category', fn (Builder $query) => $query->whereIn('competition_id', $leagues->modelKeys()))->where('status', CompetitionEntryStatus::Approved)->count())->toBe(40)
+        ->and(Competition::query()->count())->toBe(8)
+        ->and($readyToRun->map(fn (Competition $competition): CompetitionStatus => $competition->status)->unique()->all())->toBe([CompetitionStatus::Registration])
+        ->and($finished->map(fn (Competition $competition): CompetitionStatus => $competition->status)->unique()->all())->toBe([CompetitionStatus::Completed])
+        ->and($readyToRun->where('type', CompetitionType::League))->toHaveCount(2)
+        ->and($readyToRun->where('type', CompetitionType::Tournament))->toHaveCount(2)
+        ->and(CompetitionEntry::query()->whereHas('category', fn (Builder $query) => $query->whereIn('competition_id', $readyToRun->modelKeys()))->where('status', CompetitionEntryStatus::Approved)->count())->toBe(68)
         ->and(PlatformUser::query()->count())->toBe(0)
-        ->and($ssbAdmins)->toHaveCount(20)
+        ->and($ssbAdmins)->toHaveCount(12)
         ->and($ssbAdmins->every(fn (User $user): bool => Hash::check(DEMO_SSB_ADMIN_SECRET, $user->password)))->toBeTrue()
         ->and($ssbAdmins->contains(fn (User $user): bool => Hash::check('password', $user->password)))->toBeFalse()
-        ->and(User::query()->where('email', 'demo@gmail.com')->exists())->toBeFalse();
+        ->and(User::query()->where('email', 'demo@gmail.com')->exists())->toBeFalse()
+        ->and(Role::query()->where('code', 'siswa')->distinct()->count('tenant_id'))->toBe(12)
+        ->and(Role::query()->where('code', 'pelatih')->distinct()->count('tenant_id'))->toBe(12);
 
     $first = demoSeedCounts();
 

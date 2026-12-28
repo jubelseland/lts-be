@@ -303,8 +303,8 @@ class ScholarshipStudents extends SsbListPage implements HasTable
             ->where('tenant_id', $user->tenant_id)
             ->when(filled($search), function (Builder $query) use ($search): void {
                 $query
-                    ->where('name', 'like', '%' . $search . '%')
-                    ->orWhere('student_code', 'like', '%' . $search . '%');
+                    ->whereLike('name', '%' . $search . '%')
+                    ->orWhereLike('student_code', '%' . $search . '%');
             })
             ->with(['squadMemberships' => fn (HasMany $query): HasMany => $query
                 ->where('tenant_id', $user->tenant_id)

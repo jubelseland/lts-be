@@ -24,12 +24,49 @@ class MatchPlayerStateService
         }
 
         $events = $match->orderedEvents()->with(['entry', 'primaryRoster', 'secondaryRoster'])->get();
+        $this->assertDiscipline($events);
 
         foreach ($events as $event) {
             $states = $this->applyEvent($match, $event, $lineups, $states);
         }
 
         return $states;
+    }
+
+    /**
+     * Aturan kartu berlaku untuk semua pemain, termasuk yang tidak tercatat di susunan pertandingan.
+     *
+     * @param  Collection<array-key, MatchEvent>  $events
+     */
+    private function assertDiscipline(Collection $events): void
+    {
+        $booked = [];
+        $sentOff = [];
+
+        foreach ($events as $event) {
+            $primaryId = (string) $event->primary_competition_roster_id;
+            $secondaryId = (string) $event->secondary_competition_roster_id;
+
+            if (isset($sentOff[$primaryId]) || isset($sentOff[$secondaryId])) {
+                $this->invalidTimeline('Pemain yang sudah mendapat kartu merah tidak bisa dicatat lagi setelahnya.');
+            }
+
+            if ($event->type === MatchEventType::YellowCard) {
+                if (isset($booked[$primaryId])) {
+                    $this->invalidTimeline('Pemain ini sudah mendapat kartu kuning. Pilih “Kartu merah (kuning kedua)”.');
+                }
+
+                $booked[$primaryId] = true;
+            }
+
+            if ($event->type === MatchEventType::SecondYellowRed && ! isset($booked[$primaryId])) {
+                $this->invalidTimeline('Kartu kuning kedua hanya untuk pemain yang sudah mendapat kartu kuning. Catat kartu kuning pertamanya lebih dulu.');
+            }
+
+            if (in_array($event->type, [MatchEventType::SecondYellowRed, MatchEventType::RedCard], true)) {
+                $sentOff[$primaryId] = true;
+            }
+        }
     }
 
     /** @return array{on_field: bool, off_field: bool, dismissed: bool} */

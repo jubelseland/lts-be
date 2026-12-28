@@ -52,6 +52,7 @@
         </x-filament::section>
 
         @if ($selectedCategory)
+            @include('filament.lts.components.competition-status-flow', ['competition' => $selectedCategory->competition])
             @include('filament.lts.components.category-step-guide', ['steps' => $guideSteps, 'pageUrl' => $guidePageUrl])
         @endif
 
@@ -69,14 +70,12 @@
                         <x-filament::button color="success" wire:click="mountAction('lockBracket')">
                             Kunci bagan
                         </x-filament::button>
-                    @elseif (! $bracket->ties()->whereHas('matches.result')->exists())
+                    @elseif ($canReopenBracket)
                         <x-filament::button color="warning" wire:click="mountAction('reopenBracket')">
                             Buka kunci bagan
                         </x-filament::button>
                     @else
-                        <x-filament::button color="warning" disabled tooltip="Bagan tidak bisa dibuka kuncinya karena sudah ada hasil pertandingan.">
-                            Buka kunci bagan
-                        </x-filament::button>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Susunan bagan sudah final karena ada pertandingan yang dijadwalkan atau dicatat.</p>
                     @endif
                 @endif
             </div>
@@ -95,7 +94,9 @@
 
             @php
                 $slotCount = max(2, count($openingPositions));
-                $slotHeightRem = $bracket->template->format->value === 'home_away' ? 12 : 9;
+                $isHomeAway = $bracket->template->format->value === 'home_away';
+                $hasScheduledMatch = $rounds->flatten(1)->contains(fn ($tie): bool => $tie->matches->contains(fn ($match): bool => $match->status->value === 'scheduled'));
+                $slotHeightRem = $hasScheduledMatch ? ($isHomeAway ? 16 : 11) : ($isHomeAway ? 12 : 9);
             @endphp
             <div
                 @if ($bracket->status->value === 'generated')

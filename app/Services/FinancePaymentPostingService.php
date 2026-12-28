@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Jobs\IssueFinanceBillReceipt;
 use App\Models\FinanceBill;
+use App\Models\FinanceBillReceipt;
 use App\Models\FinancePayment;
 use App\Models\FinancePaymentAttempt;
 use Carbon\CarbonInterface;
@@ -73,6 +75,11 @@ final class FinancePaymentPostingService
         $bill->update([
             'status' => $paidCents >= $dueCents ? 'paid' : 'partially_paid',
         ]);
+
+        if ($bill->status === 'paid') {
+            FinanceBillReceipt::issueFor($bill);
+            IssueFinanceBillReceipt::dispatch((string) $bill->getKey())->afterCommit();
+        }
 
         return $payment;
     }

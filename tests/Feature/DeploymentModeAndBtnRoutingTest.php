@@ -870,12 +870,13 @@ it('routes an LTS subscription payer Tenant to platform default with explicit em
         ->and($decision->additionalInfo())->toBe(['currentAccountNo' => '']);
 });
 
-it('shows the Tenant Giro controls only in SaaS mode', function (): void {
+it('shows the Tenant Giro controls only in SaaS mode with the BTN provider on', function (): void {
     $tenant = Tenant::factory()->create(['phone' => null]);
     $actor = tenantAdmin($tenant);
     $this->actingAs($actor);
 
     setDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->findOrFail(1)->forceFill(['btn_provider_enabled' => true])->save();
     $this->get('/app/profile')->assertOk()->assertSee('BTN Giro Tujuan');
 
     setDeploymentMode(DeploymentMode::DedicatedTenant);
@@ -886,6 +887,7 @@ it('offers BTN as the only Tenant receiving account bank option', function (): v
     $tenant = Tenant::factory()->create(['phone' => null]);
     $this->actingAs(tenantAdmin($tenant));
     setDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->findOrFail(1)->forceFill(['btn_provider_enabled' => true])->save();
 
     $this->get('/app/profile')
         ->assertOk()
@@ -902,6 +904,7 @@ it('shows the saved Tenant Giro account number in the receiving account tab', fu
     $actor = tenantAdmin($tenant);
     $this->actingAs($actor);
     setDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->findOrFail(1)->forceFill(['btn_provider_enabled' => true])->save();
 
     app(TenantBtnGiroDestinationWriter::class)->save($tenant, '00123456789012', 'Tenant Test', $actor);
 
@@ -921,6 +924,7 @@ it('saves a Tenant Giro from the receiving account tab action', function (): voi
     $actor = tenantAdmin($tenant);
     $this->actingAs($actor);
     setDeploymentMode(DeploymentMode::SaaSMultiTenant);
+    PlatformSetting::query()->findOrFail(1)->forceFill(['btn_provider_enabled' => true])->save();
     Filament::setCurrentPanel(Filament::getPanel('ssb'));
     Filament::setTenant($tenant);
 

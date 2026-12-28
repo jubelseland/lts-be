@@ -78,6 +78,7 @@ test('every notification type an SSB admin receives opens a dashboard page', fun
     'bank payment received' => ['finance_payment_received', '/app/finance-payment-attempts'],
     'competition match scheduled' => ['competition_match_scheduled', '/app/pendaftaran-kompetisi'],
     'competition match completed' => ['competition_match_completed', '/app/pendaftaran-kompetisi'],
+    'competition title won' => ['competition_entry_podium', '/app/juara-kompetisi'],
     'withdrawal paid' => ['ssb_withdrawal_paid', '/app/ssb-wallet-entries'],
     'withdrawal rejected' => ['ssb_withdrawal_rejected', '/app/ssb-wallet-entries'],
     'withdrawal cancelled' => ['ssb_withdrawal_cancelled', '/app/ssb-wallet-entries'],

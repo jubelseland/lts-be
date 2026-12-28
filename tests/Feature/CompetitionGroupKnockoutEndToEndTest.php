@@ -267,13 +267,13 @@ test('teams level on the qualification line inside a group must be ordered by ha
     }
     $phase = app(CompetitionPhaseService::class);
 
-    expect($phase->closeBlocker($category->refresh()))->toContain('garis lolos')
-        ->and(fn () => $phase->closePhase($category, $operator))->toThrow(ValidationException::class, 'garis lolos');
+    expect($phase->closeBlocker($category->refresh()))->toContain('nilainya sama persis')
+        ->and(fn () => $phase->closePhase($category, $operator))->toThrow(ValidationException::class, 'nilainya sama persis');
 
     $overrides = app(CompetitionStandingOverrideService::class);
     $rowA = e2eGroupStandings($groups[0])['Alfa'];
     $overrides->decide($rowA, [$entries['Citra']->getKey(), $entries['Alfa']->getKey(), $entries['Echo']->getKey()], $operator);
-    expect($phase->closeBlocker($category->refresh()))->toContain('garis lolos');
+    expect($phase->closeBlocker($category->refresh()))->toContain('nilainya sama persis');
 
     $rowB = e2eGroupStandings($groups[1])['Bravo'];
     $overrides->decide($rowB, [$entries['Delta']->getKey(), $entries['Foxtrot']->getKey(), $entries['Bravo']->getKey()], $operator);
@@ -291,7 +291,7 @@ test('with a best ranked quota the level teams of different groups must be order
     $qualification = app(CompetitionGroupQualificationService::class);
 
     expect($qualification->quotaSplit($category->refresh())->describe())->toBe('juara tiap grup + 1 peringkat 2 terbaik')
-        ->and($phase->closeBlocker($category))->toContain('peringkat 2 dari grup berbeda')
+        ->and($phase->closeBlocker($category))->toContain('jatah peringkat 2 terbaik')
         ->and($qualification->tiedAtBestRankedLine($category)->map(fn ($entry): string => e2eShortName($entry))->sort()->values()->all())->toBe(['Citra', 'Delta'])
         ->and(fn () => $qualification->decideBestRanked($category, [$entries['Citra']->getKey()], $operator))
         ->toThrow(ValidationException::class, 'masing-masing satu kali');

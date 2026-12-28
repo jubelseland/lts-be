@@ -17,12 +17,16 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class MatchResultFormSupport
 {
+    /** @var array<string, int> */
+    public const PERIOD_OFFSETS = ['regular_time' => 0, 'extra_time_first' => 90, 'extra_time_second' => 105];
+
     /** @var list<string> */
     private const FORM_FIELDS = [
         'actual_started_at',
@@ -44,6 +48,17 @@ class MatchResultFormSupport
         'venue_id',
         'matchday',
         'reason',
+        'type',
+        'competition_entry_id',
+        'primary_competition_roster_id',
+        'secondary_competition_roster_id',
+        'minute',
+        'stoppage_minute',
+        'competition_roster_id',
+        'role',
+        'is_captain',
+        'sort_order',
+        'starters',
     ];
 
     /** @var array<string, string> */
@@ -202,12 +217,11 @@ class MatchResultFormSupport
                     ->with('student')
                     ->get()
                     ->mapWithKeys(fn (CompetitionRoster $roster): array => [$roster->getKey() => $roster->studentName()]);
-                $home = e($record->homeEntry?->participantLabel() ?? 'Tim kandang');
-                $away = e($record->awayEntry?->participantLabel() ?? 'Tim tandang');
-                $offsets = ['regular_time' => 0, 'extra_time_first' => 90, 'extra_time_second' => 105];
+                $home = e($record->homeEntry?->display_name ?? 'Tim kandang');
+                $away = e($record->awayEntry?->display_name ?? 'Tim tandang');
                 $rows = $items
                     ->filter(fn (array $item): bool => filled($item['type']) && filled($item['competition_entry_id'] ?? null))
-                    ->sortBy(fn (array $item): int => ($offsets[$item['period'] ?? 'regular_time'] ?? 0) + (int) ($item['minute'] ?? 0))
+                    ->sortBy(fn (array $item): int => (self::PERIOD_OFFSETS[$item['period'] ?? 'regular_time'] ?? 0) + (int) ($item['minute'] ?? 0))
                     ->map(function (array $item) use ($record, $rosterNames): string {
                         $isHome = (string) $item['competition_entry_id'] === (string) $record->home_entry_id;
                         $name = e($rosterNames[$item['competition_roster_id'] ?? ''] ?? 'Pemain belum dipilih');
@@ -297,8 +311,29 @@ class MatchResultFormSupport
     public static function eventsRepeater(CompetitionMatch $record): Repeater
     {
         return self::chronologyRepeater($record, 'events')
-            ->label('Kejadian pertandingan')
-            ->helperText('Tambahkan satu baris untuk setiap kejadian: gol, gol bunuh diri, kartu, atau pergantian pemain. Isi tim, pemain, babak, dan menitnya.');
+            ->label('Kejadian pertandingan');
+    }
+
+    /**
+     * Mengurutkan kejadian menurut menit, supaya aturan kartu dan pergantian tidak bergantung pada urutan baris yang diisi.
+     *
+     * @param  array<mixed>  $events
+     * @return list<array<string, mixed>>
+     */
+    public static function inTimelineOrder(array $events): array
+    {
+        return array_values(collect($events)
+            ->filter(fn (mixed $event): bool => is_array($event))
+            ->sortBy(fn (array $event): array => [
+                (self::PERIOD_OFFSETS[$event['period'] ?? 'regular_time'] ?? 0) + (int) ($event['minute'] ?? 0),
+                (int) ($event['stoppage_minute'] ?? 0),
+            ])
+            ->all());
+    }
+
+    private static function isExtraTime(mixed $period): bool
+    {
+        return in_array($period, ['extra_time_first', 'extra_time_second'], true);
     }
 
     private static function chronologyRepeater(CompetitionMatch $record, string $key): Repeater
@@ -319,6 +354,9 @@ class MatchResultFormSupport
                     ->default(MatchEventType::Goal->value)
                     ->required()
                     ->live()
+                    ->disableOptionWhen(fn (string $value, Get $get, Select $component): bool => $value === MatchEventType::SecondYellowRed->value
+                        && self::bookedPlayers(self::eligibility($record, $get, $component, $key)) === [])
+                    ->validationMessages(['in' => 'Belum ada pemain yang sudah mendapat kartu kuning pada menit ini.'])
                     ->afterStateUpdated(function (Set $set): void {
                         $set('competition_roster_id', null);
                         $set('secondary_competition_roster_id', null);
@@ -341,6 +379,33 @@ class MatchResultFormSupport
                         $set('secondary_competition_roster_id', null);
                     })
                     ->validationMessages(['required' => 'Pilih tim pada kejadian ini.']),
+                Select::make('period')
+                    ->label('Babak')
+                    ->options([
+                        'regular_time' => 'Waktu normal',
+                        'extra_time_first' => 'Perpanjangan 1',
+                        'extra_time_second' => 'Perpanjangan 2',
+                    ])
+                    ->default('regular_time')
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->visible(fn (Get $get): bool => (bool) $get('../../extra_time_played') || self::isExtraTime($get('period'))),
+                TextInput::make('minute')
+                    ->label(fn (Get $get): string => self::isExtraTime($get('period')) ? 'Menit (1–15)' : 'Menit (1–90)')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(fn (Get $get): int => self::isExtraTime($get('period')) ? 15 : 90)
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (TextInput $component, HasSchemas $livewire) => $livewire->validateOnly($component->getStatePath()))
+                    ->validationMessages([
+                        'required' => 'Menit kejadian wajib diisi.',
+                        'numeric' => 'Menit kejadian harus berupa angka.',
+                        'min' => 'Menit kejadian minimal 1.',
+                        'max' => 'Menit maksimal :max untuk babak ini.',
+                    ]),
                 Select::make('competition_roster_id')
                     ->label(fn (Get $get): string => match (self::typeValue($get('type'))) {
                         MatchEventType::OwnGoal->value => 'Pemain pencetak gol bunuh diri',
@@ -353,11 +418,15 @@ class MatchResultFormSupport
                     ->live()
                     ->disabled(fn (Get $get): bool => blank($get('competition_entry_id')))
                     ->placeholder(fn (Get $get): string => blank($get('competition_entry_id')) ? 'Pilih tim terlebih dahulu' : 'Pilih pemain dari roster')
-                    ->helperText(fn (Get $get): ?string => self::requiresLineup(self::typeValue($get('type')))
-                        ? 'Pemain harus tercatat dalam susunan pertandingan.'
-                        : null)
-                    ->options(fn (Get $get): array => self::scorerOptions($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), '', 50, self::requiresLineup(self::typeValue($get('type')))))
-                    ->getSearchResultsUsing(fn (Get $get, string $search): array => self::scorerOptions($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), $search, 50, self::requiresLineup(self::typeValue($get('type')))))
+                    ->helperText(fn (Get $get): ?string => match (self::typeValue($get('type'))) {
+                        MatchEventType::Substitution->value => $record->loadMissing('lineups')->lineups->isEmpty()
+                            ? 'Susunan pemain kosong, jadi pergantian tidak bisa dicatat.'
+                            : 'Hanya pemain yang sedang di lapangan pada menit itu.',
+                        MatchEventType::SecondYellowRed->value => 'Hanya pemain yang sudah mendapat kartu kuning.',
+                        default => null,
+                    })
+                    ->options(fn (Get $get, Select $component): array => self::playerOptions($record, $get, $component, $key, ''))
+                    ->getSearchResultsUsing(fn (Get $get, Select $component, string $search): array => self::playerOptions($record, $get, $component, $key, $search))
                     ->getOptionLabelUsing(fn (Get $get, mixed $value): ?string => self::scorerLabel($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), $value))
                     ->validationMessages(['required' => 'Pilih pemain pada kejadian ini.']),
                 Select::make('secondary_competition_roster_id')
@@ -366,46 +435,72 @@ class MatchResultFormSupport
                     ->required()
                     ->visible(fn (Get $get): bool => self::typeValue($get('type')) === MatchEventType::Substitution->value)
                     ->disabled(fn (Get $get): bool => blank($get('competition_entry_id')))
-                    ->helperText('Pemain pengganti harus tercatat dalam susunan pertandingan.')
-                    ->options(fn (Get $get): array => array_diff_key(
-                        self::scorerOptions($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), '', 50, true),
-                        [(string) $get('competition_roster_id') => true],
-                    ))
-                    ->getSearchResultsUsing(fn (Get $get, string $search): array => array_diff_key(
-                        self::scorerOptions($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), $search, 50, true),
-                        [(string) $get('competition_roster_id') => true],
-                    ))
+                    ->helperText('Hanya pemain di susunan yang sedang tidak bermain.')
+                    ->options(fn (Get $get, Select $component): array => self::incomingPlayerOptions($record, $get, $component, $key, ''))
+                    ->getSearchResultsUsing(fn (Get $get, Select $component, string $search): array => self::incomingPlayerOptions($record, $get, $component, $key, $search))
                     ->getOptionLabelUsing(fn (Get $get, mixed $value): ?string => self::scorerLabel($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), $value))
                     ->validationMessages(['required' => 'Pilih pemain yang masuk.']),
-                Select::make('period')
-                    ->label('Babak')
-                    ->options([
-                        'regular_time' => 'Waktu normal (1–90 menit)',
-                        'extra_time_first' => 'Perpanjangan 1 (15 menit)',
-                        'extra_time_second' => 'Perpanjangan 2 (15 menit)',
-                    ])
-                    ->default('regular_time')
-                    ->required(),
-                TextInput::make('minute')
-                    ->label('Menit')
-                    ->numeric()
-                    ->integer()
-                    ->minValue(1)
-                    ->maxValue(90)
-                    ->required()
-                    ->validationMessages([
-                        'required' => 'Menit kejadian wajib diisi.',
-                        'numeric' => 'Menit kejadian harus berupa angka.',
-                        'min' => 'Menit kejadian minimal 1.',
-                        'max' => 'Menit kejadian maksimal 90 (pada babak perpanjangan, isi 1–15).',
-                    ]),
                 TextInput::make('stoppage_minute')
-                    ->label('Tambahan menit (opsional)')
+                    ->label('Tambahan waktu (opsional)')
+                    ->helperText('Isi hanya untuk kejadian di injury time, 1–10.')
                     ->numeric()
                     ->integer()
                     ->minValue(1)
-                    ->maxValue(10),
+                    ->maxValue(10)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (TextInput $component, HasSchemas $livewire) => $livewire->validateOnly($component->getStatePath()))
+                    ->validationMessages([
+                        'min' => 'Tambahan waktu minimal 1 menit.',
+                        'max' => 'Tambahan waktu maksimal :max menit.',
+                    ]),
             ]);
+    }
+
+    /** @return array{on_field: array<string, true>, booked: array<string, true>, sent_off: array<string, true>} */
+    private static function eligibility(CompetitionMatch $record, Get $get, Select $component, string $key): array
+    {
+        $rowKey = (string) str($component->getStatePath())->beforeLast('.')->afterLast('.');
+
+        return MatchEventEligibility::before($record, (array) $get("../../{$key}"), $rowKey);
+    }
+
+    /**
+     * @param  array{booked: array<string, true>, sent_off: array<string, true>}  $state
+     * @return list<string>
+     */
+    private static function bookedPlayers(array $state): array
+    {
+        return array_keys(array_diff_key($state['booked'], $state['sent_off']));
+    }
+
+    /**
+     * Pilihan pemain utama mengikuti jenis kejadian dan keadaan pemain pada menit tersebut.
+     *
+     * @return array<string, string>
+     */
+    private static function playerOptions(CompetitionMatch $record, Get $get, Select $component, string $key, string $search): array
+    {
+        $type = self::typeValue($get('type'));
+        $state = self::eligibility($record, $get, $component, $key);
+        $sentOff = array_keys($state['sent_off']);
+
+        [$only, $except] = match ($type) {
+            MatchEventType::Substitution->value => [array_keys($state['on_field']), $sentOff],
+            MatchEventType::SecondYellowRed->value => [self::bookedPlayers($state), []],
+            MatchEventType::YellowCard->value => [null, [...$sentOff, ...array_keys($state['booked'])]],
+            default => [null, $sentOff],
+        };
+
+        return self::scorerOptions($record, self::scorerEntryId($record, $type, $get('competition_entry_id')), $search, 50, self::requiresLineup($type), $only, $except);
+    }
+
+    /** @return array<string, string> */
+    private static function incomingPlayerOptions(CompetitionMatch $record, Get $get, Select $component, string $key, string $search): array
+    {
+        $state = self::eligibility($record, $get, $component, $key);
+        $except = [...array_keys($state['on_field']), ...array_keys($state['sent_off']), (string) $get('competition_roster_id')];
+
+        return self::scorerOptions($record, self::scorerEntryId($record, self::typeValue($get('type')), $get('competition_entry_id')), $search, 50, true, null, array_values(array_filter($except)));
     }
 
     /** @param array<string, mixed> $state */
@@ -492,6 +587,8 @@ class MatchResultFormSupport
             ];
         }
 
+        usort($payloads, fn (array $first, array $second): int => [$first['minute'], $first['stoppage_minute'] ?? 0] <=> [$second['minute'], $second['stoppage_minute'] ?? 0]);
+
         try {
             app(MatchEventService::class)->createEventsForResult($match, $payloads, $actor);
         } catch (ValidationException $exception) {
@@ -516,8 +613,12 @@ class MatchResultFormSupport
         };
     }
 
-    /** @return array<string, string> */
-    private static function scorerOptions(CompetitionMatch $match, ?string $entryId, string $search, int $limit, bool $lineupOnly = false): array
+    /**
+     * @param  list<string>|null  $only
+     * @param  list<string>  $except
+     * @return array<string, string>
+     */
+    private static function scorerOptions(CompetitionMatch $match, ?string $entryId, string $search, int $limit, bool $lineupOnly = false, ?array $only = null, array $except = []): array
     {
         if ($entryId === null || ! in_array($entryId, [(string) $match->home_entry_id, (string) $match->away_entry_id], true)) {
             return [];
@@ -527,6 +628,8 @@ class MatchResultFormSupport
             ->verified()
             ->where('competition_entry_id', $entryId)
             ->when($lineupOnly, fn ($query) => $query->whereHas('matchLineups', fn ($lineupQuery) => $lineupQuery->where('competition_match_id', $match->getKey())))
+            ->when($only !== null, fn ($query) => $query->whereKey($only))
+            ->when($except !== [], fn ($query) => $query->whereKeyNot($except))
             ->when(filled($search), fn ($query) => $query->whereHas('student', fn ($studentQuery) => $studentQuery
                 ->whereRaw('LOWER(name) LIKE ?', ['%' . mb_strtolower(addcslashes($search, '%_\\')) . '%'])))
             ->with(self::scorerRelations($match))

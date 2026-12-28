@@ -16,8 +16,10 @@ use App\Models\LtsRole;
 use App\Models\LtsUser;
 use App\Models\Tenant;
 use App\Models\TournamentTeam;
+use App\Services\CompetitionRosterService;
 use App\Services\LtsAuthorizationSynchronizer;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Livewire;
@@ -229,6 +231,24 @@ test('withdraw and eligibility actions render as icon buttons with informative t
         ->and($eligibilityAction->getIcon())->toBe(Heroicon::OutlinedShieldCheck)
         ->and($eligibilityAction->getTooltip())->toContain('Cek kelayakan');
 });
+
+test('verifying, rejecting and withdrawing a roster confirm success', function (string $action, array $data, string $title): void {
+    $admin = rosterFilamentSystemRoleUser('superadmin');
+    $this->actingAs($admin, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $roster = CompetitionRoster::factory()->create(['competition_entry_id' => rosterFilamentEntry()->getKey()]);
+    $this->mock(CompetitionRosterService::class)->shouldReceive($action)->once()->andReturn($roster);
+
+    Livewire::actingAs($admin, 'lts')->test(ListCompetitionRosters::class)
+        ->callAction(TestAction::make($action)->table($roster), $data)
+        ->assertHasNoActionErrors()
+        ->assertNotified($title);
+})->with([
+    'verify' => ['verify', [], 'Roster diverifikasi'],
+    'reject' => ['reject', ['rejection_reason' => 'Dokumen tidak sesuai'], 'Roster ditolak'],
+    'withdraw' => ['withdraw', ['withdrawal_reason' => 'Pemain cedera'], 'Roster ditarik'],
+]);
 
 function rosterFilamentUser(string $permissionKey): LtsUser
 {

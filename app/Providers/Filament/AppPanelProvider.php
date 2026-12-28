@@ -7,6 +7,7 @@ use App\Filament\App\Pages\ScholarshipStudents;
 use App\Filament\App\Pages\Subscription;
 use App\Filament\App\Pages\TenantProfile;
 use App\Filament\Pages\Auth\SsbLogin;
+use App\Filament\Pages\Auth\SsbRequestPasswordReset;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\EnsureLtsTenantImpersonation;
 use App\Http\Middleware\EnsureSubscriptionActive;
@@ -55,7 +56,7 @@ class AppPanelProvider extends PanelProvider
             ->id('ssb')
             ->path('app')
             ->login(SsbLogin::class)
-            ->passwordReset()
+            ->passwordReset(SsbRequestPasswordReset::class)
             ->brandName('SIMS-SSB')
             ->favicon(asset('favicon.ico'))
             ->font(null, null, null, [])
