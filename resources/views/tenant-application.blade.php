@@ -183,28 +183,66 @@
                                         'csrf' => csrf_token(),
                                     ];
                                 @endphp
-                                <div class="sm:col-span-2" x-data="tenantApplicationEmailVerification(@js($emailVerification))" @email-verification-required.window="requireVerification()">
+                                <div class="sm:col-span-2" x-data="tenantApplicationEmailVerification(@js($emailVerification))" @email-verification-required.window="requireVerification()" @verification-code-submit="verifyCode()">
                                     <label for="email" class="mb-2 block text-sm font-bold text-slate-800">Email narahubung <span class="text-red-600">*</span></label>
                                     <div class="flex flex-col gap-2 sm:flex-row">
                                         <input id="email" name="email" type="email" value="{{ old('email') }}" x-model.trim="email" @input="emailChanged()" x-ref="email" required maxlength="150" autocomplete="email" class="application-field sm:flex-1 @error('email') !border-red-500 @enderror @error('email_verification_token') !border-red-500 @enderror" placeholder="nama@akademi.id" @error('email') aria-invalid="true" @enderror aria-describedby="email-verification-help">
-                                        <button type="button" x-show="!verified" @click="sendCode()" :disabled="sending || cooldown > 0" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-[#293B91] px-5 text-sm font-bold text-white transition hover:bg-[#1E2A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-not-allowed disabled:opacity-60 tabular-nums" x-text="sendLabel">Kirim kode verifikasi</button>
+                                        <button type="button" x-show="!verified && !codeSent" @click="sendCode()" :disabled="sending || cooldown > 0" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-[#293B91] px-5 text-sm font-bold text-white transition hover:bg-[#1E2A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-not-allowed disabled:opacity-60 tabular-nums" x-text="sendLabel">Kirim kode verifikasi</button>
                                         <span x-cloak x-show="verified" class="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-50 px-5 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
                                             <svg class="size-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.5 7.57a1 1 0 0 1-1.42 0l-3.5-3.53a1 1 0 1 1 1.42-1.408l2.79 2.814 6.79-6.854a1 1 0 0 1 1.414-.006Z" clip-rule="evenodd"/></svg>
                                             Terverifikasi
                                         </span>
                                     </div>
-                                    <p id="email-verification-help" class="mt-1.5 text-xs leading-5 text-slate-500">Kami kirim kode 6 angka ke email ini untuk memastikan alamatnya benar. Hasil peninjauan juga dikirim ke email ini.</p>
+                                    <p id="email-verification-help" x-show="!codeSent && !verified" class="mt-1.5 text-xs leading-5 text-slate-500">Kami kirim kode 6 angka ke email ini untuk memastikan alamatnya benar. Hasil peninjauan juga dikirim ke email ini.</p>
 
-                                    <div x-cloak x-show="codeSent && !verified" class="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                                        <label for="email_otp" class="mb-2 block text-sm font-bold text-slate-800">Kode verifikasi</label>
-                                        <div class="flex flex-col gap-2 sm:flex-row">
-                                            <input id="email_otp" type="text" x-model.trim="code" x-ref="code" @keydown.enter.prevent="verifyCode()" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="application-field font-mono tracking-[0.4em] sm:max-w-48" placeholder="000000">
-                                            <button type="button" @click="verifyCode()" :disabled="verifying" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl border border-[#293B91]/30 bg-white px-5 text-sm font-bold text-[#293B91] transition hover:bg-[#F5F7FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-wait disabled:opacity-60" x-text="verifying ? 'Memeriksa…' : 'Verifikasi'">Verifikasi</button>
+                                    <div x-cloak x-show="codeSent && !verified" x-transition.opacity.duration.200ms class="mt-3 rounded-2xl border border-[#293B91]/15 bg-[#F5F7FF] p-4 sm:p-5">
+                                        <div class="flex items-start gap-3">
+                                            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-[#293B91] shadow-sm ring-1 ring-[#293B91]/10" aria-hidden="true">
+                                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+                                            </span>
+                                            <div class="min-w-0 flex-1">
+                                                <p id="email-otp-label" class="text-sm font-bold text-slate-900">Masukkan kode verifikasi</p>
+                                                <p class="mt-0.5 text-sm leading-6 text-slate-600">Kode 6 angka sudah dikirim ke</p>
+                                                <p class="truncate text-sm font-semibold text-slate-900" x-text="codeEmail"></p>
+                                            </div>
                                         </div>
-                                        <p class="mt-1.5 text-xs leading-5 text-slate-500">Kode berlaku 10 menit. Tidak menerima email? Periksa folder spam atau kirim ulang kode.</p>
+
+                                        <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                                            <div x-data="verificationCodeDigits()" x-modelable="state" x-model="code" role="group" aria-labelledby="email-otp-label" class="grid w-full grid-cols-6 gap-2 sm:w-[22rem]">
+                                                @foreach (range(1, 6) as $position)
+                                                    <input
+                                                        @if ($position === 1)
+                                                            id="email_otp"
+                                                            autocomplete="one-time-code"
+                                                            aria-label="Angka ke-1 dari 6"
+                                                        @else
+                                                            autocomplete="off"
+                                                            aria-label="Angka ke-{{ $position }} dari 6"
+                                                        @endif
+                                                        data-code-digit
+                                                        type="text"
+                                                        inputmode="numeric"
+                                                        :disabled="verifying"
+                                                        :class="message && messageIsError ? 'border-red-400' : 'border-slate-300'"
+                                                        class="h-12 w-full min-w-0 rounded-xl border bg-white p-0 text-center text-xl font-bold text-slate-900 tabular-nums caret-[#293B91] shadow-sm transition focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/15 focus:outline-none disabled:opacity-60 sm:h-14 sm:text-2xl"
+                                                    >
+                                                @endforeach
+                                            </div>
+                                            <button type="button" @click="verifyCode()" :disabled="verifying" class="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-[#293B91] px-6 text-sm font-bold text-white transition hover:bg-[#1E2A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-wait disabled:opacity-60 sm:min-h-14" x-text="verifying ? 'Memeriksa…' : 'Verifikasi'">Verifikasi</button>
+                                        </div>
+
+                                        <p x-show="message" x-text="message" :class="messageIsError ? 'text-red-700' : 'text-emerald-700'" class="mt-3 text-sm font-semibold" role="status" aria-live="polite"></p>
+
+                                        <div class="mt-4 flex flex-col gap-2 border-t border-[#293B91]/10 pt-3 text-xs leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+                                            <span>Berlaku 10 menit · cek juga folder spam</span>
+                                            <div class="flex items-center justify-between gap-5 sm:justify-end">
+                                                <button type="button" @click="changeEmail()" class="font-bold text-slate-600 underline-offset-2 hover:text-[#293B91] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91]">Ganti email</button>
+                                                <button type="button" @click="sendCode()" :disabled="sending || cooldown > 0" class="font-bold text-[#293B91] tabular-nums underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#293B91] disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline" x-text="resendLabel">Kirim ulang kode</button>
+                                            </div>
+                                        </div>
                                     </div>
 
-                                    <p x-cloak x-show="message" x-text="message" :class="messageIsError ? 'text-red-700' : 'text-emerald-700'" class="mt-2 text-sm font-semibold" role="status" aria-live="polite"></p>
+                                    <p x-cloak x-show="message && !(codeSent && !verified)" x-text="message" :class="messageIsError ? 'text-red-700' : 'text-emerald-700'" class="mt-2 text-sm font-semibold" role="status" aria-live="polite"></p>
                                     <input type="hidden" name="email_verification_token" :value="token" value="{{ old('email_verification_token') }}">
                                     @error('email') <p class="mt-1.5 text-sm text-red-700">{{ $message }}</p> @enderror
                                     @error('email_verification_token') <p class="mt-1.5 text-sm text-red-700" x-show="!verified">{{ $message }}</p> @enderror
@@ -517,6 +555,113 @@
             }
         })();
 
+        /**
+         * Six one-digit boxes that act as one code field: typing moves to the next box, Backspace
+         * goes back, and a pasted or autofilled code is spread across every box.
+         */
+        window.verificationCodeDigits = () => ({
+            inputs: [],
+            state: '',
+
+            init() {
+                this.inputs = Array.from(this.$root.querySelectorAll('input'));
+                this.distribute(this.state);
+
+                this.$watch('state', (state) => {
+                    if (this.read() !== (state ?? '')) {
+                        this.distribute(state);
+                    }
+                });
+
+                this.inputs.forEach((input, index) => {
+                    input.addEventListener('input', (event) => {
+                        event.stopPropagation();
+                        const value = event.target.value;
+
+                        if (value.length > 1) {
+                            this.distribute(value);
+                            this.commit();
+                            this.focusInput(this.firstEmptyIndex());
+
+                            return;
+                        }
+
+                        if (/\D/.test(value)) {
+                            event.target.value = '';
+
+                            return;
+                        }
+
+                        this.commit();
+
+                        if (value !== '') {
+                            this.focusInput(index + 1);
+                        }
+                    });
+
+                    input.addEventListener('keydown', (event) => {
+                        if (['Backspace', 'Delete'].includes(event.key) && event.target.value === '') {
+                            this.focusInput(index - 1);
+                        } else if (event.key === 'ArrowLeft') {
+                            event.preventDefault();
+                            this.focusInput(index - 1);
+                        } else if (event.key === 'ArrowRight') {
+                            event.preventDefault();
+                            this.focusInput(index + 1);
+                        } else if (event.key === 'Enter') {
+                            event.preventDefault();
+                            this.$dispatch('verification-code-submit');
+                        }
+                    });
+
+                    input.addEventListener('focus', (event) => event.target.setSelectionRange(0, 1));
+
+                    input.addEventListener('pointerdown', (event) => {
+                        const target = Math.min(index, this.firstEmptyIndex());
+
+                        if (target !== index) {
+                            event.preventDefault();
+                            this.focusInput(target);
+                        }
+                    });
+                });
+            },
+
+            distribute(value) {
+                const digits = String(value ?? '').replace(/\D/g, '').slice(0, this.inputs.length);
+
+                this.inputs.forEach((input, index) => {
+                    input.value = digits[index] ?? '';
+                });
+            },
+
+            read() {
+                return this.inputs.map((input) => input.value).join('');
+            },
+
+            commit() {
+                this.state = this.read();
+            },
+
+            firstEmptyIndex() {
+                const index = this.inputs.findIndex((input) => input.value === '');
+
+                return index === -1 ? this.inputs.length - 1 : index;
+            },
+
+            focusInput(index) {
+                const input = this.inputs[Math.max(0, Math.min(index, this.inputs.length - 1))];
+
+                if (document.activeElement === input) {
+                    input.setSelectionRange(0, 1);
+
+                    return;
+                }
+
+                input?.focus();
+            },
+        });
+
         window.tenantApplicationEmailVerification = (config) => ({
             email: config.email,
             token: config.verified ? config.token : '',
@@ -531,6 +676,44 @@
             timer: null,
             message: '',
             messageIsError: false,
+
+            init() {
+                this.$watch('code', (code) => {
+                    if (this.messageIsError && (code ?? '') !== '') {
+                        this.say('');
+                    }
+
+                    if (/^\d{6}$/.test(code ?? '') && !this.verifying) {
+                        this.verifyCode();
+                    }
+                });
+            },
+
+            get resendLabel() {
+                if (this.sending) {
+                    return 'Mengirim…';
+                }
+
+                if (this.cooldown > 0) {
+                    return `Kirim ulang (${Math.floor(this.cooldown / 60)}:${String(this.cooldown % 60).padStart(2, '0')})`;
+                }
+
+                return 'Kirim ulang kode';
+            },
+
+            focusCode() {
+                this.$nextTick(() => this.$root.querySelector('#email_otp')?.focus());
+            },
+
+            changeEmail() {
+                this.codeSent = false;
+                this.code = '';
+                this.say('');
+                this.$nextTick(() => {
+                    this.$refs.email.focus();
+                    this.$refs.email.select();
+                });
+            },
 
             get sendLabel() {
                 if (this.sending) {
@@ -569,7 +752,12 @@
                     ? 'Masukkan kode dari email, lalu tekan Verifikasi sebelum mengirim pengajuan.'
                     : 'Verifikasi email narahubung dulu: tekan "Kirim kode verifikasi", lalu masukkan kodenya.', true);
                 this.$refs.email.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                (this.codeSent ? this.$refs.code : this.$refs.email).focus({ preventScroll: true });
+
+                if (this.codeSent) {
+                    this.focusCode();
+                } else {
+                    this.$refs.email.focus({ preventScroll: true });
+                }
             },
 
             async post(url, body) {
@@ -625,6 +813,8 @@
                     return;
                 }
 
+                const isResend = this.codeSent;
+
                 this.sending = true;
                 this.say('');
 
@@ -635,9 +825,9 @@
                         this.codeSent = true;
                         this.codeEmail = this.email.toLowerCase();
                         this.code = '';
-                        this.say(data.message);
+                        this.say(isResend ? 'Kode baru sudah dikirim. Gunakan kode yang terbaru.' : '');
                         this.startCooldown(data.retry_after ?? 60);
-                        this.$nextTick(() => this.$refs.code.focus());
+                        this.focusCode();
                     } else if (response.status === 429) {
                         this.say(data.retry_after ? data.message : 'Terlalu banyak permintaan kode dari perangkat ini. Coba lagi beberapa menit lagi.', true);
                         this.startCooldown(data.retry_after ?? response.headers.get('Retry-After') ?? 60);
@@ -652,9 +842,13 @@
             },
 
             async verifyCode() {
-                if (!/^\d{6}$/.test(this.code)) {
+                if (this.verifying) {
+                    return;
+                }
+
+                if (!/^\d{6}$/.test(this.code ?? '')) {
                     this.say('Masukkan 6 angka kode verifikasi dari email.', true);
-                    this.$refs.code.focus();
+                    this.focusCode();
 
                     return;
                 }
@@ -676,11 +870,16 @@
                         this.say('Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.', true);
                     } else {
                         this.say(this.errorFrom(data), true);
+                        this.code = '';
                     }
                 } catch {
                     this.say('Kode tidak dapat diperiksa. Periksa koneksi, lalu coba lagi.', true);
                 } finally {
                     this.verifying = false;
+
+                    if (!this.verified) {
+                        this.focusCode();
+                    }
                 }
             },
         });

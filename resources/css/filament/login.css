@@ -221,6 +221,8 @@
 }
 
 .sky-login-page .fi-simple-header-subheading {
+    width: 100%;
+    min-width: 0;
     max-width: 24rem;
     margin-inline: auto !important;
     color: #6b7280;
@@ -232,6 +234,59 @@
 .sky-login-page .fi-input-wrp {
     background: rgb(255 255 255 / 0.7);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+.sky-login-page .fi-one-time-code-input-ctn {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.sky-login-page .fi-one-time-code-input-ctn > .fi-one-time-code-input-digit {
+    width: 100%;
+    height: 3.5rem;
+    padding: 0;
+    border: 1.5px solid #d4d9e2;
+    border-radius: 0.875rem;
+    background: #fff;
+    color: #16141c;
+    font-family: inherit;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    caret-color: #293b91;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+.sky-login-page .fi-one-time-code-input-ctn > .fi-one-time-code-input-digit:focus {
+    border-color: #293b91;
+    outline: none;
+    box-shadow: 0 0 0 4px rgb(41 59 145 / 0.14);
+}
+
+.sky-login-page .fi-fo-field:has([data-validation-error]) .fi-one-time-code-input-digit {
+    border-color: #dc2626;
+}
+
+.sky-login-page .fi-fo-field:has([data-validation-error]) .fi-one-time-code-input-digit:focus {
+    box-shadow: 0 0 0 4px rgb(220 38 38 / 0.14);
+}
+
+.sky-reset-resend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-top: -0.75rem;
+    color: #6b7280;
+    font-size: 0.8125rem;
+    line-height: 1.4;
 }
 
 .sky-login-page .fi-btn,
@@ -272,6 +327,21 @@
 .sky-login-page .fi-simple-main a:hover,
 .sky-login-page a.fi-link:hover {
     color: #C91D2E !important;
+}
+
+@media (max-width: 639px) {
+    .sky-login-page .fi-simple-header-heading {
+        font-size: 1.875rem;
+    }
+
+    .sky-login-page .fi-one-time-code-input-ctn {
+        gap: 0.375rem;
+    }
+
+    .sky-login-page .fi-one-time-code-input-ctn > .fi-one-time-code-input-digit {
+        height: 3.25rem;
+        font-size: 1.375rem;
+    }
 }
 
 @media (min-width: 1024px) {
