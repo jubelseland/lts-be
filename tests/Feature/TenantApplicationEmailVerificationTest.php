@@ -16,6 +16,18 @@ test('the SSB application form offers email verification next to the contact ema
         ->assertSee('Kirim kode verifikasi');
 });
 
+test('the SSB application form takes the emailed code in six boxes that a pasted or autofilled code fills', function (): void {
+    seedTenantApplicationRegionData();
+
+    $page = $this->get(route('tenant-applications.create'))->assertOk();
+
+    expect(substr_count($page->getContent(), 'data-code-digit'))->toBe(6)
+        ->and(substr_count($page->getContent(), 'autocomplete="one-time-code"'))->toBe(1);
+
+    $page->assertSee('verificationCodeDigits(', false)
+        ->assertSee('Masukkan kode verifikasi');
+});
+
 test('an applicant verifies the contact email with the emailed code and then submits', function (): void {
     Notification::fake();
     seedTenantApplicationRegionData();

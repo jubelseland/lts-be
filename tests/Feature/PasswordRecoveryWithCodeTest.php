@@ -145,7 +145,7 @@ test('an LTS operator resets a forgotten password from the shared login page wit
         ->call('request')
         ->assertHasNoFormErrors()
         ->assertSet('email', 'operator@example.test')
-        ->assertSee('Masukkan kode verifikasi');
+        ->assertSee('Cek email Anda');
 
     $code = sentPasswordResetCode('operator@example.test');
 
@@ -199,4 +199,55 @@ test('the forgot password page does not reveal whether an email is registered', 
         ->assertNotified('Permintaan kode diproses');
 
     Notification::assertNothingSent();
+});
+
+test('the code step shows six code boxes, the address the code went to and a resend countdown', function (): void {
+    Notification::fake();
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $this->freezeTime();
+
+    Livewire::test(SsbRequestPasswordReset::class)
+        ->fillForm(['email' => 'Pelatih@Example.test'])
+        ->call('request')
+        ->assertSee('Cek email Anda')
+        ->assertSee('pelatih@example.test')
+        ->assertSeeHtml('fi-one-time-code-input-ctn')
+        ->assertSeeHtml('data-resend-seconds="' . OneTimeCodeService::RESEND_COOLDOWN_SECONDS . '"');
+});
+
+test('a resend asked too soon counts down from the wait the server gives, then restarts after a new code', function (): void {
+    Notification::fake();
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    User::factory()->create(['email' => 'pelatih@example.test', 'is_active' => true]);
+    $this->freezeTime();
+
+    $page = Livewire::test(SsbRequestPasswordReset::class)
+        ->fillForm(['email' => 'pelatih@example.test'])
+        ->call('request');
+
+    $this->travel(20)->seconds();
+
+    $page->call('resendCode')
+        ->assertNotified('Tunggu 40 detik sebelum meminta kode baru.')
+        ->assertSeeHtml('data-resend-seconds="40"');
+
+    $this->travel(41)->seconds();
+
+    $page->call('resendCode')
+        ->assertSeeHtml('data-resend-seconds="' . OneTimeCodeService::RESEND_COOLDOWN_SECONDS . '"');
+
+    Notification::assertSentTimes(OneTimeCodeNotification::class, 2);
+});
+
+test('changing the email goes back to the first step with the address still filled in', function (): void {
+    Notification::fake();
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::test(SsbRequestPasswordReset::class)
+        ->fillForm(['email' => 'pelatih@example.test'])
+        ->call('request')
+        ->call('useAnotherEmail')
+        ->assertSet('email', null)
+        ->assertFormSet(['email' => 'pelatih@example.test'])
+        ->assertSee('Lupa kata sandi?');
 });
