@@ -66,7 +66,7 @@ class DatabaseSeeder extends Seeder
         if (DemoSeedingGuard::isStagingOptIn()) {
             $this->call([
                 LtsCmsDemoContentSeeder::class,
-                CompetitionDemoSeeder::class,
+                CompletedCompetitionScenarioSeeder::class,
             ]);
         }
     }

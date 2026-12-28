@@ -4,11 +4,16 @@ use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionMatchStatus;
 use App\Enums\CompetitionRosterStatus;
 use App\Enums\CompetitionStatus;
+use App\Models\AgeClass;
 use App\Models\Competition;
+use App\Models\CompetitionCategory;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchEvent;
 use App\Models\Tenant;
+use App\Models\Tournament;
+use App\Models\TournamentTeam;
 use App\Services\CompetitionBracketService;
 use App\Services\CompetitionGroupService;
 use App\Services\CompetitionLeagueScheduleService;
@@ -125,7 +130,28 @@ test('the scenario seeder can run again without duplicating anything', function 
         ->and(Competition::query()->withCount('categories')->get()->sum('categories_count'))->toBe($entries);
 });
 
-test('the scenario seeder refuses to run outside the local environment', function (): void {
+test('the scenario seeder registers only the demo team of each SSB, never another team the SSB made', function (): void {
+    $tenant = Tenant::factory()->create(['slug' => 'development']);
+    $ageClass = AgeClass::factory()->create(['tenant_id' => $tenant->getKey(), 'code' => 'U12', 'age' => 12]);
+    $extraTeam = TournamentTeam::factory()->create([
+        'tenant_id' => $tenant->getKey(),
+        'tournament_id' => Tournament::factory()->create(['tenant_id' => $tenant->getKey()])->getKey(),
+        'age_class_id' => $ageClass->getKey(),
+        'name' => 'Aaa Tim Tambahan U12',
+    ]);
+
+    scenarioSeedLocally();
+
+    expect(CompetitionEntry::query()->where('tournament_team_id', $extraTeam->getKey())->exists())->toBeFalse();
+
+    CompetitionCategory::query()->with('entries.tournamentTeam')->get()->each(function (CompetitionCategory $category): void {
+        $tenantIds = $category->entries->map(fn (CompetitionEntry $entry): string => (string) $entry->tournamentTeam->tenant_id);
+
+        expect($tenantIds->unique()->count())->toBe($tenantIds->count());
+    });
+});
+
+test('the scenario seeder refuses to run outside local and opted-in staging', function (): void {
     expect(fn () => $this->seed(CompetitionFormatScenarioSeeder::class))
-        ->toThrow(RuntimeException::class, 'Competition scenario data may only be seeded in the local environment.');
+        ->toThrow(RuntimeException::class, 'The competition scenario seeder may only run in [local] or on staging with SEED_DEMO_DATA=true.');
 });
