@@ -24,6 +24,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -155,172 +156,10 @@ class CategoriesRelationManager extends RelationManager
                 ->prefix('Rp')->helperText('Kosongkan atau isi 0 untuk kategori tanpa biaya. Biaya hanya dapat diubah selama Draf atau Pendaftaran.')
                 ->disabled(fn (): bool => ! ($this->getOwnerRecord() instanceof Competition
                     && in_array($this->getOwnerRecord()->status, [CompetitionStatus::Draft, CompetitionStatus::Registration], true))),
-            Radio::make('match_format')
-                ->label(fn (): string => $this->isCupCompetition() ? 'Pertandingan knockout' : 'Berapa kali tim saling bertemu?')
-                ->options(fn (): array => $this->matchFormatOptions())
-                ->helperText(fn (): ?string => $this->isCupCompetition() ? 'Final dan perebutan juara 3 selalu 1 laga. Pilih 2 leg bila tiap pertandingan sebelum final dimainkan kandang dan tandang.' : null)
-                ->default(fn (): string => $this->isCupCompetition()
-                    ? CompetitionTemplateFormat::SingleMatch->value
-                    : CompetitionTemplateFormat::LeagueSingleRound->value)
-                ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
-                    $format = $record?->competitionTemplate?->format;
-
-                    if ($format instanceof CompetitionTemplateFormat && array_key_exists($format->value, $this->matchFormatOptions())) {
-                        $component->state($format->value);
-                    }
-                })
-                ->required(fn (): bool => $this->isCupCompetition())
+            Section::make('Format pertandingan')
+                ->schema($this->formatFields())
                 ->visible(fn (): bool => $this->isCupOrLeagueCompetition())
-                ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false),
-            Toggle::make('has_third_place_match')
-                ->label('Perebutan juara 3')
-                ->helperText('Dua tim yang kalah di semifinal bertanding sekali untuk menentukan juara 3. Berlaku kalau ada minimal 4 tim.')
-                ->default(true)
-                ->visible(fn (Get $get): bool => $this->isCupCompetition() || $get('league_flow') === 'playoff')
-                ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false),
-            Radio::make('cup_flow')
-                ->label('Bagaimana turnamen berjalan?')
-                ->options([
-                    'knockout' => 'Knockout langsung — Tim diundi ke bagan. Kalah langsung gugur.',
-                    'group_knockout' => 'Fase grup lalu knockout — Seperti Piala Dunia. Tim bermain di grup, tim teratas lanjut ke bagan.',
-                ])
-                ->default('knockout')
-                ->live()
-                ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
-                    $component->state($record?->uses_group_stage ? 'group_knockout' : 'knockout');
-                })
-                ->afterStateUpdated(function (Set $set): void {
-                    $set('team_limit_preset', null);
-                    $set('team_limit', null);
-                })
-                ->visible(fn (): bool => $this->isCupCompetition())
-                ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record)),
-            Radio::make('group_match_format')
-                ->label('Berapa kali tim bertemu di grup?')
-                ->options([
-                    CompetitionTemplateFormat::LeagueSingleRound->value => '1× (satu putaran)',
-                    CompetitionTemplateFormat::LeagueHomeAway->value => '2× (kandang dan tandang)',
-                ])
-                ->helperText('1× = tiap tim bertemu satu kali dengan tiap tim lain di grupnya. 2× = bertemu dua kali (kandang dan tandang), jadwalnya dua kali lebih banyak.')
-                ->default(CompetitionTemplateFormat::LeagueSingleRound->value)
-                ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
-                    $format = $record?->uses_group_stage ? $record->phaseTemplate?->format : null;
-
-                    if ($format instanceof CompetitionTemplateFormat) {
-                        $component->state($format->value);
-                    }
-                })
-                ->visible(fn (Get $get): bool => $this->isGroupCupFlow($get))
-                ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record)),
-            Radio::make('league_flow')
-                ->label('Bagaimana juara ditentukan?')
-                ->options([
-                    'league' => 'Liga saja — Semua tim saling bertemu. Juara adalah poin tertinggi.',
-                    'playoff' => 'Liga lalu playoff — Setelah liga selesai, tim teratas lanjut ke bagan untuk menentukan juara.',
-                ])
-                ->default('league')
-                ->live()
-                ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
-                    $component->state($record?->knockout_qualifier_count !== null ? 'playoff' : 'league');
-                })
-                ->visible(fn (): bool => $this->isLeagueCompetition())
-                ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record)),
-            TextInput::make('knockout_qualifier_count')
-                ->label(fn (): string => $this->isCupCompetition() ? 'Jumlah tim lolos ke knockout' : 'Jumlah tim lolos ke playoff')
-                ->numeric()
-                ->integer()
-                ->minValue(2)
-                ->helperText(fn (): string => $this->isCupCompetition()
-                    ? 'Contoh: 3 grup dan 8 tim lolos = 2 teratas tiap grup + 2 peringkat 3 terbaik. Pembagian dihitung otomatis setelah grup dibuat. ' . self::QUALIFIER_SEEDING_NOTE
-                    : 'Contoh: 4 tim = peringkat 1–4 bertanding di semifinal. ' . self::QUALIFIER_SEEDING_NOTE)
-                ->required(fn (Get $get): bool => $get('league_flow') === 'playoff' || $this->isGroupCupFlow($get))
-                ->visible(fn (Get $get): bool => ($this->isLeagueCompetition() && $get('league_flow') === 'playoff') || $this->isGroupCupFlow($get))
-                ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record)),
-            Radio::make('playoff_match_format')
-                ->label('Pertandingan playoff')
-                ->options([
-                    CompetitionTemplateFormat::SingleMatch->value => '1 laga — kalah langsung gugur',
-                    CompetitionTemplateFormat::HomeAway->value => '2 leg kandang-tandang — pemenang dari skor agregat',
-                ])
-                ->default(CompetitionTemplateFormat::SingleMatch->value)
-                ->helperText('Final dan perebutan juara 3 selalu 1 laga.')
-                ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
-                    $format = $record?->phaseTemplate?->format;
-
-                    if ($format instanceof CompetitionTemplateFormat) {
-                        $component->state($format->value);
-                    }
-                })
-                ->visible(fn (Get $get): bool => $this->isLeagueCompetition() && $get('league_flow') === 'playoff')
-                ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record)),
-            Select::make('team_limit_preset')
-                ->label('Maksimal tim terdaftar')
-                ->options(fn (Get $get): array => self::buildPresetOptions(
-                    $this->teamLimitPresets($get('cup_flow') === 'group_knockout'),
-                    'tim',
-                    includeUnlimitedAndCustom: $this->isLeagueCompetition(),
-                    includeCustomOnly: $this->isGroupCupFlow($get),
-                ))
-                ->default(fn (): ?string => $this->isLeagueCompetition() ? 'unlimited' : null)
-                ->selectablePlaceholder(fn (): bool => $this->isCupCompetition())
-                ->live()
-                ->dehydrated(false)
-                ->required(fn (): bool => $this->isCupCompetition())
-                ->visible(fn (): bool => $this->isCupOrLeagueCompetition())
-                ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false)
-                ->afterStateHydrated(function (Select $component, ?CompetitionCategory $record): void {
-                    $component->state(self::resolvePresetState(
-                        $record?->team_limit,
-                        $this->teamLimitPresets($record?->uses_group_stage === true),
-                        allowUnlimitedAndCustom: $this->isLeagueCompetition(),
-                        allowCustomOnly: $record?->uses_group_stage === true,
-                    ));
-                })
-                ->afterStateUpdated(function (?string $state, Set $set): void {
-                    if ($state === null || $state === '' || $state === 'unlimited') {
-                        $set('team_limit', null);
-
-                        return;
-                    }
-
-                    if ($state !== 'custom' && ctype_digit($state)) {
-                        $set('team_limit', (int) $state);
-                    }
-                })
-                ->helperText(fn (): string => $this->isCupCompetition()
-                    ? 'Batas pendaftaran tim untuk kelompok usia ini.'
-                    : 'Pilih jumlah maksimal tim Liga yang umum digunakan, pilih Input manual untuk angka lain (minimal 2), atau kosongkan / isi 0 untuk unlimited.'),
-            TextInput::make('team_limit')
-                ->label('Jumlah maksimal tim (input manual)')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->placeholder('Kosongkan atau isi 0 untuk unlimited')
-                ->helperText('Kosongkan atau isi 0 untuk unlimited, atau masukkan minimal 2 tim untuk Liga.')
-                ->rule(function (): Closure {
-                    return function (string $attribute, mixed $value, Closure $fail): void {
-                        if ($this->isCupCompetition()) {
-                            if (! is_numeric($value) || (int) $value < 4) {
-                                $fail('Batas tim CUP dengan fase grup minimal 4 tim.');
-                            }
-
-                            return;
-                        }
-
-                        if (! $this->isLeagueCompetition() || $value === null || $value === '' || ! is_numeric($value)) {
-                            return;
-                        }
-
-                        $intValue = (int) $value;
-
-                        if ($intValue > 0 && $intValue < 2) {
-                            $fail('Batas tim Liga minimal 2 tim, atau kosongkan / isi 0 untuk unlimited.');
-                        }
-                    };
-                })
-                ->visible(fn (Get $get): bool => ($this->isLeagueCompetition() || $this->isGroupCupFlow($get)) && $get('team_limit_preset') === 'custom')
-                ->dehydratedWhenHidden()
-                ->dehydrateStateUsing(fn (mixed $state, Get $get): ?int => self::resolveDehydratedLimit($get('team_limit_preset'), $state)),
+                ->columnSpanFull(),
             Textarea::make('notes')->label('Catatan')->rows(3)->maxLength(2000)->columnSpanFull(),
             Section::make('Aturan Roster / Kelayakan')->schema(function (): array {
                 $presetSizes = [12, 14, 15, 16, 18, 20, 22, 23, 25, 30];
@@ -525,6 +364,241 @@ class CategoriesRelationManager extends RelationManager
         ])
             ->emptyStateHeading('Belum ada kelompok usia')
             ->emptyStateDescription('Tambahkan kelompok usia untuk kompetisi ini.');
+    }
+
+    /**
+     * Orders the format questions the way an organiser answers them: how the competition runs, the first phase, who goes through, the knockout, then the team limit.
+     *
+     * @return list<Component>
+     */
+    private function formatFields(): array
+    {
+        if ($this->isCupCompetition()) {
+            return [
+                $this->cupFlowField(),
+                $this->groupMatchFormatField(),
+                $this->qualifierCountField(),
+                $this->matchFormatField(),
+                $this->thirdPlaceMatchField(),
+                $this->teamLimitPresetField(),
+                $this->teamLimitField(),
+            ];
+        }
+
+        return [
+            $this->leagueFlowField(),
+            $this->matchFormatField(),
+            $this->qualifierCountField(),
+            $this->playoffMatchFormatField(),
+            $this->thirdPlaceMatchField(),
+            $this->teamLimitPresetField(),
+            $this->teamLimitField(),
+        ];
+    }
+
+    private function cupFlowField(): Radio
+    {
+        return Radio::make('cup_flow')
+            ->label('Bagaimana turnamen berjalan?')
+            ->options([
+                'knockout' => 'Knockout langsung — Tim diundi ke bagan. Kalah langsung gugur.',
+                'group_knockout' => 'Fase grup lalu knockout — Seperti Piala Dunia. Tim bermain di grup, tim teratas lanjut ke bagan.',
+            ])
+            ->default('knockout')
+            ->live()
+            ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
+                $component->state($record?->uses_group_stage ? 'group_knockout' : 'knockout');
+            })
+            ->afterStateUpdated(function (Set $set): void {
+                $set('team_limit_preset', null);
+                $set('team_limit', null);
+            })
+            ->visible(fn (): bool => $this->isCupCompetition())
+            ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record));
+    }
+
+    private function groupMatchFormatField(): Radio
+    {
+        return Radio::make('group_match_format')
+            ->label('Berapa kali tim bertemu di grup?')
+            ->options([
+                CompetitionTemplateFormat::LeagueSingleRound->value => '1× (satu putaran)',
+                CompetitionTemplateFormat::LeagueHomeAway->value => '2× (kandang dan tandang)',
+            ])
+            ->helperText('1× = tiap tim bertemu satu kali dengan tiap tim lain di grupnya. 2× = bertemu dua kali (kandang dan tandang), jadwalnya dua kali lebih banyak.')
+            ->default(CompetitionTemplateFormat::LeagueSingleRound->value)
+            ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
+                $format = $record?->uses_group_stage ? $record->phaseTemplate?->format : null;
+
+                if ($format instanceof CompetitionTemplateFormat) {
+                    $component->state($format->value);
+                }
+            })
+            ->visible(fn (Get $get): bool => $this->isGroupCupFlow($get))
+            ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record));
+    }
+
+    private function leagueFlowField(): Radio
+    {
+        return Radio::make('league_flow')
+            ->label('Bagaimana juara ditentukan?')
+            ->options([
+                'league' => 'Liga saja — Semua tim saling bertemu. Juara adalah poin tertinggi.',
+                'playoff' => 'Liga lalu playoff — Setelah liga selesai, tim teratas lanjut ke bagan untuk menentukan juara.',
+            ])
+            ->default('league')
+            ->live()
+            ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
+                $component->state($record?->knockout_qualifier_count !== null ? 'playoff' : 'league');
+            })
+            ->visible(fn (): bool => $this->isLeagueCompetition())
+            ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record));
+    }
+
+    private function qualifierCountField(): TextInput
+    {
+        return TextInput::make('knockout_qualifier_count')
+            ->label(fn (): string => $this->isCupCompetition() ? 'Jumlah tim lolos ke knockout' : 'Jumlah tim lolos ke playoff')
+            ->numeric()
+            ->integer()
+            ->minValue(2)
+            ->helperText(fn (): string => $this->isCupCompetition()
+                ? 'Contoh: 3 grup dan 8 tim lolos = 2 teratas tiap grup + 2 peringkat 3 terbaik. Pembagian dihitung otomatis setelah grup dibuat. ' . self::QUALIFIER_SEEDING_NOTE
+                : 'Contoh: 4 tim = peringkat 1–4 bertanding di semifinal. ' . self::QUALIFIER_SEEDING_NOTE)
+            ->required(fn (Get $get): bool => $get('league_flow') === 'playoff' || $this->isGroupCupFlow($get))
+            ->visible(fn (Get $get): bool => ($this->isLeagueCompetition() && $get('league_flow') === 'playoff') || $this->isGroupCupFlow($get))
+            ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record));
+    }
+
+    /**
+     * How the knockout ties are played in a CUP, or how often teams meet in a league.
+     */
+    private function matchFormatField(): Radio
+    {
+        return Radio::make('match_format')
+            ->label(fn (): string => $this->isCupCompetition() ? 'Pertandingan knockout' : 'Berapa kali tim saling bertemu?')
+            ->options(fn (): array => $this->matchFormatOptions())
+            ->helperText(fn (): ?string => $this->isCupCompetition() ? 'Final dan perebutan juara 3 selalu 1 laga. Pilih 2 leg bila tiap pertandingan sebelum final dimainkan kandang dan tandang.' : null)
+            ->default(fn (): string => $this->isCupCompetition()
+                ? CompetitionTemplateFormat::SingleMatch->value
+                : CompetitionTemplateFormat::LeagueSingleRound->value)
+            ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
+                $format = $record?->competitionTemplate?->format;
+
+                if ($format instanceof CompetitionTemplateFormat && array_key_exists($format->value, $this->matchFormatOptions())) {
+                    $component->state($format->value);
+                }
+            })
+            ->required(fn (): bool => $this->isCupCompetition())
+            ->visible(fn (): bool => $this->isCupOrLeagueCompetition())
+            ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false);
+    }
+
+    private function playoffMatchFormatField(): Radio
+    {
+        return Radio::make('playoff_match_format')
+            ->label('Pertandingan playoff')
+            ->options([
+                CompetitionTemplateFormat::SingleMatch->value => '1 laga — kalah langsung gugur',
+                CompetitionTemplateFormat::HomeAway->value => '2 leg kandang-tandang — pemenang dari skor agregat',
+            ])
+            ->default(CompetitionTemplateFormat::SingleMatch->value)
+            ->helperText('Final dan perebutan juara 3 selalu 1 laga.')
+            ->afterStateHydrated(function (Radio $component, ?CompetitionCategory $record): void {
+                $format = $record?->phaseTemplate?->format;
+
+                if ($format instanceof CompetitionTemplateFormat) {
+                    $component->state($format->value);
+                }
+            })
+            ->visible(fn (Get $get): bool => $this->isLeagueCompetition() && $get('league_flow') === 'playoff')
+            ->disabled(fn (?CompetitionCategory $record): bool => $this->isPhaseSetupLocked($record));
+    }
+
+    private function thirdPlaceMatchField(): Toggle
+    {
+        return Toggle::make('has_third_place_match')
+            ->label('Perebutan juara 3')
+            ->helperText('Dua tim yang kalah di semifinal bertanding sekali untuk menentukan juara 3. Berlaku kalau ada minimal 4 tim.')
+            ->default(true)
+            ->visible(fn (Get $get): bool => $this->isCupCompetition() || $get('league_flow') === 'playoff')
+            ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false);
+    }
+
+    private function teamLimitPresetField(): Select
+    {
+        return Select::make('team_limit_preset')
+            ->label('Maksimal tim terdaftar')
+            ->options(fn (Get $get): array => self::buildPresetOptions(
+                $this->teamLimitPresets($get('cup_flow') === 'group_knockout'),
+                'tim',
+                includeUnlimitedAndCustom: $this->isLeagueCompetition(),
+                includeCustomOnly: $this->isGroupCupFlow($get),
+            ))
+            ->default(fn (): ?string => $this->isLeagueCompetition() ? 'unlimited' : null)
+            ->selectablePlaceholder(fn (): bool => $this->isCupCompetition())
+            ->live()
+            ->dehydrated(false)
+            ->required(fn (): bool => $this->isCupCompetition())
+            ->visible(fn (): bool => $this->isCupOrLeagueCompetition())
+            ->disabled(fn (?CompetitionCategory $record): bool => $record?->bracket()->exists() ?? false)
+            ->afterStateHydrated(function (Select $component, ?CompetitionCategory $record): void {
+                $component->state(self::resolvePresetState(
+                    $record?->team_limit,
+                    $this->teamLimitPresets($record?->uses_group_stage === true),
+                    allowUnlimitedAndCustom: $this->isLeagueCompetition(),
+                    allowCustomOnly: $record?->uses_group_stage === true,
+                ));
+            })
+            ->afterStateUpdated(function (?string $state, Set $set): void {
+                if ($state === null || $state === '' || $state === 'unlimited') {
+                    $set('team_limit', null);
+
+                    return;
+                }
+
+                if ($state !== 'custom' && ctype_digit($state)) {
+                    $set('team_limit', (int) $state);
+                }
+            })
+            ->helperText(fn (): string => $this->isCupCompetition()
+                ? 'Batas pendaftaran tim untuk kelompok usia ini.'
+                : 'Pilih jumlah maksimal tim Liga yang umum digunakan, pilih Input manual untuk angka lain (minimal 2), atau kosongkan / isi 0 untuk unlimited.');
+    }
+
+    private function teamLimitField(): TextInput
+    {
+        return TextInput::make('team_limit')
+            ->label('Jumlah maksimal tim (input manual)')
+            ->numeric()
+            ->integer()
+            ->minValue(0)
+            ->placeholder('Kosongkan atau isi 0 untuk unlimited')
+            ->helperText('Kosongkan atau isi 0 untuk unlimited, atau masukkan minimal 2 tim untuk Liga.')
+            ->rule(function (): Closure {
+                return function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($this->isCupCompetition()) {
+                        if (! is_numeric($value) || (int) $value < 4) {
+                            $fail('Batas tim CUP dengan fase grup minimal 4 tim.');
+                        }
+
+                        return;
+                    }
+
+                    if (! $this->isLeagueCompetition() || $value === null || $value === '' || ! is_numeric($value)) {
+                        return;
+                    }
+
+                    $intValue = (int) $value;
+
+                    if ($intValue > 0 && $intValue < 2) {
+                        $fail('Batas tim Liga minimal 2 tim, atau kosongkan / isi 0 untuk unlimited.');
+                    }
+                };
+            })
+            ->visible(fn (Get $get): bool => ($this->isLeagueCompetition() || $this->isGroupCupFlow($get)) && $get('team_limit_preset') === 'custom')
+            ->dehydratedWhenHidden()
+            ->dehydrateStateUsing(fn (mixed $state, Get $get): ?int => self::resolveDehydratedLimit($get('team_limit_preset'), $state));
     }
 
     private function isCupCompetition(): bool
