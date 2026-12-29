@@ -150,6 +150,7 @@ class MatchLiveSnapshotService
             'orderedEvents.primaryRoster.student',
             'orderedEvents.primaryRoster.entry',
             'orderedEvents.secondaryRoster.student',
+            'penaltyKicks.roster.student',
         ];
     }
 
@@ -194,6 +195,9 @@ class MatchLiveSnapshotService
             'penalties' => $officialResult && $match->result->decision_method->value === 'penalties'
                 ? ['home' => $match->result->home_penalty_score, 'away' => $match->result->away_penalty_score]
                 : null,
+            'penalty_rounds' => $officialResult && $match->result->decision_method->value === 'penalties'
+                ? $this->penaltyRounds($match)
+                : [],
             'kickoff_at' => $match->kickoff_at?->toIso8601String(),
             'venue' => $match->venue?->name,
             'polling_required' => in_array($status, [CompetitionMatchStatus::Live, CompetitionMatchStatus::AwaitingResult], true),
@@ -247,6 +251,30 @@ class MatchLiveSnapshotService
             'player_name' => $playerName,
             'secondary_player_name' => $secondaryPlayerName,
             'is_own_goal' => $type === MatchEventType::OwnGoal,
+            'is_penalty_goal' => $type === MatchEventType::PenaltyGoal,
         ];
+    }
+
+    /**
+     * Tendangan adu penalti dikelompokkan per ronde: satu tendangan tiap tim per ronde.
+     *
+     * @return list<array{round: int, home: array{player_name: string|null, scored: bool}|null, away: array{player_name: string|null, scored: bool}|null}>
+     */
+    private function penaltyRounds(CompetitionMatch $match): array
+    {
+        if (! $match->relationLoaded('penaltyKicks')) {
+            return [];
+        }
+
+        $rounds = [];
+
+        foreach ($match->penaltyKicks as $kick) {
+            $round = intdiv($kick->kick_number - 1, 2) + 1;
+            $side = (string) $kick->competition_entry_id === (string) $match->home_entry_id ? 'home' : 'away';
+            $rounds[$round] ??= ['round' => $round, 'home' => null, 'away' => null];
+            $rounds[$round][$side] = ['player_name' => $kick->roster->studentName(), 'scored' => $kick->is_scored];
+        }
+
+        return array_values($rounds);
     }
 }

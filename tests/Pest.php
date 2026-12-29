@@ -575,3 +575,26 @@ function sentPasswordResetCode(string $email): string
 {
     return sentOneTimeCode($email);
 }
+
+/**
+ * Payload adu penalti untuk form hasil: tim pertama menendang lebih dulu, lalu bergantian.
+ * Skor yang dihasilkan sama dengan $firstGoals – $secondGoals untuk tim pertama dan kedua.
+ *
+ * @return array{penalties_played: true, penalty_first_entry_id: string, penalty_kicks: list<array{competition_roster_id: string, outcome: string}>}
+ */
+function penaltyShootoutPayload(CompetitionRoster $firstKicker, CompetitionRoster $secondKicker, int $firstGoals, int $secondGoals): array
+{
+    $rounds = max($firstGoals, $secondGoals);
+    $kicks = [];
+
+    for ($round = 0; $round < $rounds; $round++) {
+        $kicks[] = ['competition_roster_id' => (string) $firstKicker->getKey(), 'outcome' => $round < $firstGoals ? 'scored' : 'missed'];
+        $kicks[] = ['competition_roster_id' => (string) $secondKicker->getKey(), 'outcome' => $round < $secondGoals ? 'scored' : 'missed'];
+    }
+
+    return [
+        'penalties_played' => true,
+        'penalty_first_entry_id' => (string) $firstKicker->competition_entry_id,
+        'penalty_kicks' => $kicks,
+    ];
+}

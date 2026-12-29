@@ -13,7 +13,7 @@ class MatchEventScoreProjection
     public function forMatch(CompetitionMatch $match): array
     {
         $goalsByEntry = $match->events()
-            ->whereIn('type', [MatchEventType::Goal->value, MatchEventType::OwnGoal->value])
+            ->whereIn('type', MatchEventType::goalValues())
             ->selectRaw('competition_entry_id, COUNT(*) as goals')
             ->groupBy('competition_entry_id')
             ->pluck('goals', 'competition_entry_id');
@@ -37,7 +37,7 @@ class MatchEventScoreProjection
         $matchIds = $matches->modelKeys();
         $goals = DB::table('match_events')
             ->whereIn('competition_match_id', $matchIds)
-            ->whereIn('type', [MatchEventType::Goal->value, MatchEventType::OwnGoal->value])
+            ->whereIn('type', MatchEventType::goalValues())
             ->select(['competition_match_id', 'competition_entry_id'])
             ->selectRaw('COUNT(*) as goals')
             ->groupBy('competition_match_id', 'competition_entry_id')

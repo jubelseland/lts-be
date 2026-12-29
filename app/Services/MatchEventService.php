@@ -9,6 +9,7 @@ use App\Models\CompetitionMatch;
 use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchEvent;
+use App\Support\MatchClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -141,8 +142,16 @@ class MatchEventService
         $minute = $this->requiredNonnegativeInteger($attributes['minute'] ?? null, 'minute');
         $stoppageMinute = $this->nullableNonnegativeInteger($attributes['stoppage_minute'] ?? null, 'stoppage_minute');
 
-        if ($stoppageMinute !== null && $stoppageMinute > 10) {
-            throw ValidationException::withMessages(['stoppage_minute' => 'Tambahan waktu kejadian tidak boleh lebih dari 10 menit.']);
+        if ($stoppageMinute === 0) {
+            $stoppageMinute = null;
+        }
+
+        if ($stoppageMinute !== null) {
+            $stoppageLimit = MatchClock::stoppageLimit($minute);
+
+            if ($stoppageLimit === null || $stoppageMinute > $stoppageLimit) {
+                throw ValidationException::withMessages(['stoppage_minute' => MatchClock::stoppageRuleMessage()]);
+            }
         }
 
         $primaryId = $this->nullableId($attributes['primary_competition_roster_id'] ?? null, 'primary_competition_roster_id');
@@ -164,6 +173,7 @@ class MatchEventService
 
         $lineupRequired = ! in_array($type, [
             MatchEventType::Goal,
+            MatchEventType::PenaltyGoal,
             MatchEventType::OwnGoal,
             MatchEventType::YellowCard,
             MatchEventType::RedCard,

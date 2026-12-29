@@ -31,7 +31,8 @@
 
     @php
         $winner = $snapshot['winner'] ?? null;
-        $highlightTypes = ['goal', 'own_goal', 'yellow_card', 'red_card', 'second_yellow_red'];
+        $highlightTypes = ['goal', 'penalty_goal', 'own_goal', 'yellow_card', 'red_card', 'second_yellow_red'];
+        $goalSuffix = fn (array $event): string => ! empty($event['is_own_goal']) ? ' (b.d.)' : (! empty($event['is_penalty_goal']) ? ' (P)' : '');
         $highlights = collect($snapshot['events'])
             ->filter(fn ($event): bool => in_array($event['type'], $highlightTypes, true) && ! empty($event['side']))
             ->groupBy(fn ($event): string => $event['side'] . '|' . $event['type'] . '|' . ($event['player_name'] ?? ''))
@@ -40,7 +41,7 @@
                 'type' => $group->first()['type'],
                 'player_name' => $group->first()['player_name'],
                 'is_own_goal' => $group->first()['is_own_goal'],
-                'label' => $group->map(fn ($event): string => $event['minute'] . "\u{2032}" . ($event['stoppage_minute'] ? '+' . $event['stoppage_minute'] : ''))->implode(', ') . ($group->first()['is_own_goal'] ? ' (b.d.)' : ''),
+                'label' => $group->map(fn ($event): string => $event['minute'] . "\u{2032}" . ($event['stoppage_minute'] ? '+' . $event['stoppage_minute'] : ''))->implode(', ') . $goalSuffix($group->first()),
             ])
             ->values();
         $iconBall = '<svg aria-hidden="true" viewBox="0 0 15 15" class="size-5"><circle cx="7.5" cy="7.5" r="7.2" fill="#fff"/><g fill="#0f172a" fill-opacity="0.92"><polygon points="7.5 5 9.87764129 6.72745751 8.96946313 9.52254249 6.03053687 9.52254249 5.12235871 6.72745751"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z"/><path d="M 1.731,12.285 L 3.5,11 L 5.877,12.727 L 5.312,14.467 A 7.5,7.5 0 0 1 1.731,12.285 Z"/><path d="M 13.300,12.307 L 11.5,11 L 9.122,12.727 L 9.750,14.639 A 7.5,7.5 0 0 0 13.300,12.307 Z"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z" transform="rotate(-80 7.5 7.5)"/><path d="M 9.683,0.343 L 8.969,2.522 L 6.031,2.522 L 5.317,0.343 A 7.5,7.5 0 0 1 9.683,0.343 Z" transform="rotate(80 7.5 7.5)"/></g><circle cx="7.5" cy="7.5" r="7.2" fill="none" stroke="#0f172a" stroke-width=".5"/></svg>';
@@ -59,8 +60,12 @@
             'red_card' => 'Kartu merah',
             'second_yellow_red' => 'Kartu kuning kedua (merah)',
             'own_goal' => 'Gol bunuh diri',
+            'penalty_goal' => 'Gol penalti',
             default => 'Gol',
         };
+        $penaltyRounds = $snapshot['penalty_rounds'] ?? [];
+        $iconKickScored = '<svg aria-hidden="true" viewBox="0 0 20 20" class="size-5"><circle cx="10" cy="10" r="9" fill="#16a34a"/><path d="m6 10.5 2.5 2.5L14 7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        $iconKickMissed = '<svg aria-hidden="true" viewBox="0 0 20 20" class="size-5"><circle cx="10" cy="10" r="9" fill="#dc2626"/><path d="m7 7 6 6M13 7l-6 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
         $minuteLabel = fn (array $event): string => $event['minute'] . "\u{2032}" . ($event['stoppage_minute'] ? '+' . $event['stoppage_minute'] : '');
     @endphp
 
@@ -109,6 +114,37 @@
                 <span x-show="snapshot.winner !== 'home' && snapshot.winner !== 'away'" @style(['display: none' => in_array($winner, ['home', 'away'], true)])>Adu penalti</span>
                 <span class="font-black tabular-nums text-[#172033]"><span x-text="snapshot.penalties?.home">{{ $snapshot['penalties']['home'] ?? '' }}</span> &ndash; <span x-text="snapshot.penalties?.away">{{ $snapshot['penalties']['away'] ?? '' }}</span></span>
             </p>
+            <div x-show="(snapshot.penalty_rounds || []).length > 0" @style(['display: none' => $penaltyRounds === []]) class="mx-auto mt-3 max-w-md rounded-xl bg-slate-50 px-3 py-3 text-left sm:px-4" data-fx="penalty-rounds">
+                <p class="mb-2 text-center text-xs font-bold uppercase tracking-wider text-slate-500">Urutan adu penalti</p>
+                <ol x-show="!initialized" class="space-y-1.5" aria-label="Urutan adu penalti">
+                    @foreach ($penaltyRounds as $round)
+                        <li class="grid grid-cols-[minmax(0,1fr)_1.5rem_2rem_1.5rem_minmax(0,1fr)] items-center gap-2 text-sm">
+                            <span class="truncate text-right font-semibold text-slate-800">{{ $round['home']['player_name'] ?? '' }}</span>
+                            <span class="flex justify-center">@if ($round['home']){!! $round['home']['scored'] ? $iconKickScored : $iconKickMissed !!}<span class="sr-only">{{ $round['home']['scored'] ? 'masuk' : 'gagal' }}</span>@endif</span>
+                            <span class="text-center text-xs font-bold tabular-nums text-slate-500">{{ $round['round'] }}</span>
+                            <span class="flex justify-center">@if ($round['away']){!! $round['away']['scored'] ? $iconKickScored : $iconKickMissed !!}<span class="sr-only">{{ $round['away']['scored'] ? 'masuk' : 'gagal' }}</span>@endif</span>
+                            <span class="truncate text-left font-semibold text-slate-800">{{ $round['away']['player_name'] ?? '' }}</span>
+                        </li>
+                    @endforeach
+                </ol>
+                <ol x-show="initialized" style="display: none" class="space-y-1.5" aria-label="Urutan adu penalti">
+                    <template x-for="round in (snapshot.penalty_rounds || [])" :key="round.round">
+                        <li class="grid grid-cols-[minmax(0,1fr)_1.5rem_2rem_1.5rem_minmax(0,1fr)] items-center gap-2 text-sm">
+                            <span class="truncate text-right font-semibold text-slate-800" x-text="round.home?.player_name || ''"></span>
+                            <span class="flex justify-center">
+                                <span x-show="round.home && round.home.scored" title="Masuk">{!! $iconKickScored !!}</span>
+                                <span x-show="round.home && !round.home.scored" title="Gagal">{!! $iconKickMissed !!}</span>
+                            </span>
+                            <span class="text-center text-xs font-bold tabular-nums text-slate-500" x-text="round.round"></span>
+                            <span class="flex justify-center">
+                                <span x-show="round.away && round.away.scored" title="Masuk">{!! $iconKickScored !!}</span>
+                                <span x-show="round.away && !round.away.scored" title="Gagal">{!! $iconKickMissed !!}</span>
+                            </span>
+                            <span class="truncate text-left font-semibold text-slate-800" x-text="round.away?.player_name || ''"></span>
+                        </li>
+                    </template>
+                </ol>
+            </div>
             <button type="button" data-fx-celebrate x-show="snapshot.winner === 'home' || snapshot.winner === 'away'" @style(['display: none' => ! in_array($winner, ['home', 'away'], true)]) class="fixed bottom-5 right-5 z-30 inline-flex min-h-11 items-center gap-2 rounded-full border border-amber-400/70 bg-[#172033] px-4 text-sm font-extrabold text-white shadow-lg transition-colors hover:bg-[#0B1230] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400">
                 <svg viewBox="0 0 64 64" class="size-5 text-amber-400" aria-hidden="true"><path fill="currentColor" d="M18 6h28v4h10a2 2 0 0 1 2 2v4c0 8-5.5 14-13.2 15.6A16 16 0 0 1 35 38.8V46h8a2 2 0 0 1 2 2v4h3a2 2 0 0 1 2 2v4H14v-4a2 2 0 0 1 2-2h3v-4a2 2 0 0 1 2-2h8v-7.2a16 16 0 0 1-9.8-9.2C9.5 30 4 24 4 16v-4a2 2 0 0 1 2-2h12V6Zm-8 8v2c0 5.2 3.2 9.2 8.2 10.9A27 27 0 0 1 18 22v-8h-8Zm44 0h-8v8c0 1.7-.1 3.4-.2 4.9C50.8 25.2 54 21.2 54 16v-2Z"/></svg>
                 Rayakan kemenangan
@@ -117,7 +153,7 @@
         </div>
     </div>
 
-    <div x-show="snapshot.events.some(e => ['goal','own_goal','yellow_card','red_card','second_yellow_red'].includes(e.type) && e.side)" @style(['display: none' => $highlights->isEmpty()]) class="mx-4 mb-5 mt-2 rounded-xl bg-slate-50 px-3 py-3 sm:mx-8 sm:px-5" data-fx="highlights">
+    <div x-show="snapshot.events.some(e => ['goal','penalty_goal','own_goal','yellow_card','red_card','second_yellow_red'].includes(e.type) && e.side)" @style(['display: none' => $highlights->isEmpty()]) class="mx-4 mb-5 mt-2 rounded-xl bg-slate-50 px-3 py-3 sm:mx-8 sm:px-5" data-fx="highlights">
         <ul x-show="!initialized" class="space-y-2" aria-label="Pencetak gol dan kartu">
             @foreach ($highlights as $event)
                 <li class="grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-2 text-sm">
@@ -134,6 +170,7 @@
                     <span x-show="event.side !== 'home'"></span>
                     <span class="flex size-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-200">
                         <span x-show="event.type === 'goal' || event.type === 'own_goal'" title="Gol">{!! $iconBall !!}</span>
+                        <span x-show="event.type === 'penalty_goal'" title="Gol penalti">{!! $iconBall !!}</span>
                         <span x-show="event.type === 'yellow_card'" title="Kartu kuning">{!! $iconYellow !!}</span>
                         <span x-show="event.type === 'red_card'" title="Kartu merah">{!! $iconRed !!}</span>
                         <span x-show="event.type === 'second_yellow_red'" title="Kartu kuning kedua (merah)">{!! $iconSecondYellow !!}</span>

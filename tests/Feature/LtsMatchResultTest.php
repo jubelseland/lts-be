@@ -690,11 +690,9 @@ it('shows clear modal validation errors and saves confirmed match results cleanl
                 'period' => 'regular_time',
                 'minute' => 80,
             ]],
-            'penalties_played' => true,
-            'home_penalty_score' => 4,
-            'away_penalty_score' => 4,
+            ...penaltyShootoutPayload($homeRoster, $awayRoster, 4, 4),
         ])
-        ->assertHasActionErrors(['away_penalty_score']);
+        ->assertHasActionErrors(['penalty_kicks']);
 
     Livewire::test(ViewCompetitionMatchOperations::class, ['record' => $match->getKey()])
         ->callAction('confirmResult', [
@@ -707,9 +705,7 @@ it('shows clear modal validation errors and saves confirmed match results cleanl
                 'period' => 'regular_time',
                 'minute' => 80,
             ]],
-            'penalties_played' => true,
-            'home_penalty_score' => 5,
-            'away_penalty_score' => 4,
+            ...penaltyShootoutPayload($homeRoster, $awayRoster, 5, 4),
         ])
         ->assertHasNoActionErrors();
 
