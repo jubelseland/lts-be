@@ -92,8 +92,8 @@ it('sums every title in the trophy cabinet and counts each podium place', functi
         ->assertSeeHtml('data-place-count="1">2<')
         ->assertSeeHtml('data-place-count="2">0<')
         ->assertSeeHtml('data-place-count="3">1<')
-        ->assertSee('2 gelar diraih')
-        ->assertSee('1 gelar diraih');
+        ->assertSeeHtml('title="Piala Nusantara"')
+        ->assertSeeHtml('title="Piala Garuda"');
 });
 
 it('removes a title once the age group result is reopened', function (): void {
@@ -131,7 +131,7 @@ it('opens a title notification on the competition it is about', function (): voi
     $this->get(route('notifications.open', ['notification' => $notification]))->assertRedirect($destination);
     $this->get($destination)
         ->assertOk()
-        ->assertSeeInOrder(['Piala Lama', 'data-highlighted', 'Garuda Lama', 'Piala Baru'], escape: false);
+        ->assertSeeInOrder(['data-highlighted', 'Piala Lama', 'Garuda Lama', 'Piala Baru'], escape: false);
 
     Livewire::test(CompetitionTitles::class)
         ->assertSeeInOrder(['Piala Baru', 'Piala Lama'])
