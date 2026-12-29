@@ -106,7 +106,7 @@ class PlayerStatisticsService
             }
 
             $counter = match ($event->type) {
-                MatchEventType::Goal => 'goals',
+                MatchEventType::Goal, MatchEventType::PenaltyGoal => 'goals',
                 MatchEventType::OwnGoal => 'own_goals',
                 MatchEventType::YellowCard => 'yellow_cards',
                 MatchEventType::SecondYellowRed => 'second_yellow_reds',

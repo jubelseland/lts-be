@@ -10,6 +10,7 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Models\MatchEvent;
 use App\Services\MatchEventService;
+use App\Support\MatchClock;
 use App\Support\MatchResultFormSupport;
 use BackedEnum;
 use Closure;
@@ -152,10 +153,19 @@ class MatchEventsRelationManager extends RelationManager
                 ->getSearchResultsUsing(fn (string $search, Get $get): array => $this->rosterOptions($search, $get('type'), $get('competition_entry_id'), true))
                 ->getOptionLabelUsing(fn (?string $value, Get $get): ?string => $value ? $this->rosterOptionLabel($value, $get('type'), $get('competition_entry_id'), true) : null)
                 ->visible(fn (Get $get): bool => $get('type') === MatchEventType::Substitution->value && filled($get('competition_entry_id'))),
-            TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->maxValue(120)->required()
-                ->helperText('1–90 waktu normal, 91–120 perpanjangan.')
+            TextInput::make('minute')->label('Menit')->numeric()->integer()->minValue(1)->maxValue(120)->required()->live(onBlur: true)
+                ->helperText('1–90 waktu normal, 91–120 extra time.')
+                ->afterStateUpdated(function (Set $set, mixed $state): void {
+                    if (! is_numeric($state) || MatchClock::stoppageLimit((int) $state) === null) {
+                        $set('stoppage_minute', null);
+                    }
+                })
                 ->validationMessages(['min' => 'Menit kejadian minimal 1.', 'max' => 'Menit kejadian maksimal :max.']),
-            TextInput::make('stoppage_minute')->label('Menit tambahan (opsional)')->numeric()->integer()->minValue(0)->maxValue(10)->nullable(),
+            TextInput::make('stoppage_minute')->label('Tambahan waktu (+ menit)')->numeric()->integer()->minValue(1)
+                ->maxValue(fn (Get $get): int => MatchClock::stoppageLimit((int) $get('minute')) ?? MatchClock::REGULAR_STOPPAGE_LIMIT)
+                ->helperText(fn (Get $get): string => 'Opsional, contoh 45+2 diisi 2. Maksimal ' . (MatchClock::stoppageLimit((int) $get('minute')) ?? MatchClock::REGULAR_STOPPAGE_LIMIT) . ' menit.')
+                ->visible(fn (Get $get): bool => is_numeric($get('minute')) && MatchClock::stoppageLimit((int) $get('minute')) !== null)
+                ->nullable(),
             Textarea::make('notes')->label('Catatan (opsional)')->rows(2)->maxLength(5000)->columnSpanFull(),
         ];
     }

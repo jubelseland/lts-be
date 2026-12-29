@@ -15,6 +15,7 @@ use App\Support\TenantTimezone;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -22,8 +23,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -121,7 +122,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     try {
                         DB::transaction(function () use ($record, $data, $service): void {
                             $actor = $this->ltsActor();
-                            $resultData = MatchResultFormSupport::recordGoalsAndDeriveScore($record, $data, $actor);
+                            $resultData = MatchResultFormSupport::prepareResultFromForm($record, $data, $actor);
                             $service->saveDraft($record->fresh(), $resultData, $actor);
                         });
                     } catch (ValidationException $exception) {
@@ -136,7 +137,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                 ->color('success')
                 ->requiresConfirmation()
                 ->modalHeading('Konfirmasi hasil resmi')
-                ->modalDescription('Skor dihitung otomatis dari kronologi gol dan akan menjadi hasil resmi yang mengisi slot pemenang/kalah pada bagan. Lengkapi kronologi (gol, kartu, pergantian pemain) yang belum tercatat dan isi adu penalti jika seri di babak gugur.')
+                ->modalDescription('Skor dihitung otomatis dari kronologi gol dan akan menjadi hasil resmi yang mengisi slot pemenang/kalah pada bagan. Lengkapi kejadian yang belum tercatat dan catat adu penalti tendangan demi tendangan jika imbang di babak gugur.')
                 ->modalSubmitActionLabel('Konfirmasi Hasil')
                 ->modalCancelActionLabel('Batal')
                 ->schema(fn (CompetitionMatch $record): array => self::resultSchema($record))
@@ -147,7 +148,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     try {
                         DB::transaction(function () use ($record, $data, $service): void {
                             $actor = $this->ltsActor();
-                            $resultData = MatchResultFormSupport::recordGoalsAndDeriveScore($record, $data, $actor);
+                            $resultData = MatchResultFormSupport::prepareResultFromForm($record, $data, $actor);
                             $draft = $service->saveDraft($record->fresh(), $resultData, $actor);
                             $service->confirm($draft, $actor);
                         });
@@ -188,7 +189,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
         ];
     }
 
-    /** @return list<DateTimePicker|FileUpload|Repeater|TextInput|Textarea|Toggle> */
+    /** @return list<DateTimePicker|FileUpload|Placeholder|Repeater|Section|Textarea|Toggle> */
     private static function resultSchema(CompetitionMatch $record): array
     {
         return [
@@ -211,51 +212,9 @@ class ViewCompetitionMatchOperations extends ViewRecord
                     'after_or_equal' => 'Waktu selesai pertandingan harus sama atau setelah waktu mulai.',
                 ]),
             MatchResultFormSupport::scorePreview($record),
-            Toggle::make('extra_time_played')
-                ->label('Ada perpanjangan waktu')
-                ->default(false)
-                ->live(),
+            MatchResultFormSupport::extraTimeToggle(),
             MatchResultFormSupport::goalsRepeater($record),
-            Toggle::make('penalties_played')
-                ->label('Ada adu penalti')
-                ->default(false)
-                ->live()
-                ->visible(fn (Get $get): bool => MatchResultFormSupport::penaltiesApplicable($record, $get))
-                ->helperText(fn (Get $get): string => MatchResultFormSupport::penaltiesHint($record, $get))
-                ->afterStateUpdated(function (Get $get, Set $set): void {
-                    if (! $get('penalties_played')) {
-                        $set('home_penalty_score', null);
-                        $set('away_penalty_score', null);
-                    }
-                }),
-            TextInput::make('home_penalty_score')
-                ->label('Skor penalti kandang')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($record, $get))
-                ->validationMessages([
-                    'required' => 'Skor penalti kandang wajib diisi saat adu penalti aktif.',
-                    'numeric' => 'Skor penalti kandang harus berupa angka.',
-                    'integer' => 'Skor penalti kandang harus berupa bilangan bulat.',
-                    'min' => 'Skor penalti kandang minimal 0.',
-                ]),
-            TextInput::make('away_penalty_score')
-                ->label('Skor penalti tandang')
-                ->numeric()
-                ->integer()
-                ->minValue(0)
-                ->different('home_penalty_score')
-                ->required(fn (Get $get): bool => (bool) $get('penalties_played'))
-                ->visible(fn (Get $get): bool => (bool) $get('penalties_played') && MatchResultFormSupport::penaltiesApplicable($record, $get))
-                ->validationMessages([
-                    'required' => 'Skor penalti tandang wajib diisi saat adu penalti aktif.',
-                    'numeric' => 'Skor penalti tandang harus berupa angka.',
-                    'integer' => 'Skor penalti tandang harus berupa bilangan bulat.',
-                    'min' => 'Skor penalti tandang minimal 0.',
-                    'different' => 'Skor penalti tandang tidak boleh sama dengan skor penalti kandang.',
-                ]),
+            MatchResultFormSupport::penaltyShootoutSection($record, fn (Get $get): bool => MatchResultFormSupport::penaltiesApplicable($record, $get)),
             MatchResultFormSupport::evidenceUpload()
                 ->label('Bukti foto skor')
                 ->helperText('Opsional. Format JPG, PNG, atau WebP maksimal 10 MB.')
@@ -274,8 +233,7 @@ class ViewCompetitionMatchOperations extends ViewRecord
             'actual_ended_at' => $record->actual_ended_at?->format('Y-m-d H:i:s'),
             'extra_time_played' => $result?->extra_time_played ?? false,
             'penalties_played' => $result?->decision_method === MatchResultDecisionMethod::Penalties,
-            'home_penalty_score' => $result?->home_penalty_score,
-            'away_penalty_score' => $result?->away_penalty_score,
+            ...MatchResultFormSupport::penaltyDefaults($record),
             'evidence_path' => $result?->evidence_path,
             'notes' => $result?->notes,
         ];
