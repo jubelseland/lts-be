@@ -6,6 +6,7 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -15,6 +16,7 @@ beforeEach(function (): void {
 
 test('student can check in with selfie and location for an open session', function (): void {
     Storage::fake('s3');
+    $this->travelTo(CarbonImmutable::parse('2027-01-04 15:30', 'Asia/Jakarta'));
 
     $tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
     AttendanceSetting::factory()->create([
@@ -23,7 +25,6 @@ test('student can check in with selfie and location for an open session', functi
         'longitude' => 106.8,
         'radius_meters' => 100,
         'require_selfie' => true,
-        'late_tolerance_minutes' => 1440,
     ]);
     $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
@@ -38,6 +39,8 @@ test('student can check in with selfie and location for an open session', functi
         'tenant_id' => $tenant->id,
         'squad_id' => $squad->id,
         'training_period_id' => null,
+        'session_date' => '2027-01-04',
+        'start_time' => '16:00',
         'attendance_opened_at' => now(),
     ]);
     $token = $student->createToken('student-selfie-attendance')->plainTextToken;

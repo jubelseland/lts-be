@@ -124,7 +124,15 @@ test('student squad session attendance is completed through coach QR lifecycle',
     $this->app['auth']->forgetGuards();
     $this->withToken($studentToken)
         ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
-        ->assertStatus(409);
+        ->assertOk()
+        ->assertJsonPath('data.overridden_status', 'alpa')
+        ->assertJsonPath('data.source_code', StudentAttendanceEntry::SOURCE_QR);
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($studentToken)
+        ->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
+        ->assertConflict()
+        ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_EXISTS');
 
     expect(StudentAttendanceEntry::query()->where('training_session_id', $session->id)->count())->toBe(2);
 

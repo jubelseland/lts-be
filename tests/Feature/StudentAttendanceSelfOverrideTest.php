@@ -7,13 +7,21 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\Tenant;
 use App\Models\TrainingSession;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
     $this->seed();
     $this->tenant = Tenant::query()->where('slug', 'development')->firstOrFail();
+    $this->travelTo(sessionClock('15:30'));
 });
+
+function sessionClock(string $time): CarbonImmutable
+{
+    return CarbonImmutable::parse('2027-01-04 ' . $time, 'Asia/Jakarta');
+}
 
 /** @return array{User, User, TrainingSession, string, string} */
 function coachSessionWithStudent(Tenant $tenant): array
@@ -22,18 +30,29 @@ function coachSessionWithStudent(Tenant $tenant): array
     $student = User::factory()->asStudent()->create(['tenant_id' => $tenant->id]);
     $squad = Squad::factory()->create(['tenant_id' => $tenant->id]);
     CoachSquadAssignment::factory()->create(['tenant_id' => $tenant->id, 'coach_profile_id' => $coach->coachProfile->id, 'squad_id' => $squad->id]);
-    $squad->memberships()->create(['tenant_id' => $tenant->id, 'student_id' => $student->student->id, 'starts_at' => now()->toDateString(), 'status' => 'active', 'source' => 'manual']);
-    $session = TrainingSession::factory()->create(['tenant_id' => $tenant->id, 'squad_id' => $squad->id, 'training_period_id' => null, 'coach_profile_id' => $coach->coachProfile->id]);
+    $squad->memberships()->create(['tenant_id' => $tenant->id, 'student_id' => $student->student->id, 'starts_at' => '2027-01-01', 'status' => 'active', 'source' => 'manual']);
+    $session = TrainingSession::factory()->create([
+        'tenant_id' => $tenant->id,
+        'squad_id' => $squad->id,
+        'training_period_id' => null,
+        'coach_profile_id' => $coach->coachProfile->id,
+        'session_date' => '2027-01-04',
+        'start_time' => '16:00',
+        'end_time' => '18:00',
+    ]);
 
     return [$coach, $student, $session, $coach->createToken('override')->plainTextToken, $student->createToken('override')->plainTextToken];
 }
 
-function openSessionAsCoach($test, TrainingSession $session, string $coachToken): void
+function openSessionAsCoach($test, TrainingSession $session, string $coachToken): string
 {
     auth()->forgetGuards();
     $test->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/check-in', ['latitude' => -6.2, 'longitude' => 106.8])->assertOk();
     auth()->forgetGuards();
     $test->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/open')->assertOk();
+    auth()->forgetGuards();
+
+    return $test->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->json('data.qr_code');
 }
 
 function markAsCoach($test, TrainingSession $session, User $student, string $coachToken, string $status): void
@@ -44,6 +63,13 @@ function markAsCoach($test, TrainingSession $session, User $student, string $coa
         ->assertOk();
 }
 
+function scanAsStudent($test, string $studentToken, string $qr): TestResponse
+{
+    auth()->forgetGuards();
+
+    return $test->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr]);
+}
+
 function entryStatus(TrainingSession $session, User $student): ?string
 {
     return StudentAttendanceEntry::query()
@@ -52,57 +78,64 @@ function entryStatus(TrainingSession $session, User $student): ?string
         ->value('status');
 }
 
-test('student qr scan replaces a manual alpa with terlambat while the session is open', function (): void {
+test('a student qr scan is hadir up to the session start minute and terlambat after it', function (string $scanTime, string $expected): void {
     AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
     [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
-    openSessionAsCoach($this, $session, $coachToken);
+    $qr = openSessionAsCoach($this, $session, $coachToken);
+
+    $this->travelTo(sessionClock($scanTime));
+
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertCreated()
+        ->assertJsonPath('data.status_code', $expected);
+
+    expect(entryStatus($session, $student))->toBe($expected);
+})->with([
+    'before the start' => ['15:45:00', 'hadir'],
+    'within the start minute' => ['16:00:59', 'hadir'],
+    'one minute after the start' => ['16:01:00', 'terlambat'],
+]);
+
+test('student qr scan before the start replaces a coach alpa with hadir', function (): void {
+    AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
+    [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
+    $qr = openSessionAsCoach($this, $session, $coachToken);
     markAsCoach($this, $session, $student, $coachToken, 'alpa');
 
-    $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->json('data.qr_code');
-
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
+    scanAsStudent($this, $studentToken, $qr)
         ->assertOk()
-        ->assertJsonPath('message', 'Absensi tercatat Terlambat. Status sebelumnya (Alpa) sudah diganti.')
-        ->assertJsonPath('data.status_code', 'terlambat')
+        ->assertJsonPath('message', 'Absensi tercatat Hadir. Status sebelumnya (Alpa) sudah diganti.')
+        ->assertJsonPath('data.status_code', 'hadir')
         ->assertJsonPath('data.overridden_status', 'alpa')
         ->assertJsonPath('data.source_code', StudentAttendanceEntry::SOURCE_QR);
 
-    expect(entryStatus($session, $student))->toBe('terlambat')
+    expect(entryStatus($session, $student))->toBe('hadir')
         ->and(StudentAttendanceEntry::query()->where('training_session_id', $session->id)->count())->toBe(1);
 
-    // Sudah hadir (terlambat): scan ulang tetap ditolak.
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
-        ->assertStatus(409)
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertConflict()
         ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_EXISTS');
 
-    // Pelatih melihat siswa terlambat di roster sesi.
-    $this->app['auth']->forgetGuards();
+    auth()->forgetGuards();
     $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance')
         ->assertOk()
-        ->assertJsonPath('data.0.attendance.status', 'terlambat');
+        ->assertJsonPath('data.0.attendance.status', 'hadir');
 });
 
 test('student qr scan does not replace a manual hadir', function (): void {
     AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
     [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
-    openSessionAsCoach($this, $session, $coachToken);
+    $qr = openSessionAsCoach($this, $session, $coachToken);
     markAsCoach($this, $session, $student, $coachToken, 'hadir');
 
-    $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->json('data.qr_code');
-
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
-        ->assertStatus(409)
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertConflict()
         ->assertJsonPath('error_code', 'ATTENDANCE_ALREADY_EXISTS');
 
     expect(entryStatus($session, $student))->toBe('hadir');
 });
 
-test('student selfie check in replaces a manual izin with terlambat', function (): void {
+test('student selfie check in after the start replaces a manual izin with terlambat', function (): void {
     Storage::fake('s3');
     AttendanceSetting::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -110,11 +143,8 @@ test('student selfie check in replaces a manual izin with terlambat', function (
         'longitude' => 106.8,
         'radius_meters' => 100,
         'require_selfie' => true,
-        'late_tolerance_minutes' => 1440,
     ]);
     [$coach, $student, $session, , $studentToken] = coachSessionWithStudent($this->tenant);
-    // Setting ini juga mewajibkan selfie untuk check-in pelatih; buka sesi dan
-    // isi status manual pelatih langsung.
     $session->update(['attendance_opened_at' => now()]);
     StudentAttendanceEntry::query()->create([
         'tenant_id' => $this->tenant->id,
@@ -126,7 +156,9 @@ test('student selfie check in replaces a manual izin with terlambat', function (
         'recorded_by' => $coach->id,
     ]);
 
-    $this->app['auth']->forgetGuards();
+    $this->travelTo(sessionClock('16:20'));
+
+    auth()->forgetGuards();
     $this->withToken($studentToken)
         ->post('/api/v1/pwa/student/sessions/' . $session->id . '/attendance/check-in', [
             'latitude' => -6.2,
@@ -143,44 +175,50 @@ test('student selfie check in replaces a manual izin with terlambat', function (
     expect(entryStatus($session, $student))->toBe('terlambat');
 });
 
-test('student cannot undo a coach correction of their own qr scan', function (): void {
+test('student and coach can overwrite each other while attendance is open', function (): void {
     AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
     [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
-    openSessionAsCoach($this, $session, $coachToken);
+    $qr = openSessionAsCoach($this, $session, $coachToken);
 
-    $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->json('data.qr_code');
+    $this->travelTo(sessionClock('16:10'));
+    scanAsStudent($this, $studentToken, $qr)->assertCreated()->assertJsonPath('data.status_code', 'terlambat');
 
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])->assertCreated();
+    markAsCoach($this, $session, $student, $coachToken, 'alpa');
+    expect(entryStatus($session, $student))->toBe('alpa');
 
-    // Pelatih memverifikasi siswa tidak ada di lapangan (mis. QR dibagikan teman).
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertOk()
+        ->assertJsonPath('data.status_code', 'terlambat')
+        ->assertJsonPath('data.overridden_status', 'alpa');
+
+    markAsCoach($this, $session, $student, $coachToken, 'sakit');
+    expect(entryStatus($session, $student))->toBe('sakit');
+
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertOk()
+        ->assertJsonPath('message', 'Absensi tercatat Terlambat. Status sebelumnya (Sakit) sudah diganti.');
+
     markAsCoach($this, $session, $student, $coachToken, 'alpa');
 
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
-        ->assertStatus(409)
-        ->assertJsonPath('error_code', 'ATTENDANCE_SET_BY_COACH')
-        ->assertJsonPath('message', 'Status absensi Anda sudah ditetapkan pelatih (Alpa). Hubungi pelatih jika ini keliru.');
+    auth()->forgetGuards();
+    $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/close')->assertOk();
 
-    expect(entryStatus($session, $student))->toBe('alpa');
+    scanAsStudent($this, $studentToken, $qr)->assertUnprocessable();
+
+    expect(entryStatus($session, $student))->toBe('alpa')
+        ->and(StudentAttendanceEntry::query()->where('training_session_id', $session->id)->count())->toBe(1);
 });
 
 test('student cannot replace a manual status after attendance is closed', function (): void {
     AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
     [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
-    openSessionAsCoach($this, $session, $coachToken);
-
-    $this->app['auth']->forgetGuards();
-    $qr = $this->withToken($coachToken)->getJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/qr')->json('data.qr_code');
+    $qr = openSessionAsCoach($this, $session, $coachToken);
     markAsCoach($this, $session, $student, $coachToken, 'alpa');
 
-    $this->app['auth']->forgetGuards();
+    auth()->forgetGuards();
     $this->withToken($coachToken)->postJson('/api/v1/pwa/coach/sessions/' . $session->id . '/attendance/close')->assertOk();
 
-    $this->app['auth']->forgetGuards();
-    $this->withToken($studentToken)->postJson('/api/v1/pwa/student/attendance/scan', ['qr_code' => $qr])
-        ->assertStatus(422);
+    scanAsStudent($this, $studentToken, $qr)->assertUnprocessable();
 
     expect(entryStatus($session, $student))->toBe('alpa');
 });

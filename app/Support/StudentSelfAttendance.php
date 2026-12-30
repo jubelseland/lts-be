@@ -4,38 +4,43 @@ namespace App\Support;
 
 use App\Exceptions\ApiException;
 use App\Models\StudentAttendanceEntry;
+use App\Models\TrainingSession;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 
 /**
- * Aturan absen mandiri siswa (scan QR / selfie + radius) terhadap status
- * yang sudah ada di sesi yang sama.
+ * Aturan absen mandiri siswa (scan QR / selfie + radius) selama absensi sesi dibuka.
  *
- * - Belum ada entry: dicatat seperti biasa.
+ * - Hadir bila absen sebelum atau tepat pada jam mulai sesi, terlambat bila lewat; tanpa toleransi.
+ * - Belum ada entry: dicatat dengan status itu.
  * - Hadir / terlambat: sudah absen, ditolak (409 ATTENDANCE_ALREADY_EXISTS).
- * - Alpa / izin / sakit yang diisi pelatih sebelum siswa absen sendiri:
- *   ditimpa menjadi "terlambat" (siswa ternyata datang).
- * - Alpa / izin / sakit hasil koreksi pelatih setelah siswa absen sendiri:
- *   ditolak (409 ATTENDANCE_SET_BY_COACH), koreksi pelatih tetap berlaku.
+ * - Alpa / izin / sakit dari pelatih: ditimpa dengan status itu. Pelatih boleh menimpanya
+ *   lagi dan siswa boleh menimpa ulang, selama absensi sesi masih dibuka.
  */
 final class StudentSelfAttendance
 {
     public static function assertCanRecord(?StudentAttendanceEntry $existing): void
     {
-        if ($existing === null) {
-            return;
-        }
-
-        if ($existing->isPresent()) {
+        if ($existing?->isPresent()) {
             throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
         }
+    }
 
-        if ($existing->self_checked_in_at !== null) {
-            throw new ApiException(
-                'ATTENDANCE_SET_BY_COACH',
-                'Status absensi Anda sudah ditetapkan pelatih (' . StudentAttendanceEntry::statusLabel($existing->status) . '). Hubungi pelatih jika ini keliru.',
-                409,
-                ['status' => $existing->status],
-            );
+    public static function statusAt(TrainingSession $session, DateTimeInterface $moment): string
+    {
+        if (blank($session->start_time)) {
+            return 'hadir';
         }
+
+        $timezone = TenantTimezone::forTenantId($session->tenant_id);
+        $startsAt = CarbonImmutable::parse(
+            $session->session_date->toDateString() . ' ' . substr((string) $session->start_time, 0, 5),
+            $timezone,
+        );
+
+        return CarbonImmutable::instance($moment)->timezone($timezone)->startOfMinute()->lessThanOrEqualTo($startsAt)
+            ? 'hadir'
+            : 'terlambat';
     }
 
     public static function responseMessage(StudentAttendanceEntry $entry): string
@@ -44,7 +49,8 @@ final class StudentSelfAttendance
             return 'Absensi berhasil dicatat';
         }
 
-        return 'Absensi tercatat Terlambat. Status sebelumnya (' . StudentAttendanceEntry::statusLabel($entry->overriddenStatus) . ') sudah diganti.';
+        return 'Absensi tercatat ' . StudentAttendanceEntry::statusLabel($entry->status)
+            . '. Status sebelumnya (' . StudentAttendanceEntry::statusLabel($entry->overriddenStatus) . ') sudah diganti.';
     }
 
     /** @return array{id: string, en: string} */
@@ -54,17 +60,23 @@ final class StudentSelfAttendance
             return ['id' => 'Absensi Anda berhasil tercatat.', 'en' => 'Your attendance was recorded successfully.'];
         }
 
-        $previousId = StudentAttendanceEntry::statusLabel($entry->overriddenStatus);
-        $previousEn = match ($entry->overriddenStatus) {
-            'alpa' => 'Absent',
+        return [
+            'id' => 'Absensi Anda tercatat ' . StudentAttendanceEntry::statusLabel($entry->status)
+                . '. Status sebelumnya (' . StudentAttendanceEntry::statusLabel($entry->overriddenStatus) . ') sudah diganti.',
+            'en' => 'Your attendance was recorded as ' . self::englishStatusLabel($entry->status)
+                . '. The previous status (' . self::englishStatusLabel($entry->overriddenStatus) . ') was replaced.',
+        ];
+    }
+
+    private static function englishStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'hadir' => 'Present',
+            'terlambat' => 'Late',
             'izin' => 'Permit',
             'sakit' => 'Sick',
-            default => $previousId,
+            'alpa' => 'Absent',
+            default => (string) $status,
         };
-
-        return [
-            'id' => 'Absensi Anda tercatat Terlambat. Status sebelumnya (' . $previousId . ') sudah diganti.',
-            'en' => 'Your attendance was recorded as Late. The previous status (' . $previousEn . ') was replaced.',
-        ];
     }
 }

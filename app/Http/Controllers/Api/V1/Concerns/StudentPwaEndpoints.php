@@ -368,7 +368,6 @@ trait StudentPwaEndpoints
             'distance' => $distance,
             'radius' => $this->radius($user),
             'selfie_path' => $this->selfiePath($request),
-            'status' => $this->studentAttendanceStatus($user),
         ]);
 
         return $this->studentAttendanceRecorded($entry, $user);
