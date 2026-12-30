@@ -140,9 +140,9 @@ final class SubscriptionPaymentService
             $start = $isUpgrade || $this->access->hasLapsed($activeUntil, $lockedProof->created_at) ? $today : $activeUntil->addDay();
             $end = $this->calculator->periodEnd($start, $invoice->month_count);
 
-            // A change scheduled after this invoice was issued stays for the next one.
-            $appliesSchedule = $isUpgrade || ($invoice->plan_id === $subscription->next_plan_id
-                && $invoice->month_count === $subscription->next_month_count);
+            // A change scheduled after this invoice was issued stays for the next one. Issuing an upgrade already dropped earlier ones.
+            $appliesSchedule = $invoice->plan_id === $subscription->next_plan_id
+                && $invoice->month_count === $subscription->next_month_count;
 
             // The period carrying a value begins where the paid time does, so free days before it keep none.
             $periodStart = $isUpgrade || $carried === 0 ? $start : $today->max($subscription->period_starts_on ?? $today);

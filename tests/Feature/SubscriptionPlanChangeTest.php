@@ -113,6 +113,19 @@ it('brings the renewal invoice back when an upgrade is cancelled', function (): 
         ->and($open->plan_id)->toBe($this->basic->id);
 });
 
+it('keeps an upgrade scheduled while an earlier upgrade waits for verification', function (): void {
+    $premium = SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 500_000])]);
+    $subscription = paidSubscription($this->basic);
+    $proof = submitProofFor(changeTo($subscription, $this->full));
+
+    changeTo($subscription->refresh(), $premium, timing: PlanChangeTiming::Scheduled);
+    app(SubscriptionPaymentService::class)->approve($proof, PlatformUser::factory()->create());
+
+    expect($subscription->refresh()->plan_id)->toBe($this->full->id)
+        ->and($subscription->next_plan_id)->toBe($premium->id)
+        ->and($subscription->next_month_count)->toBe(1);
+});
+
 it('does not cancel an upgrade that is already being verified', function (): void {
     $upgrade = changeTo(paidSubscription($this->basic), $this->full);
     submitProofFor($upgrade);
