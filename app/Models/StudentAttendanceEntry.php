@@ -39,10 +39,44 @@ class StudentAttendanceEntry extends Model
 
     public const SOURCE_SELFIE = 'selfie';
 
+    /**
+     * Status asli yang digantikan absen mandiri siswa (QR / selfie) pada request ini.
+     * Properti PHP biasa, bukan atribut tabel.
+     */
+    public ?string $overriddenStatus = null;
+
     /** @return list<string> */
     public static function statuses(): array
     {
         return ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'];
+    }
+
+    /**
+     * Status yang berarti siswa sudah benar-benar hadir. Lihat
+     * StudentSelfAttendance untuk aturan absen mandiri.
+     *
+     * @return list<string>
+     */
+    public static function presentStatuses(): array
+    {
+        return ['hadir', 'terlambat'];
+    }
+
+    public function isPresent(): bool
+    {
+        return in_array($this->status, self::presentStatuses(), true);
+    }
+
+    public static function statusLabel(?string $status): string
+    {
+        return match ($status) {
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'alpa' => 'Alpa',
+            default => (string) $status,
+        };
     }
 
     protected $fillable = [
@@ -60,10 +94,12 @@ class StudentAttendanceEntry extends Model
         'check_in_radius_snapshot',
         'check_in_selfie_path',
         'attendance_photo_path',
+        'self_checked_in_at',
     ];
 
     protected $casts = [
         'checked_at' => 'datetime',
+        'self_checked_in_at' => 'datetime',
         'check_in_latitude' => 'decimal:7',
         'check_in_longitude' => 'decimal:7',
         'check_in_distance_meters' => 'decimal:2',
