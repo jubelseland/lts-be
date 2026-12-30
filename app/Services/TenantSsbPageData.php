@@ -175,7 +175,7 @@ final class TenantSsbPageData
                 'category' => $schedule->squad?->ageClass?->name ?: $schedule->squad?->name ?: 'Kelompok latihan',
                 'days' => $this->dayName((int) $schedule->day_of_week),
                 'time' => substr((string) $schedule->start_time, 0, 5) . ' - ' . substr((string) $schedule->end_time, 0, 5) . ' WIB',
-                'focus' => $schedule->training_focus_id ?: $schedule->training_focus ?: 'Sesi latihan reguler',
+                'focus' => $schedule->training_focus_id ?: $schedule->translated('training_focus', 'en') ?: 'Sesi latihan reguler',
             ])
             ->all();
     }
