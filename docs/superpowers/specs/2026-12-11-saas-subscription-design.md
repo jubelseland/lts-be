@@ -109,6 +109,8 @@ Masa aktif setelah disetujui:
 
 SSB membuka halaman Paket, melihat paket aktif, memilih paket yang lebih tinggi, dan membayar di halaman yang sama.
 
+> Diperbarui 2026-12-30: upgrade kini bisa "Langsung ganti" (sisa hari paket lama dan sisa trial hangus, tanpa bonus hari) atau "Jadwalkan" ke periode berikutnya. Aturan bonus hari di bawah tidak berlaku lagi. Lihat `docs/superpowers/specs/2026-12-30-subscription-upgrade-now-or-scheduled-design.md`.
+
 - Upgrade menerbitkan invoice baru seharga penuh paket baru. Paket baru aktif setelah pembayaran disetujui; sebelum itu paket lama tetap jalan.
 - Sisa masa aktif lama diubah menjadi bonus hari di paket baru.
 - Invoice perpanjangan yang belum dibayar dibatalkan dan diganti invoice upgrade. SSB bisa membatalkan upgrade yang belum dibayar, lalu invoice perpanjangan terbit lagi.

@@ -389,6 +389,38 @@ it('lets Platform change the plan of an SSB', function (): void {
     expect(SubscriptionInvoice::query()->sole()->type)->toBe(SubscriptionInvoiceType::Upgrade);
 });
 
+it('lets Platform schedule an upgrade for an SSB', function (): void {
+    $subscription = paidSubscription($this->basic);
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('changePlan')->table($subscription->tenant), [
+            'plan_id' => $this->full->id,
+            'month_count' => 1,
+            'timing' => 'scheduled',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->full->id);
+});
+
+it("ignores Platform's immediate choice for a downgrade", function (): void {
+    $subscription = paidSubscription($this->full);
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('changePlan')->table($subscription->tenant), [
+            'plan_id' => $this->basic->id,
+            'month_count' => 1,
+            'timing' => 'immediately',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->basic->id);
+});
+
 /** A 14-day trial of 1 to 14 December whose renewal is paid early, on 7 December. */
 function paidDuringTrial(SubscriptionPlan $plan): TenantSubscription
 {

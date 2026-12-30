@@ -11,6 +11,16 @@ enum PlanChangeTiming: string implements HasDescription, HasLabel
     case Immediately = 'immediately';
     case Scheduled = 'scheduled';
 
+    /** Reads a form state, which may hold the case or its value. Anything else means right away. */
+    public static function fromState(mixed $state): self
+    {
+        return match (true) {
+            $state instanceof self => $state,
+            is_string($state) => self::tryFrom($state) ?? self::Immediately,
+            default => self::Immediately,
+        };
+    }
+
     public function getLabel(): string
     {
         return match ($this) {

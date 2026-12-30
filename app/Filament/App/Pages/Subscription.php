@@ -377,7 +377,7 @@ class Subscription extends Page implements HasTable
                     return;
                 }
 
-                if ($this->timingFrom($data['timing'] ?? null) === PlanChangeTiming::Scheduled) {
+                if (PlanChangeTiming::fromState($data['timing'] ?? null) === PlanChangeTiming::Scheduled) {
                     $this->applyPlanChange($plan, $months, 'Upgrade dijadwalkan', PlanChangeTiming::Scheduled);
 
                     return;
@@ -407,7 +407,7 @@ class Subscription extends Page implements HasTable
      */
     private function upgradeSchema(array $arguments): array
     {
-        $isNow = fn (Get $get): bool => $this->timingFrom($get('timing')) === PlanChangeTiming::Immediately;
+        $isNow = fn (Get $get): bool => PlanChangeTiming::fromState($get('timing')) === PlanChangeTiming::Immediately;
 
         return [
             Radio::make('timing')
@@ -430,16 +430,7 @@ class Subscription extends Page implements HasTable
     /** The timing picked in the open modal; a fresh modal starts on paying now. */
     private function chosenTiming(): PlanChangeTiming
     {
-        return $this->timingFrom(data_get($this->mountedActions, '0.data.timing'));
-    }
-
-    private function timingFrom(mixed $state): PlanChangeTiming
-    {
-        return match (true) {
-            $state instanceof PlanChangeTiming => $state,
-            is_string($state) => PlanChangeTiming::tryFrom($state) ?? PlanChangeTiming::Immediately,
-            default => PlanChangeTiming::Immediately,
-        };
+        return PlanChangeTiming::fromState(data_get($this->mountedActions, '0.data.timing'));
     }
 
     /** @param array<string, mixed> $arguments */
