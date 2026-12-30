@@ -6,6 +6,12 @@
     <p class="text-sm text-gray-600">{{ $blockedReason }}</p>
 @else
     <div class="space-y-4">
+        @if (($warning ?? null) !== null)
+            <div class="rounded-xl bg-amber-50 p-4 ring-1 ring-amber-600/20">
+                <p class="text-sm leading-6 text-amber-900">{{ $warning }}</p>
+            </div>
+        @endif
+
         <dl class="space-y-2 text-sm">
             @foreach ($summary as $label => $value)
                 <div class="flex justify-between gap-4"><dt class="text-gray-500">{{ $label }}</dt><dd class="font-medium text-gray-900">{{ $value }}</dd></div>

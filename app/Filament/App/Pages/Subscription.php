@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Enums\PlanChangeTiming;
 use App\Enums\PlatformQrisUsage;
 use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
@@ -26,8 +27,11 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View as SchemaView;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -274,14 +278,24 @@ class Subscription extends Page implements HasTable
     /** @param array<string, string> $summary */
     private function paymentView(?string $blockedReason, array $summary, int $total): View
     {
+        return view('filament.app.pages.subscription-payment', $this->paymentViewData($blockedReason, $summary, $total));
+    }
+
+    /**
+     * @param  array<string, string>  $summary
+     * @return array{blockedReason: ?string, summary: array<string, string>, total: int, qris: ?PlatformQris, warning: ?string}
+     */
+    private function paymentViewData(?string $blockedReason, array $summary, int $total, ?string $warning = null): array
+    {
         $qris = PlatformQris::activeFor(PlatformQrisUsage::Subscription);
 
-        return view('filament.app.pages.subscription-payment', [
+        return [
             'blockedReason' => $blockedReason ?? ($qris === null ? 'QRIS pembayaran belum tersedia. Hubungi admin Platform.' : null),
             'summary' => $summary,
             'total' => $total,
             'qris' => $qris,
-        ]);
+            'warning' => $warning,
+        ];
     }
 
     private function proofUpload(): FileUpload
@@ -316,7 +330,8 @@ class Subscription extends Page implements HasTable
 
     /**
      * The button on a plan card. The card passes the plan, the cycle it shows and its total. An upgrade
-     * is paid right in the modal; any other change only waits for the next bill.
+     * lets the admin pay now in the modal or schedule it for the next bill; any other change only waits
+     * for the next bill.
      */
     public function changePlanAction(): Action
     {
@@ -332,7 +347,7 @@ class Subscription extends Page implements HasTable
                 return $label === 'Ganti siklus' ? "{$label} {$plan?->name}" : "{$label} ke {$plan?->name}";
             })
             ->modalDescription(fn (array $arguments): string => $this->isUpgrade($arguments)
-                ? 'Paket aktif setelah pembayaran disetujui.'
+                ? 'Pilih kapan paket baru berlaku.'
                 : 'Tidak ada pembayaran sekarang. Perubahan ini dipakai di tagihan berikutnya.')
             ->modalIcon(fn (array $arguments): ?Heroicon => match ($this->changeLabel($this->offeredPlan($arguments))) {
                 'Turun paket' => Heroicon::OutlinedArrowTrendingDown,
@@ -340,14 +355,14 @@ class Subscription extends Page implements HasTable
                 default => null,
             })
             ->modalWidth(Width::Large)
-            ->modalContent(fn (array $arguments): ?View => $this->isUpgrade($arguments)
-                ? $this->upgradePayment($arguments)
-                : $this->changeSummary($arguments))
-            ->schema(fn (array $arguments): array => $this->isUpgrade($arguments) && $this->upgradeBlockedReason() === null
-                ? [$this->proofUpload()]
-                : [])
-            ->modalSubmitActionLabel(fn (array $arguments): string => $this->isUpgrade($arguments) ? 'Kirim bukti pembayaran' : 'Jadwalkan')
-            ->modalSubmitAction(fn (Action $action, array $arguments): Action | bool => $this->isUpgrade($arguments) && $this->upgradeBlockedReason() !== null
+            ->modalContent(fn (array $arguments): ?View => $this->isUpgrade($arguments) ? null : $this->changeSummary($arguments))
+            ->schema(fn (array $arguments): array => $this->isUpgrade($arguments) ? $this->upgradeSchema($arguments) : [])
+            ->modalSubmitActionLabel(fn (array $arguments): string => $this->isUpgrade($arguments) && $this->chosenTiming() === PlanChangeTiming::Immediately
+                ? 'Kirim bukti pembayaran'
+                : 'Jadwalkan')
+            ->modalSubmitAction(fn (Action $action, array $arguments): Action | bool => $this->isUpgrade($arguments)
+                && $this->chosenTiming() === PlanChangeTiming::Immediately
+                && $this->upgradeBlockedReason() !== null
                 ? false
                 : $action)
             ->action(function (array $data, array $arguments): void {
@@ -358,6 +373,12 @@ class Subscription extends Page implements HasTable
 
                 if (! $this->isUpgrade($arguments)) {
                     $this->applyPlanChange($plan, $months, 'Perubahan paket dijadwalkan');
+
+                    return;
+                }
+
+                if ($this->timingFrom($data['timing'] ?? null) === PlanChangeTiming::Scheduled) {
+                    $this->applyPlanChange($plan, $months, 'Upgrade dijadwalkan', PlanChangeTiming::Scheduled);
 
                     return;
                 }
@@ -378,6 +399,49 @@ class Subscription extends Page implements HasTable
             });
     }
 
+    /**
+     * The choice between paying now and waiting for the next bill, with what each one shows.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<int, mixed>
+     */
+    private function upgradeSchema(array $arguments): array
+    {
+        $isNow = fn (Get $get): bool => $this->timingFrom($get('timing')) === PlanChangeTiming::Immediately;
+
+        return [
+            Radio::make('timing')
+                ->hiddenLabel()
+                ->options(PlanChangeTiming::class)
+                ->default(PlanChangeTiming::Immediately->value)
+                ->required()
+                ->live(),
+            SchemaView::make('filament.app.pages.subscription-payment')
+                ->viewData(fn (): array => $this->upgradePayment($arguments))
+                ->visible($isNow),
+            $this->proofUpload()
+                ->visible(fn (Get $get): bool => $isNow($get) && $this->upgradeBlockedReason() === null),
+            SchemaView::make('filament.app.pages.subscription-change')
+                ->viewData(fn (): array => $this->changeSummaryData($arguments) ?? [])
+                ->visible(fn (Get $get): bool => ! $isNow($get) && $this->changeSummaryData($arguments) !== null),
+        ];
+    }
+
+    /** The timing picked in the open modal; a fresh modal starts on paying now. */
+    private function chosenTiming(): PlanChangeTiming
+    {
+        return $this->timingFrom(data_get($this->mountedActions, '0.data.timing'));
+    }
+
+    private function timingFrom(mixed $state): PlanChangeTiming
+    {
+        return match (true) {
+            $state instanceof PlanChangeTiming => $state,
+            is_string($state) => PlanChangeTiming::tryFrom($state) ?? PlanChangeTiming::Immediately,
+            default => PlanChangeTiming::Immediately,
+        };
+    }
+
     /** @param array<string, mixed> $arguments */
     private function isUpgrade(array $arguments): bool
     {
@@ -393,8 +457,13 @@ class Subscription extends Page implements HasTable
         };
     }
 
-    /** @param array<string, mixed> $arguments */
-    private function upgradePayment(array $arguments): View
+    /**
+     * View data for paying an upgrade now, with the days it forfeits.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function upgradePayment(array $arguments): array
     {
         $plan = $this->offeredPlan($arguments);
         $subscription = $this->currentSubscription();
@@ -402,12 +471,20 @@ class Subscription extends Page implements HasTable
         $price = $plan?->price($months) ?? 0;
 
         if ($plan === null || $subscription === null || $price < 1) {
-            return $this->paymentView('Paket ini sudah tidak ditawarkan. Tutup jendela ini lalu pilih lagi.', [], 0);
+            return $this->paymentViewData('Paket ini sudah tidak ditawarkan. Tutup jendela ini lalu pilih lagi.', [], 0);
         }
 
         $quote = app(SubscriptionInvoiceService::class)->quote($price);
+        $forfeited = app(SubscriptionService::class)->remainingDays($subscription);
+        $activeUntil = $subscription->active_until;
+        $runningPlan = $subscription->plan ?? $subscription->paidPlan();
+        $warning = $forfeited > 0 && $activeUntil !== null
+            ? "Sisa {$forfeited} hari paket {$runningPlan->name} (berlaku sampai "
+                . $activeUntil->locale('id')->translatedFormat('j F Y')
+                . ") akan hangus saat pembayaran disetujui. Paket {$plan->name} berlaku {$months} bulan sejak disetujui."
+            : null;
 
-        return $this->paymentView(
+        return $this->paymentViewData(
             blockedReason: $this->upgradeBlockedReason(),
             summary: [
                 'Paket' => "{$plan->name}, {$months} bulan",
@@ -415,6 +492,7 @@ class Subscription extends Page implements HasTable
                 ...($quote->payerFeeAmount > 0 ? ['Biaya MDR QRIS' => RupiahFormatter::format($quote->payerFeeAmount)] : []),
             ],
             total: $quote->grossAmount,
+            warning: $warning,
         );
     }
 
@@ -424,6 +502,17 @@ class Subscription extends Page implements HasTable
      * @param  array<string, mixed>  $arguments
      */
     private function changeSummary(array $arguments): ?View
+    {
+        $data = $this->changeSummaryData($arguments);
+
+        return $data === null ? null : view('filament.app.pages.subscription-change', $data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>|null
+     */
+    private function changeSummaryData(array $arguments): ?array
     {
         $plan = $this->offeredPlan($arguments);
         $subscription = $this->currentSubscription();
@@ -437,7 +526,7 @@ class Subscription extends Page implements HasTable
         $current = $subscription->paidPlan();
         $quote = app(SubscriptionInvoiceService::class)->quote($price);
 
-        return view('filament.app.pages.subscription-change', [
+        return [
             'from' => [
                 'label' => $subscription->paid_changes === null ? 'Sekarang' : 'Sudah dibayar',
                 'name' => $current->name,
@@ -452,10 +541,10 @@ class Subscription extends Page implements HasTable
                 SubscriptionFeature::cases(),
                 fn (SubscriptionFeature $feature): bool => $current->hasFeature($feature) && ! $plan->hasFeature($feature),
             )),
-        ]);
+        ];
     }
 
-    private function applyPlanChange(SubscriptionPlan $plan, int $months, string $scheduledTitle): void
+    private function applyPlanChange(SubscriptionPlan $plan, int $months, string $title, PlanChangeTiming $timing = PlanChangeTiming::Scheduled): void
     {
         $user = Filament::auth()->user();
         $subscription = $this->currentSubscription();
@@ -463,14 +552,14 @@ class Subscription extends Page implements HasTable
         abort_unless($user instanceof User && $subscription !== null, 403);
 
         try {
-            app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $user);
+            app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $user, $timing);
         } catch (ValidationException $exception) {
             Notification::make()->danger()->title('Paket tidak dapat diganti')->body($exception->getMessage())->send();
 
             return;
         }
 
-        Notification::make()->success()->title($scheduledTitle)->send();
+        Notification::make()->success()->title($title)->send();
     }
 
     private function changeLabel(?SubscriptionPlan $plan): string

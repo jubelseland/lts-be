@@ -3,6 +3,7 @@
 use App\Enums\DeploymentMode;
 use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
+use App\Enums\SubscriptionInvoiceType;
 use App\Filament\App\Pages\Subscription;
 use App\Filament\Platform\Resources\SubscriptionInvoices\Pages\ListSubscriptionInvoices;
 use App\Filament\Platform\Resources\SubscriptionInvoices\SubscriptionInvoiceResource;
@@ -250,6 +251,65 @@ it('bills nothing when the total changed while the upgrade was being paid', func
 
     expect(SubscriptionInvoice::query()->sole()->status)->toBe(SubscriptionInvoiceStatus::Open)
         ->and(SubscriptionPaymentProof::query()->count())->toBe(0);
+});
+
+it('schedules an upgrade from the Paket page without a payment', function (): void {
+    subscriptionQris();
+    $renewal = billedSubscription();
+    $bigger = SubscriptionPlan::factory()->create(['name' => 'Paket Juara', 'cycles' => cycles([1 => 900_000])]);
+
+    subscriptionPage(subscriptionAdmin($renewal->tenant_id))
+        ->mountAction(TestAction::make('changePlan')->arguments(['plan' => $bigger->id, 'month_count' => 1, 'total' => 1]))
+        ->set('mountedActions.0.data.timing', 'scheduled')
+        ->callMountedAction()
+        ->assertHasNoActionErrors()
+        ->assertNotified('Upgrade dijadwalkan');
+
+    expect($renewal->subscription->refresh()->next_plan_id)->toBe($bigger->id)
+        ->and($renewal->subscription->plan_id)->not->toBe($bigger->id)
+        ->and(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse()
+        ->and(SubscriptionPaymentProof::query()->count())->toBe(0);
+});
+
+it('schedules an upgrade while a payment waits for verification', function (): void {
+    subscriptionQris();
+    $renewal = billedSubscription();
+    $renewal->update(['status' => SubscriptionInvoiceStatus::PendingVerification]);
+    $bigger = SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 900_000])]);
+
+    subscriptionPage(subscriptionAdmin($renewal->tenant_id))
+        ->mountAction(TestAction::make('changePlan')->arguments(['plan' => $bigger->id, 'month_count' => 1, 'total' => 1]))
+        ->assertMountedActionModalSee('Masih ada bukti pembayaran yang menunggu verifikasi.')
+        ->set('mountedActions.0.data.timing', 'scheduled')
+        ->callMountedAction()
+        ->assertNotified('Upgrade dijadwalkan');
+
+    expect($renewal->subscription->refresh()->next_plan_id)->toBe($bigger->id);
+});
+
+it('warns which days an immediate upgrade forfeits', function (): void {
+    subscriptionQris();
+    $plan = SubscriptionPlan::factory()->create(['name' => 'Paket Prestasi', 'cycles' => cycles([1 => 275_000])]);
+    $subscription = TenantSubscription::factory()->for($plan, 'plan')->create(['active_until' => '2027-01-30']);
+    $bigger = SubscriptionPlan::factory()->create(['name' => 'Paket Juara', 'cycles' => cycles([1 => 900_000])]);
+
+    subscriptionPage(subscriptionAdmin($subscription->tenant_id))
+        ->mountAction(TestAction::make('changePlan')->arguments(['plan' => $bigger->id, 'month_count' => 1, 'total' => 1]))
+        ->assertMountedActionModalSee([
+            'Sisa 46 hari paket Paket Prestasi (berlaku sampai 30 Januari 2027) akan hangus saat pembayaran disetujui.',
+            'Paket Juara berlaku 1 bulan sejak disetujui.',
+        ]);
+});
+
+it('does not warn about forfeited days when the subscription has lapsed', function (): void {
+    subscriptionQris();
+    $plan = SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 275_000])]);
+    $subscription = TenantSubscription::factory()->for($plan, 'plan')->create(['active_until' => '2026-12-10']);
+    $bigger = SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 900_000])]);
+
+    subscriptionPage(subscriptionAdmin($subscription->tenant_id))
+        ->mountAction(TestAction::make('changePlan')->arguments(['plan' => $bigger->id, 'month_count' => 1, 'total' => 1]))
+        ->assertMountedActionModalDontSee('akan hangus');
 });
 
 it('issues the due bill when the admin opens the page and the nightly job has not run', function (): void {
