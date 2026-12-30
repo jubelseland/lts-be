@@ -8,6 +8,7 @@ use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Support\StudentSelfAttendance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -48,8 +49,27 @@ final class CheckInStudentAttendance
                 ->lockForUpdate()
                 ->first();
 
+            StudentSelfAttendance::assertCanRecord($existing);
+
             if ($existing !== null) {
-                throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
+                // Pelatih sudah menandai alpa/izin/sakit, tapi siswa ternyata datang
+                // dan absen sendiri selama sesi masih dibuka: hadir, terlambat.
+                $previousStatus = $existing->status;
+                $existing->fill([
+                    'status' => 'terlambat',
+                    'source' => StudentAttendanceEntry::SOURCE_SELFIE,
+                    'checked_at' => now(),
+                    'self_checked_in_at' => now(),
+                    'recorded_by' => $studentUser->id,
+                    'check_in_latitude' => $data['latitude'],
+                    'check_in_longitude' => $data['longitude'],
+                    'check_in_distance_meters' => $data['distance'],
+                    'check_in_radius_snapshot' => $data['radius'],
+                    'check_in_selfie_path' => $data['selfie_path'],
+                ])->save();
+                $existing->overriddenStatus = $previousStatus;
+
+                return $existing;
             }
 
             return StudentAttendanceEntry::query()->create([
@@ -59,6 +79,7 @@ final class CheckInStudentAttendance
                 'status' => $data['status'],
                 'source' => StudentAttendanceEntry::SOURCE_SELFIE,
                 'checked_at' => now(),
+                'self_checked_in_at' => now(),
                 'recorded_by' => $studentUser->id,
                 'check_in_latitude' => $data['latitude'],
                 'check_in_longitude' => $data['longitude'],
@@ -72,7 +93,7 @@ final class CheckInStudentAttendance
             $studentUser,
             'student_attendance_recorded',
             ['id' => 'Absensi siswa tercatat', 'en' => 'Student attendance recorded'],
-            ['id' => 'Absensi Anda berhasil tercatat.', 'en' => 'Your attendance was recorded successfully.'],
+            StudentSelfAttendance::notificationBody($entry),
             ['student_attendance_id' => (string) $entry->id, 'training_session_id' => (string) $entry->training_session_id, 'status' => $entry->status],
             $entry,
         );

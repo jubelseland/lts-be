@@ -34,6 +34,7 @@ use App\Models\StudentLeaveRequest;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\TrainingSession;
+use App\Models\User;
 use App\Services\AttendanceSummaryService;
 use App\Services\BtnPaymentAmount;
 use App\Services\BtnVirtualAccountLifecycle;
@@ -47,6 +48,7 @@ use App\Services\StudentBillQrisPaymentService;
 use App\Services\StudentDocumentService;
 use App\Support\DocumentStorage;
 use App\Support\ImageStorage;
+use App\Support\StudentSelfAttendance;
 use App\Support\StudentValueLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -332,7 +334,7 @@ trait StudentPwaEndpoints
         $data = $request->validate(['qr_code' => ['required', 'digits:5']]);
         $entry = app(ScanStudentAttendanceQr::class)($user, $student, $data['qr_code']);
 
-        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
+        return $this->studentAttendanceRecorded($entry, $user);
     }
 
     public function studentAttendanceCheckIn(Request $request, string $session): JsonResponse
@@ -350,15 +352,13 @@ trait StudentPwaEndpoints
             throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
         }
 
-        $alreadyRecorded = StudentAttendanceEntry::query()
+        // Cek awal sebelum validasi lokasi & upload selfie; aturan yang sama
+        // diulang di action dengan row lock.
+        StudentSelfAttendance::assertCanRecord(StudentAttendanceEntry::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('training_session_id', $trainingSession->id)
             ->where('student_id', $student->id)
-            ->exists();
-
-        if ($alreadyRecorded) {
-            throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
-        }
+            ->first());
 
         $input = $this->attendanceInput($request);
         $distance = $this->validateLocation($user, $input);
@@ -371,7 +371,19 @@ trait StudentPwaEndpoints
             'status' => $this->studentAttendanceStatus($user),
         ]);
 
-        return $this->success(StudentValueLabel::payload($this->localizeAttendanceTimestamps($entry->toArray(), $user)), 'Absensi berhasil dicatat', 201);
+        return $this->studentAttendanceRecorded($entry, $user);
+    }
+
+    private function studentAttendanceRecorded(StudentAttendanceEntry $entry, User $user): JsonResponse
+    {
+        $payload = $this->localizeAttendanceTimestamps($entry->toArray(), $user);
+        $payload['overridden_status'] = $entry->overriddenStatus;
+
+        return $this->success(
+            StudentValueLabel::payload($payload),
+            StudentSelfAttendance::responseMessage($entry),
+            $entry->overriddenStatus === null ? 201 : 200,
+        );
     }
 
     public function studentAttendance(Request $request): JsonResponse
