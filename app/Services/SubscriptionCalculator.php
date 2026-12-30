@@ -26,17 +26,4 @@ final class SubscriptionCalculator
     {
         return $periodDays < 1 ? 0 : intdiv($periodValue * $remainingDays, $periodDays);
     }
-
-    /** Days of a new plan that the unused value of the current period is worth, rounded up. */
-    public function bonusDays(int $periodValue, int $periodDays, int $remainingDays, int $newPrice, int $newPeriodDays): int
-    {
-        if ($periodDays < 1 || $newPrice < 1) {
-            return 0;
-        }
-
-        return intdiv(
-            $periodValue * $remainingDays * $newPeriodDays + $periodDays * $newPrice - 1,
-            $periodDays * $newPrice,
-        );
-    }
 }

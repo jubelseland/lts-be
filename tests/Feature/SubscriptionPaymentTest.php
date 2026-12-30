@@ -96,7 +96,7 @@ it('activates a first payment from today', function (): void {
         ->and($subscription->period_value)->toBe(1_000_000);
 });
 
-it('turns what is left of a paid period into bonus days on upgrade', function (): void {
+it('starts an approved upgrade on the approval day without bonus days', function (): void {
     $subscription = activeSubscription(['period_starts_on' => '2026-12-01', 'active_until' => '2026-12-30']);
     $full = SubscriptionPlan::factory()->create();
     $proof = SubscriptionPaymentProof::factory()->forRenewal($subscription, price: 300_000)->create();
@@ -107,22 +107,22 @@ it('turns what is left of a paid period into bonus days on upgrade', function ()
     $subscription->refresh();
     $invoice = $proof->invoice->refresh();
     expect($subscription->plan_id)->toBe($full->id)
-        ->and($invoice->bonus_days)->toBe(6)
-        ->and($subscription->active_until->toDateString())->toBe('2027-01-21')
+        ->and($invoice->bonus_days)->toBe(0)
+        ->and($subscription->active_until->toDateString())->toBe('2027-01-15')
         ->and($subscription->period_starts_on->toDateString())->toBe('2026-12-16')
-        ->and($subscription->period_value)->toBe(350_000)
+        ->and($subscription->period_value)->toBe(300_000)
         ->and($subscription->histories()->where('action', 'upgraded')->exists())->toBeTrue();
 });
 
-it('adds the remaining trial days on upgrade and ends the trial', function (): void {
+it('ends the trial on upgrade without adding its days', function (): void {
     $subscription = activeSubscription(['active_until' => '2026-12-20', 'trial_ends_on' => '2026-12-20', 'period_value' => 0]);
     $proof = SubscriptionPaymentProof::factory()->forRenewal($subscription, price: 300_000)->create();
     $proof->invoice->update(['type' => SubscriptionInvoiceType::Upgrade]);
 
     approveProof($proof);
 
-    expect($proof->invoice->refresh()->bonus_days)->toBe(5)
-        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-20')
+    expect($proof->invoice->refresh()->bonus_days)->toBe(0)
+        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-15')
         ->and($subscription->trial_ends_on)->toBeNull();
 });
 

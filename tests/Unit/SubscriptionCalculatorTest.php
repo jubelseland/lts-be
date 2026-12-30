@@ -20,12 +20,3 @@ it('values the unused days of a period, rounded down', function (): void {
         ->and($calculator->unusedValue(100_000, 30, 0))->toBe(0)
         ->and($calculator->unusedValue(100_000, 0, 5))->toBe(0);
 });
-
-it('turns unused value into bonus days of the new plan, rounded up', function (): void {
-    $calculator = new SubscriptionCalculator;
-
-    expect($calculator->bonusDays(100_000, 30, 15, 300_000, 30))->toBe(5)
-        ->and($calculator->bonusDays(100_000, 30, 1, 300_000, 30))->toBe(1)
-        ->and($calculator->bonusDays(0, 30, 15, 300_000, 30))->toBe(0)
-        ->and($calculator->bonusDays(100_000, 30, 15, 0, 30))->toBe(0);
-});

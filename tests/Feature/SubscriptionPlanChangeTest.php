@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanChangeTiming;
 use App\Enums\SubscriptionFeature;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
@@ -41,9 +42,14 @@ function paidSubscription(SubscriptionPlan $plan, array $attributes = []): Tenan
     ]);
 }
 
-function changeTo(TenantSubscription $subscription, SubscriptionPlan $plan, ?object $actor = null, int $months = 1): ?SubscriptionInvoice
-{
-    return app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $actor ?? PlatformUser::factory()->create());
+function changeTo(
+    TenantSubscription $subscription,
+    SubscriptionPlan $plan,
+    ?object $actor = null,
+    int $months = 1,
+    PlanChangeTiming $timing = PlanChangeTiming::Immediately,
+): ?SubscriptionInvoice {
+    return app(SubscriptionService::class)->changePlan($subscription, $plan, $months, $actor ?? PlatformUser::factory()->create(), $timing);
 }
 
 function submitProofFor(SubscriptionInvoice $invoice): SubscriptionPaymentProof
@@ -58,7 +64,7 @@ function approveInvoice(SubscriptionInvoice $invoice): void
     app(SubscriptionPaymentService::class)->approve(submitProofFor($invoice), PlatformUser::factory()->create());
 }
 
-it('grants bonus days for the unused value when an upgrade is approved', function (): void {
+it('forfeits the unused days when an upgrade is approved', function (): void {
     $subscription = paidSubscription($this->basic);
 
     $invoice = changeTo($subscription, $this->full);
@@ -69,10 +75,11 @@ it('grants bonus days for the unused value when an upgrade is approved', functio
 
     approveInvoice($invoice);
 
-    // New period 16 Dec to 15 Jan is 31 days, so the bonus is ceil(50,000 × 31 ÷ 300,000) = 6.
     expect($subscription->refresh()->plan_id)->toBe($this->full->id)
-        ->and($invoice->refresh()->bonus_days)->toBe(6)
-        ->and($subscription->active_until->toDateString())->toBe('2027-01-21');
+        ->and($invoice->refresh()->bonus_days)->toBe(0)
+        ->and($subscription->period_starts_on->toDateString())->toBe('2026-12-16')
+        ->and($subscription->active_until->toDateString())->toBe('2027-01-15')
+        ->and($subscription->period_value)->toBe(300_000);
 });
 
 it('replaces the open renewal invoice with the upgrade', function (): void {
@@ -106,6 +113,19 @@ it('brings the renewal invoice back when an upgrade is cancelled', function (): 
         ->and($open->plan_id)->toBe($this->basic->id);
 });
 
+it('keeps an upgrade scheduled while an earlier upgrade waits for verification', function (): void {
+    $premium = SubscriptionPlan::factory()->create(['cycles' => cycles([1 => 500_000])]);
+    $subscription = paidSubscription($this->basic);
+    $proof = submitProofFor(changeTo($subscription, $this->full));
+
+    changeTo($subscription->refresh(), $premium, timing: PlanChangeTiming::Scheduled);
+    app(SubscriptionPaymentService::class)->approve($proof, PlatformUser::factory()->create());
+
+    expect($subscription->refresh()->plan_id)->toBe($this->full->id)
+        ->and($subscription->next_plan_id)->toBe($premium->id)
+        ->and($subscription->next_month_count)->toBe(1);
+});
+
 it('does not cancel an upgrade that is already being verified', function (): void {
     $upgrade = changeTo(paidSubscription($this->basic), $this->full);
     submitProofFor($upgrade);
@@ -113,15 +133,73 @@ it('does not cancel an upgrade that is already being verified', function (): voi
     expect(fn () => app(SubscriptionInvoiceService::class)->cancelUpgrade($upgrade))->toThrow(ValidationException::class);
 });
 
-it('carries the remaining trial days into the new plan as bonus', function (): void {
+it('forfeits the remaining trial days on upgrade', function (): void {
     $subscription = paidSubscription($this->basic, ['trial_ends_on' => '2026-12-30', 'period_value' => 0]);
 
     $invoice = changeTo($subscription, $this->full);
     approveInvoice($invoice);
 
-    expect($invoice->refresh()->bonus_days)->toBe(15)
+    expect($invoice->refresh()->bonus_days)->toBe(0)
         ->and($subscription->refresh()->trial_ends_on)->toBeNull()
-        ->and($subscription->active_until->toDateString())->toBe('2027-01-30');
+        ->and($subscription->active_until->toDateString())->toBe('2027-01-15');
+});
+
+it('schedules an upgrade for the next bill when asked', function (): void {
+    $subscription = paidSubscription($this->basic, ['active_until' => '2026-12-20']);
+    app(SubscriptionInvoiceService::class)->issueRenewal($subscription);
+
+    expect(changeTo($subscription, $this->full, timing: PlanChangeTiming::Scheduled))->toBeNull();
+
+    $open = SubscriptionInvoice::query()->unsettled()->sole();
+    expect($subscription->refresh()->plan_id)->toBe($this->basic->id)
+        ->and($subscription->next_plan_id)->toBe($this->full->id)
+        ->and($open->type)->toBe(SubscriptionInvoiceType::Renewal)
+        ->and($open->plan_id)->toBe($this->full->id)
+        ->and($open->price_amount)->toBe(300_000)
+        ->and($subscription->histories()->where('action', 'change_scheduled')->exists())->toBeTrue();
+});
+
+it('starts a scheduled upgrade when its renewal is paid', function (): void {
+    $subscription = paidSubscription($this->basic, ['active_until' => '2026-12-20']);
+    app(SubscriptionInvoiceService::class)->issueRenewal($subscription);
+    changeTo($subscription, $this->full, timing: PlanChangeTiming::Scheduled);
+
+    approveInvoice(SubscriptionInvoice::query()->unsettled()->sole());
+
+    expect($subscription->refresh()->plan_id)->toBe($this->basic->id);
+
+    CarbonImmutable::setTestNow('2026-12-21 03:00:00');
+    $subscription = app(SubscriptionService::class)->applyDueChanges($subscription->refresh());
+
+    expect($subscription->plan_id)->toBe($this->full->id)
+        ->and($subscription->active_until->toDateString())->toBe('2027-01-20')
+        ->and($subscription->next_plan_id)->toBeNull();
+});
+
+it('drops a scheduled upgrade when upgrading right away', function (): void {
+    $subscription = paidSubscription($this->basic);
+    changeTo($subscription, $this->full, timing: PlanChangeTiming::Scheduled);
+
+    $invoice = changeTo($subscription, $this->full);
+
+    expect($invoice->type)->toBe(SubscriptionInvoiceType::Upgrade)
+        ->and($subscription->refresh()->next_plan_id)->toBeNull();
+});
+
+it('schedules an upgrade while a proof waits for verification', function (): void {
+    $subscription = paidSubscription($this->basic);
+    submitProofFor(app(SubscriptionInvoiceService::class)->issueRenewal($subscription));
+
+    expect(changeTo($subscription, $this->full, timing: PlanChangeTiming::Scheduled))->toBeNull()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->full->id);
+});
+
+it('ignores an immediate choice for a downgrade', function (): void {
+    $subscription = paidSubscription($this->full);
+
+    expect(changeTo($subscription, $this->basic))->toBeNull()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->basic->id)
+        ->and(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse();
 });
 
 it('schedules a downgrade for the next invoice and reprices the open one', function (): void {
@@ -243,10 +321,9 @@ it('lets the SSB admin cancel an unpaid upgrade from the Paket page', function (
     expect(SubscriptionInvoice::query()->unsettled()->count())->toBe(0);
 });
 
-it('shows the estimated bonus days before upgrading', function (): void {
-    $subscription = paidSubscription($this->basic);
-
-    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, 1))->toBe(6);
+it('counts the days an immediate upgrade forfeits', function (): void {
+    expect(app(SubscriptionService::class)->remainingDays(paidSubscription($this->basic)))->toBe(15)
+        ->and(app(SubscriptionService::class)->remainingDays(paidSubscription($this->basic, ['active_until' => '2026-12-10'])))->toBe(0);
 });
 
 it('tells the SSB admin about a scheduled downgrade', function (): void {
@@ -325,6 +402,38 @@ it('lets Platform change the plan of an SSB', function (): void {
     expect(SubscriptionInvoice::query()->sole()->type)->toBe(SubscriptionInvoiceType::Upgrade);
 });
 
+it('lets Platform schedule an upgrade for an SSB', function (): void {
+    $subscription = paidSubscription($this->basic);
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('changePlan')->table($subscription->tenant), [
+            'plan_id' => $this->full->id,
+            'month_count' => 1,
+            'timing' => 'scheduled',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->full->id);
+});
+
+it("ignores Platform's immediate choice for a downgrade", function (): void {
+    $subscription = paidSubscription($this->full);
+    Filament::setCurrentPanel(Filament::getPanel('platform'));
+
+    Livewire::actingAs(PlatformUser::factory()->create(), 'platform')->test(ListTenantSubscriptions::class)
+        ->callAction(TestAction::make('changePlan')->table($subscription->tenant), [
+            'plan_id' => $this->basic->id,
+            'month_count' => 1,
+            'timing' => 'immediately',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect(SubscriptionInvoice::query()->where('type', SubscriptionInvoiceType::Upgrade)->exists())->toBeFalse()
+        ->and($subscription->refresh()->next_plan_id)->toBe($this->basic->id);
+});
+
 /** A 14-day trial of 1 to 14 December whose renewal is paid early, on 7 December. */
 function paidDuringTrial(SubscriptionPlan $plan): TenantSubscription
 {
@@ -335,29 +444,28 @@ function paidDuringTrial(SubscriptionPlan $plan): TenantSubscription
     return $subscription->refresh();
 }
 
-it('keeps the whole value of a month paid during the trial', function (): void {
+it('forfeits a month paid during the trial on upgrade', function (): void {
     $subscription = paidDuringTrial($this->basic);
     CarbonImmutable::setTestNow('2026-12-15 03:00:00');
 
     $invoice = changeTo($subscription, $this->full);
     approveInvoice($invoice);
 
-    // All 31 paid days are unused, so the bonus is ceil(100,000 × 31 ÷ 300,000) = 11.
-    expect($invoice->refresh()->bonus_days)->toBe(11)
-        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-25');
+    expect($invoice->refresh()->bonus_days)->toBe(0)
+        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-14');
 });
 
-it('carries the free days left before a paid period day for day', function (): void {
+it('forfeits the free days before a paid period on upgrade', function (): void {
     $subscription = paidDuringTrial($this->basic);
     CarbonImmutable::setTestNow('2026-12-08 03:00:00');
 
-    expect(app(SubscriptionService::class)->estimatedBonusDays($subscription, $this->full, 1))->toBe(18);
+    expect(app(SubscriptionService::class)->remainingDays($subscription))->toBe(38);
 
     $invoice = changeTo($subscription, $this->full);
     approveInvoice($invoice);
 
-    // 7 free days (8 to 14 December) plus ceil(100,000 × 31 ÷ 300,000) = 11 for the paid month.
-    expect($invoice->refresh()->bonus_days)->toBe(18);
+    expect($invoice->refresh()->bonus_days)->toBe(0)
+        ->and($subscription->refresh()->active_until->toDateString())->toBe('2027-01-07');
 });
 
 it('keeps the free days outside the paid time when two renewals are paid early', function (): void {
