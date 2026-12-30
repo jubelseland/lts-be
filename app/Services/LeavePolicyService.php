@@ -41,6 +41,9 @@ final class LeavePolicyService
     {
         $today = CarbonImmutable::now(TenantTimezone::forUser($user));
         $existing = $query
+            // Pengajuan yang ditolak tidak menghabiskan jatah harian: siswa/pegawai
+            // boleh langsung mengajukan ulang di hari yang sama.
+            ->where('status', '!=', 'rejected')
             ->where('created_at', '>=', $today->startOfDay()->utc())
             ->where('created_at', '<=', $today->endOfDay()->utc())
             ->latest('created_at')

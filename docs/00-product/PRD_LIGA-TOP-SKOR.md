@@ -104,7 +104,7 @@ Radius dan kewajiban selfie diatur pada Profil Akademi. Foto selfie adalah bukti
 
 ### 12.5 Izin dan laporan cedera
 
-Siswa dan pegawai masing-masing hanya dapat mengirim **satu pengajuan izin per hari kalender tenant**, terlepas dari rentang tanggal izinnya. Student Leave dimulai `submitted`; pelatih yang menangani Squad aktif siswa dapat menyetujui menjadi `coach_approved` atau menolak. Admin dapat memutuskan `submitted` maupun `coach_approved` menjadi `approved`/`rejected`. Tidak ada pekerjaan auto-approve yang aktif meski kolom `auto_approve_at` masih ada.
+Siswa dan pegawai masing-masing hanya dapat mengirim **satu pengajuan izin per hari kalender tenant**, terlepas dari rentang tanggal izinnya. Pengajuan yang `rejected` tidak dihitung, sehingga dapat langsung diajukan ulang di hari yang sama. Student Leave dimulai `submitted`; pelatih yang menangani Squad aktif siswa dapat menyetujui menjadi `coach_approved` atau menolak. Admin dapat memutuskan `submitted` maupun `coach_approved` menjadi `approved`/`rejected`. Tidak ada pekerjaan auto-approve yang aktif meski kolom `auto_approve_at` masih ada.
 
 Employee Leave mempunyai `leave_type`: `permission` (Izin), `sick` (Sakit), atau `annual_leave` (Cuti). Setelah `submitted`, admin/aktor berizin memutuskan `approved` atau `rejected`. Coach memakai identitas Employee untuk pengajuan izinnya.
 
