@@ -54,7 +54,8 @@ final class ScholarshipBillDiscount
     }
 
     /**
-     * Menyesuaikan potongan pada tagihan siswa yang belum dibayar sama sekali dan tidak sedang menunggu verifikasi.
+     * Menyesuaikan potongan pada tagihan siswa yang belum dibayar sama sekali dan tidak sedang menunggu verifikasi,
+     * termasuk tagihan yang lunas hanya karena beasiswa penuh: tagihan itu dibuka lagi bila potongannya berkurang.
      *
      * @param  array<int, string|null>  $studentIds
      */
@@ -106,7 +107,7 @@ final class ScholarshipBillDiscount
             $bill->update([
                 'discount_amount' => $discount,
                 'amount_due' => max(round($originalAmount - $discount, 2), 0),
-                'status' => $this->statusFor($originalAmount, $discount, (string) $bill->status),
+                'status' => $this->statusFor($originalAmount, $discount, $bill->status === 'paid' ? 'issued' : (string) $bill->status),
             ]);
 
             return true;
@@ -118,7 +119,12 @@ final class ScholarshipBillDiscount
     {
         return FinanceBill::query()
             ->where('tenant_id', $tenantId)
-            ->whereIn('status', self::ADJUSTABLE_STATUSES)
+            ->where(fn (Builder $statusQuery): Builder => $statusQuery
+                ->whereIn('status', self::ADJUSTABLE_STATUSES)
+                ->orWhere(fn (Builder $settledByScholarship): Builder => $settledByScholarship
+                    ->where('status', 'paid')
+                    ->where('discount_amount', '>', 0)
+                    ->whereColumn('discount_amount', '>=', 'original_amount')))
             ->whereDoesntHave('payments')
             ->whereDoesntHave('paymentAttempts', fn (Builder $attemptQuery): Builder => $attemptQuery->where('status', 'pending'));
     }

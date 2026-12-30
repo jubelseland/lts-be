@@ -118,6 +118,64 @@ test('changing the scholarship discount or deactivating the scholarship updates 
     expect((float) $bill->refresh()->amount_due)->toBe(500000.0);
 });
 
+test('lowering or removing a full scholarship reopens the bill it settled', function (): void {
+    $bill = ($this->unpaidBill)();
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id, 'discount_type' => 'full']);
+    $studentScholarship = ($this->assignScholarship)($scholarship);
+
+    expect($bill->refresh()->status)->toBe('paid')
+        ->and((float) $bill->amount_due)->toBe(0.0);
+
+    $scholarship->update(['discount_type' => 'percentage', 'discount_value' => 50]);
+
+    expect($bill->refresh()->status)->toBe('issued')
+        ->and((float) $bill->discount_amount)->toBe(250000.0)
+        ->and((float) $bill->amount_due)->toBe(250000.0);
+
+    $scholarship->update(['discount_type' => 'full', 'discount_value' => null]);
+    expect($bill->refresh()->status)->toBe('paid');
+
+    $studentScholarship->delete();
+
+    expect($bill->refresh()->status)->toBe('issued')
+        ->and((float) $bill->discount_amount)->toBe(0.0)
+        ->and((float) $bill->amount_due)->toBe(500000.0);
+});
+
+test('editing a scholarship keeps its percentage and rupiah values as entered', function (string $discountType, int $discountValue): void {
+    $scholarship = Scholarship::factory()->create(['tenant_id' => $this->tenant->id, 'discount_type' => $discountType, 'discount_value' => $discountValue]);
+    $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::test(ManageScholarships::class)
+        ->mountAction(TestAction::make('edit')->table($scholarship))
+        ->assertSchemaStateSet(['discount_value' => (string) $discountValue], 'mountedActionSchema0')
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect((float) $scholarship->refresh()->discount_value)->toBe((float) $discountValue);
+})->with([
+    'percentage' => ['percentage', 50],
+    'fixed rupiah' => ['fixed', 150000],
+]);
+
+test('a percentage scholarship accepts a decimal value', function (): void {
+    $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::test(ManageScholarships::class)
+        ->callAction('create', [
+            'name' => 'Beasiswa Setengah Lebih',
+            'discount_type' => 'percentage',
+            'discount_value' => '12.5',
+            'applies_to_all_bill_types' => true,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    expect((float) Scholarship::query()->where('name', 'Beasiswa Setengah Lebih')->value('discount_value'))->toBe(12.5);
+});
+
 test('only bills due within the scholarship period are discounted', function (): void {
     $billBeforePeriod = ($this->unpaidBill)(['due_date' => now()->subMonths(2)->toDateString(), 'status' => 'overdue']);
     $billInPeriod = ($this->unpaidBill)(['due_date' => now()->addWeek()->toDateString()]);

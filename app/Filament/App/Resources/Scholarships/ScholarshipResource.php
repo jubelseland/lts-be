@@ -89,8 +89,15 @@ class ScholarshipResource extends TenantResource
                 ->mask(fn (Get $get): ?RawJs => $get('discount_type') === 'fixed'
                     ? RawJs::make('$money($input, \',\', \'.\', 0)')
                     : null)
-                ->stripCharacters('.')
-                ->dehydrateStateUsing(fn (mixed $state): mixed => filled($state) ? str_replace('.', '', (string) $state) : null)
+                ->afterStateHydrated(fn (TextInput $component, ?Scholarship $record, mixed $state): TextInput => $component->state(
+                    $record instanceof Scholarship ? self::discountValueForForm($record->discount_type, $record->discount_value) : $state,
+                ))
+                ->stripCharacters(fn (Get $get): ?string => $get('discount_type') === 'fixed' ? '.' : null)
+                ->dehydrateStateUsing(fn (Get $get, mixed $state): mixed => match (true) {
+                    blank($state) => null,
+                    $get('discount_type') === 'fixed' => str_replace('.', '', (string) $state),
+                    default => str_replace(',', '.', (string) $state),
+                })
                 ->minValue(0)
                 ->maxValue(fn (Get $get): ?int => $get('discount_type') === 'percentage' ? 100 : null)
                 ->suffix(fn (Get $get): ?string => match ($get('discount_type')) {
@@ -299,6 +306,20 @@ class ScholarshipResource extends TenantResource
         $user = auth()->user();
 
         return $user instanceof User ? $user->tenant_id : null;
+    }
+
+    /** The stored decimal ("50.00") without trailing zeros, so the form never reads its decimal point as a thousands separator. */
+    private static function discountValueForForm(?string $discountType, mixed $state): ?string
+    {
+        if (! is_numeric($state)) {
+            return null;
+        }
+
+        if ($discountType === 'fixed') {
+            return number_format((float) $state, 0, '', '');
+        }
+
+        return rtrim(rtrim(number_format((float) $state, 2, '.', ''), '0'), '.');
     }
 
     public static function getPages(): array
