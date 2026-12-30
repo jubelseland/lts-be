@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Scholarships;
 
 use App\Filament\App\Resources\TenantResource;
+use App\Models\BillType;
 use App\Models\Scholarship;
 use App\Models\User;
 use BackedEnum;
@@ -123,13 +124,15 @@ class ScholarshipResource extends TenantResource
                 ->live(),
             Select::make('billTypes')
                 ->label('Jenis tagihan yang ditanggung')
-                ->relationship(
-                    name: 'billTypes',
-                    titleAttribute: 'name',
-                    modifyQueryUsing: fn (Builder $query): Builder => $query
-                        ->where('bill_types.tenant_id', self::currentTenantId() ?? '__no_tenant__')
-                        ->orderBy('bill_types.name'),
-                )
+                ->options(fn (): array => BillType::query()
+                    ->where('tenant_id', self::currentTenantId() ?? '__no_tenant__')
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->afterStateHydrated(fn (Select $component, ?Scholarship $record): Select => $component->state(
+                    $record instanceof Scholarship ? $record->billTypes()->pluck('bill_types.id')->map(static fn (mixed $id): string => (string) $id)->all() : [],
+                ))
+                ->dehydrated(false)
                 ->multiple()
                 ->preload()
                 ->searchable()

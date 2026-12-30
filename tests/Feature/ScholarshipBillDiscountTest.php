@@ -17,6 +17,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -351,6 +353,28 @@ test('admins can limit a scholarship to selected bill types and switch it back t
 
     expect(ScholarshipBillType::query()->where('scholarship_id', $scholarship->id)->exists())->toBeFalse()
         ->and((float) $uncoveredBill->refresh()->amount_due)->toBe(0.0);
+});
+
+test('the bill type picker lists only this SSB bill types without a DISTINCT query that PostgreSQL rejects for json columns', function (): void {
+    BillType::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Iuran Turnamen']);
+    BillType::factory()->create(['tenant_id' => Tenant::factory()->create()->id, 'name' => 'Iuran SSB Lain']);
+    $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $billTypeQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$billTypeQueries): void {
+        if (str_contains($query->sql, '"bill_types"')) {
+            $billTypeQueries[] = $query->sql;
+        }
+    });
+
+    $page = Livewire::test(ManageScholarships::class)
+        ->mountAction('create')
+        ->setActionData(['applies_to_all_bill_types' => false]);
+    $html = implode("\n", $page->effects['partials'] ?? []) . "\n" . $page->html();
+
+    expect($html)->toContain('Iuran Turnamen')
+        ->and($html)->not->toContain('Iuran SSB Lain')
+        ->and(collect($billTypeQueries)->filter(fn (string $sql): bool => str_contains(strtolower($sql), 'distinct'))->all())->toBe([]);
 });
 
 test('limiting a scholarship to specific bill types requires at least one bill type', function (): void {
