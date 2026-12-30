@@ -19,11 +19,11 @@ class ClubsTable
         return $table
             ->columns([
                 TextColumn::make('name')->label('Klub')->searchable()->sortable()->wrap(),
-                TextColumn::make('short_name')->label('Nama singkat')->placeholder('â€”')->searchable(),
+                TextColumn::make('short_name')->label('Nama singkat')->placeholder('—')->searchable(),
                 TextColumn::make('zone.name')->label('Zona LTS')->placeholder('Belum ditetapkan')->sortable(),
-                TextColumn::make('regency_code')->label('Kabupaten / Kota')->placeholder('â€”')
+                TextColumn::make('regency_code')->label('Kabupaten / Kota')->placeholder('—')
                     ->formatStateUsing(fn (?string $state, AdministrativeRegionProvider $regions): string => $state === null
-                        ? 'â€”'
+                        ? '—'
                         : ($regions->findRegency($state)['name'] ?? 'Wilayah tidak tersedia')),
                 TextColumn::make('is_active')->label('Status')->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
