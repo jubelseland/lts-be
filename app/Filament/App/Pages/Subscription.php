@@ -406,7 +406,6 @@ class Subscription extends Page implements HasTable
         }
 
         $quote = app(SubscriptionInvoiceService::class)->quote($price);
-        $bonusDays = app(SubscriptionService::class)->estimatedBonusDays($subscription, $plan, $months);
 
         return $this->paymentView(
             blockedReason: $this->upgradeBlockedReason(),
@@ -414,7 +413,6 @@ class Subscription extends Page implements HasTable
                 'Paket' => "{$plan->name}, {$months} bulan",
                 'Harga paket' => RupiahFormatter::format($price),
                 ...($quote->payerFeeAmount > 0 ? ['Biaya MDR QRIS' => RupiahFormatter::format($quote->payerFeeAmount)] : []),
-                ...($bonusDays > 0 ? ['Bonus sisa masa aktif' => "kira-kira {$bonusDays} hari"] : []),
             ],
             total: $quote->grossAmount,
         );
