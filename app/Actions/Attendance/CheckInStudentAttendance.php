@@ -19,7 +19,7 @@ final class CheckInStudentAttendance
     ) {}
 
     /**
-     * @param  array{latitude: float|int|string, longitude: float|int|string, distance: float, radius: int, selfie_path: ?string, status: string}  $data
+     * @param  array{latitude: float|int|string, longitude: float|int|string, distance: float, radius: int, selfie_path: ?string}  $data
      */
     public function __invoke(User $studentUser, Student $student, TrainingSession $trainingSession, array $data): StudentAttendanceEntry
     {
@@ -50,13 +50,12 @@ final class CheckInStudentAttendance
                 ->first();
 
             StudentSelfAttendance::assertCanRecord($existing);
+            $status = StudentSelfAttendance::statusAt($session, now());
 
             if ($existing !== null) {
-                // Pelatih sudah menandai alpa/izin/sakit, tapi siswa ternyata datang
-                // dan absen sendiri selama sesi masih dibuka: hadir, terlambat.
                 $previousStatus = $existing->status;
                 $existing->fill([
-                    'status' => 'terlambat',
+                    'status' => $status,
                     'source' => StudentAttendanceEntry::SOURCE_SELFIE,
                     'checked_at' => now(),
                     'self_checked_in_at' => now(),
@@ -76,7 +75,7 @@ final class CheckInStudentAttendance
                 'tenant_id' => $studentUser->tenant_id,
                 'training_session_id' => $session->id,
                 'student_id' => $student->id,
-                'status' => $data['status'],
+                'status' => $status,
                 'source' => StudentAttendanceEntry::SOURCE_SELFIE,
                 'checked_at' => now(),
                 'self_checked_in_at' => now(),
