@@ -23,7 +23,7 @@ Tidak ada route `/pwa/home`. Jika satu akun mempunyai beberapa actor contexts, c
 | Menu | Method dan path |
 |---|---|
 | Profil | GET/PATCH `/pwa/student/me`; POST `/pwa/student/me/photo`; PATCH `/pwa/student/me/password`; GET `/pwa/student/ssb-profile` |
-| Wali dan dokumen | GET `/pwa/student/guardians`; PATCH `/pwa/student/guardians/{guardian}`; GET `/pwa/student/documents`, `/pwa/student/documents/types`, `/pwa/student/documents/{document}`, `/pwa/student/documents/{document}/download`; POST `/pwa/student/documents`; PATCH `/pwa/student/documents/{document}` |
+| Wali dan dokumen | GET/POST `/pwa/student/guardians` (POST: `name`, `relation` father/mother/guardian; ayah dan ibu masing-masing satu, kirim ulang memperbarui data yang ada); PATCH `/pwa/student/guardians/{guardian}`; GET `/pwa/student/documents`, `/pwa/student/documents/types`, `/pwa/student/documents/{document}`, `/pwa/student/documents/{document}/download`; POST `/pwa/student/documents`; PATCH `/pwa/student/documents/{document}` |
 | Tim/jadwal | GET `/pwa/student/team`, `/pwa/student/team/students`, `/pwa/student/sessions`, `/pwa/student/sessions/{session}` |
 | Absensi | POST `/pwa/student/attendance/scan` (field `qr_code`, 5 digit); POST `/pwa/student/sessions/{session}/attendance/check-in` (GPS/selfie sesuai pengaturan); GET `/pwa/student/attendance`, `/pwa/student/attendance/summary` |
 | Izin | GET `/pwa/student/leaves`, `/pwa/student/leaves/{leave}`; POST `/pwa/student/leaves` |

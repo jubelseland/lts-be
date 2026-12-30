@@ -13,6 +13,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/student/me/photo', [StudentProfileController::class, 'updatePhoto']);
             Route::patch('/student/me/password', [StudentProfileController::class, 'updatePassword']);
             Route::get('/student/guardians', [StudentGuardianController::class, 'index']);
+            Route::post('/student/guardians', [StudentGuardianController::class, 'store']);
             Route::patch('/student/guardians/{guardian}', [StudentGuardianController::class, 'update']);
             Route::get('/student/ssb-profile', [StudentController::class, 'studentSsbProfile']);
             Route::get('/student/documents', [StudentController::class, 'studentDocuments']);
