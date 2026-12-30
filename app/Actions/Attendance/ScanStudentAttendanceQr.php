@@ -66,13 +66,12 @@ final class ScanStudentAttendanceQr
                 ->first();
 
             StudentSelfAttendance::assertCanRecord($existing);
+            $status = StudentSelfAttendance::statusAt($session, now());
 
             if ($existing !== null) {
-                // Pelatih sudah menandai alpa/izin/sakit, tapi siswa ternyata datang
-                // dan scan QR selama sesi masih dibuka: hadir, terlambat.
                 $previousStatus = $existing->status;
                 $existing->fill([
-                    'status' => 'terlambat',
+                    'status' => $status,
                     'source' => StudentAttendanceEntry::SOURCE_QR,
                     'checked_at' => now(),
                     'self_checked_in_at' => now(),
@@ -87,7 +86,7 @@ final class ScanStudentAttendanceQr
                 'tenant_id' => $studentUser->tenant_id,
                 'training_session_id' => $session->id,
                 'student_id' => $student->id,
-                'status' => 'hadir',
+                'status' => $status,
                 'source' => StudentAttendanceEntry::SOURCE_QR,
                 'checked_at' => now(),
                 'self_checked_in_at' => now(),

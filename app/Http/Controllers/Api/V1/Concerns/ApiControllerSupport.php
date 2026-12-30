@@ -396,11 +396,6 @@ trait ApiControllerSupport
         return $this->attendanceStatusService()->resolve($setting, $this->localNow($user));
     }
 
-    protected function studentAttendanceStatus(User $user): string
-    {
-        return $this->attendanceStatus($user) === 'late' ? 'terlambat' : 'hadir';
-    }
-
     protected function selfiePath(Request $request): ?string
     {
         $setting = AttendanceSetting::query()->where('tenant_id', $request->user()->tenant_id)->first();
