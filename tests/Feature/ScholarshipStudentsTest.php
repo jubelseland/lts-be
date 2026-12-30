@@ -3,6 +3,8 @@
 use App\Exports\ScholarshipStudentExport;
 use App\Filament\App\Pages\ScholarshipStudents;
 use App\Models\AgeClass;
+use App\Models\BillType;
+use App\Models\FinanceBill;
 use App\Models\Role;
 use App\Models\Scholarship;
 use App\Models\Squad;
@@ -42,7 +44,7 @@ test('scholarship students sidebar page lists students and exposes scholarship c
         ->assertSee('Export Excel');
 });
 
-test('scholarship students page displays unique student and total fixed scholarship summaries', function (): void {
+test('scholarship students page displays unique student and total bill discount summaries', function (): void {
     $scholarships = collect([
         Scholarship::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -76,11 +78,31 @@ test('scholarship students page displays unique student and total fixed scholars
         'scholarship_id' => $scholarships[1]->id,
     ]);
 
+    $billType = BillType::factory()->create(['tenant_id' => $this->tenant->id]);
+    foreach ([[$students[0], 350000], [$students[1], 250000]] as [$student, $discount]) {
+        FinanceBill::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'student_id' => $student->student->id,
+            'bill_type_id' => $billType->id,
+            'original_amount' => 500000,
+            'discount_amount' => $discount,
+            'amount_due' => 500000 - $discount,
+            'status' => 'paid',
+        ]);
+    }
+    FinanceBill::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $students[1]->student->id,
+        'bill_type_id' => $billType->id,
+        'discount_amount' => 999000,
+        'status' => 'cancelled',
+    ]);
+
     $this->get('/app/scholarship-students')
         ->assertOk()
         ->assertSee('Jumlah siswa')
         ->assertSee('>2</p>', false)
-        ->assertSee('Total nominal beasiswa')
+        ->assertSee('Total potongan tagihan')
         ->assertSee('Penerima aktif')
         ->assertSee('Kategori beasiswa')
         ->assertSee('Rp600.000');

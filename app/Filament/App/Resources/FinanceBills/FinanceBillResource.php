@@ -81,6 +81,15 @@ class FinanceBillResource extends TenantResource
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('title_id')->label('Judul tagihan')->state(fn (FinanceBill $record): ?string => $record->title_id)->searchable(false)->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('original_amount')
+                    ->label('Nominal awal')
+                    ->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.'))
+                    ->toggleable(),
+                TextColumn::make('discount_amount')
+                    ->label('Potongan beasiswa')
+                    ->formatStateUsing(fn (mixed $state): string => (float) $state > 0 ? '-Rp' . number_format((float) $state, 0, ',', '.') : '—')
+                    ->color(fn (mixed $state): ?string => (float) $state > 0 ? 'success' : null)
+                    ->toggleable(),
                 TextColumn::make('amount_due')->label('Jumlah tagihan')->formatStateUsing(fn (mixed $state): string => 'Rp' . number_format((float) $state, 0, ',', '.')),
                 TextColumn::make('payments_sum_amount_paid')
                     ->label('Sudah dibayar')

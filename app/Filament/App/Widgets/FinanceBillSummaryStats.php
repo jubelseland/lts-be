@@ -177,7 +177,7 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         /** @var Collection<int, FinanceBill> $bills */
         $bills = (clone $baseQuery)
             ->withSum('payments', 'amount_paid')
-            ->get(['finance_bills.id', 'finance_bills.status', 'finance_bills.amount_due', 'finance_bills.due_date']);
+            ->get(['finance_bills.id', 'finance_bills.status', 'finance_bills.amount_due', 'finance_bills.discount_amount', 'finance_bills.due_date']);
 
         $billIds = $bills->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
         $paidCount = $bills->where('status', 'paid')->count();
@@ -224,6 +224,7 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
         $overdueAmount = (float) $overdueBills->sum($outstandingForBill);
 
         $totalIssuedAmount = (float) $bills->sum(static fn (FinanceBill $bill): float => (float) $bill->amount_due);
+        $totalScholarshipDiscount = (float) $bills->sum(static fn (FinanceBill $bill): float => (float) $bill->discount_amount);
         $totalOutstandingAmount = (float) $bills->sum($outstandingForBill);
         $totalReceivedAmount = $this->receivedAmount($tenantId, $filters, $bills, $timezone);
 
@@ -259,7 +260,9 @@ class FinanceBillSummaryStats extends ModuleSummaryStats
             $this->stat(
                 'Nilai tagihan diterbitkan',
                 $this->moneyValue($totalIssuedAmount),
-                'Nominal tagihan aktif pada periode ini',
+                $totalScholarshipDiscount > 0
+                    ? 'Setelah potongan beasiswa ' . $this->moneyValue($totalScholarshipDiscount)
+                    : 'Nominal tagihan aktif pada periode ini',
                 Heroicon::OutlinedBanknotes,
                 'primary',
             ),

@@ -3,7 +3,7 @@
 namespace App\Filament\App\Widgets;
 
 use App\Filament\App\Pages\ScholarshipStudents;
-use App\Models\Scholarship;
+use App\Models\FinanceBill;
 use App\Models\StudentScholarship;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
@@ -26,7 +26,6 @@ class ScholarshipStudentSummaryStats extends ModuleSummaryStats
         }
 
         $studentScholarshipTable = (new StudentScholarship)->getTable();
-        $scholarshipTable = (new Scholarship)->getTable();
         $query = $this->getPageTableQuery()
             ->where("{$studentScholarshipTable}.tenant_id", $tenantId);
         $studentCount = (clone $query)
@@ -39,15 +38,16 @@ class ScholarshipStudentSummaryStats extends ModuleSummaryStats
         $scholarshipCategoryCount = (clone $query)
             ->distinct()
             ->count("{$studentScholarshipTable}.scholarship_id");
-        $totalFixedAmount = (clone $query)
-            ->join($scholarshipTable, "{$scholarshipTable}.id", '=', "{$studentScholarshipTable}.scholarship_id")
-            ->where("{$scholarshipTable}.tenant_id", $tenantId)
-            ->where("{$scholarshipTable}.discount_type", 'fixed')
-            ->sum("{$scholarshipTable}.discount_value");
+        $totalBillDiscount = (float) FinanceBill::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', '!=', 'cancelled')
+            ->where('discount_amount', '>', 0)
+            ->whereIn('student_id', (clone $query)->reorder()->select("{$studentScholarshipTable}.student_id"))
+            ->sum('discount_amount');
 
         return [
             $this->stat('Jumlah siswa', $this->countValue($studentCount), 'Siswa unik penerima beasiswa', Heroicon::OutlinedUsers, 'primary'),
-            $this->stat('Total nominal beasiswa', $this->moneyValue($totalFixedAmount), 'Akumulasi nominal tetap pada daftar penerima', Heroicon::OutlinedBanknotes, 'success'),
+            $this->stat('Total potongan tagihan', $this->moneyValue($totalBillDiscount), 'Potongan beasiswa pada tagihan siswa di daftar ini', Heroicon::OutlinedBanknotes, 'success'),
             $this->stat('Penerima aktif', $this->countValue($activeStudentCount), 'Siswa dengan beasiswa aktif', Heroicon::OutlinedCheckCircle, 'info'),
             $this->stat('Kategori beasiswa', $this->countValue($scholarshipCategoryCount), 'Jenis beasiswa yang diberikan', Heroicon::OutlinedRectangleStack, 'gray'),
         ];

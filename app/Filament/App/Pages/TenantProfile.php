@@ -510,6 +510,29 @@ class TenantProfile extends EditTenantProfile
                                         Toggle::make('attendance_require_selfie')->label('Wajib selfie'),
                                     ])
                                     ->columns(3),
+                                Section::make('Konfigurasi Absensi Siswa')
+                                    ->description('Pengaturan absen mandiri siswa lewat scan QR atau selfie pada sesi latihan.')
+                                    ->icon(Heroicon::OutlinedUserGroup)
+                                    ->iconSize(IconSize::Small)
+                                    ->schema([
+                                        TextInput::make('student_late_tolerance_minutes')
+                                            ->label('Toleransi Keterlambatan Siswa')
+                                            ->helperText('Dihitung dari jam mulai tiap sesi latihan. Isi 0 bila siswa langsung terlambat setelah jam mulai.')
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(0)
+                                            ->maxValue(240)
+                                            ->suffix('menit')
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'Toleransi keterlambatan siswa wajib diisi.',
+                                                'integer' => 'Toleransi keterlambatan siswa harus berupa bilangan bulat.',
+                                                'numeric' => 'Toleransi keterlambatan siswa harus berupa angka.',
+                                                'min' => 'Toleransi keterlambatan siswa minimal 0 menit.',
+                                                'max' => 'Toleransi keterlambatan siswa maksimal 240 menit.',
+                                            ]),
+                                    ])
+                                    ->columns(3),
                                 SchemaActions::make([
                                     Action::make('saveAttendanceSettings')
                                         ->label('Simpan Pengaturan Absensi')
@@ -946,6 +969,7 @@ class TenantProfile extends EditTenantProfile
             'maps_longitude' => $primaryLocation?->maps_longitude ?? $attendance?->longitude,
             'work_start_time' => $attendance?->work_start_time ? substr($attendance->work_start_time, 0, 5) : '07:00',
             'late_tolerance_minutes' => $attendance?->late_tolerance_minutes ?? 30,
+            'student_late_tolerance_minutes' => $attendance?->student_late_tolerance_minutes ?? 0,
             'attendance_radius_meters' => $attendance?->radius_meters,
             'attendance_require_selfie' => $attendance?->require_selfie,
         ];
@@ -1163,6 +1187,7 @@ class TenantProfile extends EditTenantProfile
         $attendanceFieldNames = [
             'work_start_time',
             'late_tolerance_minutes',
+            'student_late_tolerance_minutes',
             'attendance_radius_meters',
             'attendance_require_selfie',
         ];
@@ -1173,6 +1198,7 @@ class TenantProfile extends EditTenantProfile
                 'longitude' => $primaryLongitude,
                 'work_start_time' => $data['work_start_time'],
                 'late_tolerance_minutes' => $data['late_tolerance_minutes'],
+                'student_late_tolerance_minutes' => $data['student_late_tolerance_minutes'] ?? 0,
                 'radius_meters' => $data['attendance_radius_meters'],
                 'require_selfie' => (bool) ($data['attendance_require_selfie'] ?? true),
             ]);
