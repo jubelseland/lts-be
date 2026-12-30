@@ -6,13 +6,13 @@ use App\Exceptions\ApiException;
 use App\Models\BillingRule;
 use App\Models\BillType;
 use App\Models\FinanceBill;
-use App\Models\Scholarship;
 use App\Models\Squad;
 use App\Models\Student;
 use App\Models\StudentFeeOverride;
 use App\Models\TrainingPeriod;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\ScholarshipBillDiscount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -30,6 +30,7 @@ final class CreateFinanceBill
 
     public function __construct(
         private readonly NotificationService $notifications,
+        private readonly ScholarshipBillDiscount $scholarshipDiscount,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -252,18 +253,13 @@ final class CreateFinanceBill
             }
         }
 
-        $discount = 0.0;
-        $scholarship = $student->scholarships()->where('is_active', true)->with('scholarship')->first();
-        $scholarshipModel = $scholarship?->getRelation('scholarship');
-
-        if ($scholarshipModel instanceof Scholarship) {
-            $discount = match ((string) $scholarshipModel->getAttribute('discount_type')) {
-                'full' => $amount,
-                'percentage' => $amount * ((float) $scholarshipModel->getAttribute('discount_value') / 100),
-                'fixed' => (float) $scholarshipModel->getAttribute('discount_value'),
-                default => 0.0,
-            };
-        }
+        $discount = $this->scholarshipDiscount->discountFor(
+            $tenantId,
+            (string) $student->id,
+            (string) $billType->id,
+            $amount,
+            (string) ($data['due_date'] ?? now()->toDateString()),
+        );
 
         return FinanceBill::query()->create([
             'tenant_id' => $tenantId,
@@ -273,11 +269,11 @@ final class CreateFinanceBill
             'period_key' => $data['period_key'] ?? null,
             'title' => $data['title'],
             'original_amount' => $amount,
-            'discount_amount' => min($discount, $amount),
-            'amount_due' => max($amount - $discount, 0),
+            'discount_amount' => $discount,
+            'amount_due' => max(round($amount - $discount, 2), 0),
             'issued_at' => now(),
             'due_date' => $data['due_date'] ?? null,
-            'status' => 'issued',
+            'status' => $this->scholarshipDiscount->statusFor($amount, $discount, 'issued'),
             'notes' => $data['notes'] ?? null,
         ]);
     }
@@ -288,12 +284,15 @@ final class CreateFinanceBill
 
         if ($student instanceof Student && $student->getRelation('user') instanceof User) {
             $user = $student->getRelation('user');
+            $isCoveredByScholarship = $bill->status === 'paid' && (float) $bill->discount_amount > 0;
 
             $this->notifications->create(
                 $user,
                 'finance_bill_issued',
                 ['id' => 'Tagihan baru', 'en' => 'New bill'],
-                ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title_id . '.', 'en' => 'A new bill has been issued: ' . $bill->title_id . '.'],
+                $isCoveredByScholarship
+                    ? ['id' => 'Tagihan ' . $bill->title_id . ' ditanggung penuh oleh beasiswa. Tidak ada yang perlu dibayar.', 'en' => 'The bill ' . $bill->title_id . ' is fully covered by a scholarship. Nothing needs to be paid.']
+                    : ['id' => 'Tagihan baru telah diterbitkan: ' . $bill->title_id . '.', 'en' => 'A new bill has been issued: ' . $bill->title_id . '.'],
                 ['finance_bill_id' => (string) $bill->id, 'status' => $bill->status, 'amount_due' => (string) $bill->amount_due],
                 $bill,
             );

@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Scholarships;
 
 use App\Filament\App\Resources\TenantResource;
 use App\Models\Scholarship;
+use App\Models\User;
 use BackedEnum;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -111,6 +112,37 @@ class ScholarshipResource extends TenantResource
                     }
                 })
                 ->nullable(),
+            Toggle::make('applies_to_all_bill_types')
+                ->label('Berlaku untuk semua jenis tagihan')
+                ->helperText('Matikan jika beasiswa hanya menanggung jenis tagihan tertentu, misalnya SPP saja.')
+                ->default(true)
+                ->afterStateHydrated(fn (Toggle $component, ?Scholarship $record): Toggle => $component->state(
+                    ! $record instanceof Scholarship || ! $record->billTypes()->exists(),
+                ))
+                ->dehydrated(false)
+                ->live(),
+            Select::make('billTypes')
+                ->label('Jenis tagihan yang ditanggung')
+                ->relationship(
+                    name: 'billTypes',
+                    titleAttribute: 'name',
+                    modifyQueryUsing: fn (Builder $query): Builder => $query
+                        ->where('bill_types.tenant_id', self::currentTenantId() ?? '__no_tenant__')
+                        ->orderBy('bill_types.name'),
+                )
+                ->multiple()
+                ->preload()
+                ->searchable()
+                ->helperText('Pilih satu atau beberapa jenis tagihan.')
+                ->visible(fn (Get $get): bool => ! $get('applies_to_all_bill_types'))
+                ->required(fn (Get $get): bool => ! $get('applies_to_all_bill_types'))
+                ->validationMessages(['required' => 'Pilih minimal satu jenis tagihan atau aktifkan "Berlaku untuk semua jenis tagihan".'])
+                ->saveRelationshipsUsing(function (Scholarship $record, Get $get, mixed $state): void {
+                    $record->syncCoveredBillTypes($get('applies_to_all_bill_types')
+                        ? []
+                        : array_map(static fn (mixed $billTypeId): string => (string) $billTypeId, is_array($state) ? $state : []));
+                })
+                ->saveRelationshipsWhenHidden(),
             Toggle::make('is_active')
                 ->label('Status aktif')
                 ->default(true),
@@ -144,6 +176,13 @@ class ScholarshipResource extends TenantResource
                     'fixed' => 'Rp' . number_format((float) $record->discount_value, 0, ',', '.'),
                     default => '-',
                 }),
+            TextColumn::make('covered_bill_types')
+                ->label('Berlaku untuk')
+                ->state(fn (Scholarship $record): array => $record->billTypes->isEmpty()
+                    ? ['Semua jenis tagihan']
+                    : $record->billTypes->pluck('name')->all())
+                ->badge()
+                ->color(fn (Scholarship $record): string => $record->billTypes->isEmpty() ? 'gray' : 'info'),
             TextColumn::make('is_active')
                 ->label('Status')
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
@@ -162,6 +201,7 @@ class ScholarshipResource extends TenantResource
                 ]),
         ])->modifyQueryUsing(fn (Builder $query): Builder => $query
             ->withCount(['billTypes', 'studentScholarships'])
+            ->with('billTypes:bill_types.id,bill_types.name')
             ->orderBy('name')
             ->orderBy('id'))
             ->recordActions([
@@ -249,6 +289,13 @@ class ScholarshipResource extends TenantResource
     public static function canManageDelete(Model $record): bool
     {
         return $record instanceof Scholarship && parent::canDelete($record);
+    }
+
+    private static function currentTenantId(): ?string
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? $user->tenant_id : null;
     }
 
     public static function getPages(): array

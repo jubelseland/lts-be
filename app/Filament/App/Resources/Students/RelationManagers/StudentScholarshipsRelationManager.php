@@ -246,6 +246,7 @@ class StudentScholarshipsRelationManager extends RelationManager
                 ->label('Mulai')
                 ->native(false)
                 ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                ->helperText('Tagihan belum dibayar yang jatuh temponya dalam masa beasiswa otomatis dipotong.')
                 ->required()
                 ->validationMessages([
                     'required' => 'Tanggal mulai wajib diisi.',

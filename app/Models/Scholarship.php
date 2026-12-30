@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ScholarshipBillDiscount;
 use Closure;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +33,12 @@ class Scholarship extends Model
             }
         });
 
+        static::updated(function (Scholarship $scholarship): void {
+            if ($scholarship->wasChanged(['discount_type', 'discount_value', 'is_active'])) {
+                app(ScholarshipBillDiscount::class)->adjustUnpaidBillsForScholarship($scholarship);
+            }
+        });
+
         static::deleting(function (Scholarship $scholarship): void {
             if ($scholarship->hasRelatedRecords()) {
                 throw new LogicException($scholarship->deletionRestrictionMessage());
@@ -52,6 +59,44 @@ class Scholarship extends Model
     public function studentScholarships(): HasMany
     {
         return $this->hasMany(StudentScholarship::class);
+    }
+
+    /**
+     * Menyimpan jenis tagihan yang ditanggung. Daftar kosong berarti beasiswa berlaku untuk semua jenis tagihan.
+     *
+     * @param  array<int, string>  $billTypeIds
+     */
+    public function syncCoveredBillTypes(array $billTypeIds): bool
+    {
+        $billTypeIds = BillType::query()
+            ->where('tenant_id', $this->tenant_id)
+            ->whereKey(array_values(array_unique($billTypeIds)))
+            ->pluck('id')
+            ->map(static fn (mixed $billTypeId): string => (string) $billTypeId)
+            ->all();
+        $currentLinks = ScholarshipBillType::query()->where('scholarship_id', $this->getKey())->get();
+        $removedLinks = $currentLinks->reject(fn (ScholarshipBillType $link): bool => in_array((string) $link->bill_type_id, $billTypeIds, true));
+        $addedBillTypeIds = array_diff($billTypeIds, $currentLinks->map(fn (ScholarshipBillType $link): string => (string) $link->bill_type_id)->all());
+
+        if ($removedLinks->isEmpty() && $addedBillTypeIds === []) {
+            return false;
+        }
+
+        $removedLinks->each(fn (ScholarshipBillType $link): int => $link->delete());
+
+        foreach ($addedBillTypeIds as $billTypeId) {
+            ScholarshipBillType::query()->create([
+                'tenant_id' => $this->tenant_id,
+                'scholarship_id' => $this->getKey(),
+                'bill_type_id' => $billTypeId,
+                'created_at' => now(),
+            ]);
+        }
+
+        $this->unsetRelation('billTypes');
+        app(ScholarshipBillDiscount::class)->adjustUnpaidBillsForScholarship($this);
+
+        return true;
     }
 
     public function hasRelatedRecords(): bool
