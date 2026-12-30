@@ -257,3 +257,75 @@ test('student guardians expose and update occupation and address', function (): 
     expect($guardian->refresh()->occupation)->toBe('Guru')
         ->and($guardian->address)->toBe('Alamat wali baru');
 });
+
+test('student without recorded guardians can add a father and mother', function (): void {
+    $student = $this->studentUser->student;
+    $originalAddress = $student->address;
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/pwa/student/guardians', [
+            'name' => 'Budi Santoso',
+            'relation' => 'father',
+            'occupation' => 'Guru',
+            'address' => 'Jl. Melati 1',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.name', 'Budi Santoso')
+        ->assertJsonPath('data.relation', 'Ayah')
+        ->assertJsonPath('data.relation_code', 'father')
+        ->assertJsonPath('data.occupation', 'Guru')
+        ->assertJsonPath('data.address', 'Jl. Melati 1')
+        ->assertJsonPath('data.is_primary_contact', true);
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/pwa/student/guardians', [
+            'name' => 'Siti Aminah',
+            'relation' => 'mother',
+            'occupation' => 'Wiraswasta',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.relation_code', 'mother')
+        ->assertJsonPath('data.is_primary_contact', false);
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/pwa/student/guardians')
+        ->assertOk()
+        ->assertJsonCount(2, 'data');
+
+    expect($student->refresh()->address)->toBe($originalAddress);
+});
+
+test('student resubmitting a father updates the existing record instead of duplicating it', function (): void {
+    $father = StudentGuardian::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $this->studentUser->student->id,
+        'relation' => 'father',
+        'name' => 'Ayah Lama',
+    ]);
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/pwa/student/guardians', [
+            'name' => 'Ayah Baru',
+            'relation' => 'father',
+            'occupation' => 'Petani',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.id', $father->id)
+        ->assertJsonPath('data.name', 'Ayah Baru');
+
+    expect(StudentGuardian::query()->where('student_id', $this->studentUser->student->id)->count())->toBe(1)
+        ->and($father->refresh()->occupation)->toBe('Petani');
+});
+
+test('student guardian creation requires a name and a known relation', function (): void {
+    $this->withToken($this->token)
+        ->postJson('/api/v1/pwa/student/guardians', ['relation' => 'uncle'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['name', 'relation']);
+
+    expect(StudentGuardian::query()->where('student_id', $this->studentUser->student->id)->exists())->toBeFalse();
+});

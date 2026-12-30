@@ -14,6 +14,11 @@ class StudentGuardian extends Model
     use HasUuids;
     use SyncsPhoneRegistry;
 
+    /** Relations a student may record from the PWA; father and mother are one each. */
+    public const RELATIONS = ['father', 'mother', 'guardian'];
+
+    public const SINGLE_RELATIONS = ['father', 'mother'];
+
     protected $fillable = ['tenant_id', 'student_id', 'name', 'relation', 'occupation', 'phone', 'email', 'address', 'is_primary_contact', 'is_emergency_contact', 'notes'];
 
     protected $casts = ['is_primary_contact' => 'boolean', 'is_emergency_contact' => 'boolean'];

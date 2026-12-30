@@ -46,6 +46,40 @@ class StudentGuardianService
         return $this->save($guardian, $attributes, $user->tenant_id, $student);
     }
 
+    /**
+     * A student fills in a father, mother, or guardian their SSB has not recorded yet.
+     * Father and mother are one each, so a second submit updates the existing record.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function createForStudent(User $user, array $attributes): StudentGuardian
+    {
+        $student = $this->students->profile($user);
+
+        if (! $user->hasRole('siswa') && ! $user->hasPermission('student.guardian.manage')) {
+            throw new ApiException('FORBIDDEN_PERMISSION', 'Anda tidak memiliki izin mengubah kontak wali', 403);
+        }
+
+        $existing = $this->guardians->listForStudent($user, $student);
+
+        if (in_array($attributes['relation'], StudentGuardian::SINGLE_RELATIONS, true)) {
+            $sameRelation = $existing->firstWhere('relation', $attributes['relation']);
+
+            if ($sameRelation !== null) {
+                return $this->save($sameRelation, $attributes, $user->tenant_id, $student);
+            }
+        }
+
+        $guardian = $this->guardians->create([
+            ...$attributes,
+            'tenant_id' => $user->tenant_id,
+            'student_id' => $student->getKey(),
+            'is_primary_contact' => $existing->isEmpty(),
+        ]);
+
+        return $this->save($guardian, [], $user->tenant_id, $student);
+    }
+
     /** @param array<string, mixed> $attributes */
     public function createForAdmin(User $user, array $attributes): StudentGuardian
     {
