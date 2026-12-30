@@ -21,6 +21,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
+use Filament\Schemas\Components\Component;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -96,6 +97,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                     DatePicker::make('starts_on')
                         ->label('Mulai')
                         ->default(fn (): string => TenantTimezone::todayForUser(auth()->user())->toDateString())
+                        ->helperText('Tagihan belum dibayar yang jatuh temponya dalam masa beasiswa otomatis dipotong.')
                         ->required(),
                     DatePicker::make('ends_on')
                         ->label('Selesai')
@@ -174,7 +176,86 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                     ->options(['1' => 'Aktif', '0' => 'Tidak aktif']),
                 static::ageClassFilter(),
                 static::squadFilter(),
+            ])
+            ->recordActions([
+                Action::make('editStudentScholarship')
+                    ->label('Ubah')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->iconButton()
+                    ->tooltip('Ubah beasiswa siswa')
+                    ->modalHeading(fn (StudentScholarship $record): string => 'Ubah Beasiswa ' . ($record->getRelation('student') instanceof Student ? $record->getRelation('student')->name : 'Siswa'))
+                    ->modalSubmitActionLabel('Simpan')
+                    ->schema(fn (StudentScholarship $record): array => static::studentScholarshipFormComponents((string) $record->scholarship_id))
+                    ->fillForm(fn (StudentScholarship $record): array => $record->only(['scholarship_id', 'starts_on', 'ends_on', 'is_active', 'notes']))
+                    ->visible(fn (): bool => ScholarshipResource::canCreate())
+                    ->action(function (StudentScholarship $record, array $data): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && ScholarshipResource::canCreate(), 403);
+                        abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
+                        abort_unless(Scholarship::query()->where('tenant_id', $user->tenant_id)->whereKey($data['scholarship_id'])->exists(), 404);
+
+                        $record->update($data);
+
+                        Notification::make()
+                            ->success()
+                            ->title('Beasiswa siswa diperbarui')
+                            ->body('Tagihan belum dibayar yang jatuh temponya dalam masa beasiswa sudah disesuaikan.')
+                            ->send();
+                    }),
+                Action::make('deleteStudentScholarship')
+                    ->label('Hapus')
+                    ->color('danger')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->iconButton()
+                    ->tooltip('Hapus beasiswa siswa')
+                    ->modalHeading('Hapus beasiswa siswa')
+                    ->modalDescription('Tagihan yang belum dibayar akan kembali ke nominal penuh. Tagihan yang sudah dibayar tidak berubah.')
+                    ->requiresConfirmation()
+                    ->visible(fn (): bool => ScholarshipResource::canCreate())
+                    ->action(function (StudentScholarship $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && ScholarshipResource::canCreate(), 403);
+                        abort_unless((string) $record->tenant_id === (string) $user->tenant_id, 404);
+
+                        $record->delete();
+
+                        Notification::make()->success()->title('Beasiswa siswa dihapus')->send();
+                    }),
             ]);
+    }
+
+    /** @return array<int, Component> */
+    public static function studentScholarshipFormComponents(?string $currentScholarshipId = null): array
+    {
+        return [
+            Select::make('scholarship_id')
+                ->label('Beasiswa')
+                ->options(fn (): array => Scholarship::query()
+                    ->where('tenant_id', auth()->user()?->tenant_id)
+                    ->where(fn (Builder $query): Builder => filled($currentScholarshipId)
+                        ? $query->where('is_active', true)->orWhereKey($currentScholarshipId)
+                        : $query->where('is_active', true))
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'is_active'])
+                    ->mapWithKeys(fn (Scholarship $scholarship): array => [
+                        $scholarship->id => $scholarship->name . ($scholarship->is_active ? '' : ' [Nonaktif]'),
+                    ])
+                    ->all())
+                ->searchable()
+                ->required(),
+            DatePicker::make('starts_on')
+                ->label('Mulai')
+                ->helperText('Tagihan belum dibayar yang jatuh temponya dalam masa beasiswa otomatis dipotong.')
+                ->required(),
+            DatePicker::make('ends_on')
+                ->label('Selesai')
+                ->afterOrEqual('starts_on'),
+            Toggle::make('is_active')
+                ->label('Aktif'),
+            Textarea::make('notes')
+                ->label('Catatan')
+                ->rows(3),
+        ];
     }
 
     public static function ageClassFilter(): SelectFilter
@@ -207,7 +288,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                 ->orderBy('name')
                 ->get(['id', 'name', 'age_class_id'])
                 ->mapWithKeys(fn (Squad $squad): array => [
-                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} — {$squad->ageClass->name}",
+                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} â€” {$squad->ageClass->name}",
                 ])
                 ->all())
             ->searchable()
@@ -341,12 +422,12 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         $placements = $student->squadMemberships
             ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad === null
                 ? null
-                : $membership->squad->name . ' — ' . ($membership->squad->ageClass?->name ?? 'Kelompok usia belum ditentukan'))
+                : $membership->squad->name . ' â€” ' . ($membership->squad->ageClass?->name ?? 'Kelompok usia belum ditentukan'))
             ->filter()
             ->unique()
             ->implode(', ');
 
-        return $student->name . ' — ' . ($placements !== '' ? $placements : 'Tim belum ditentukan — Kelompok usia belum ditentukan');
+        return $student->name . ' â€” ' . ($placements !== '' ? $placements : 'Tim belum ditentukan â€” Kelompok usia belum ditentukan');
     }
 
     /** @return array<string, array<string, mixed>> */

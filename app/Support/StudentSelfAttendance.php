@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Exceptions\ApiException;
+use App\Models\AttendanceSetting;
 use App\Models\StudentAttendanceEntry;
 use App\Models\TrainingSession;
 use Carbon\CarbonImmutable;
@@ -11,7 +12,8 @@ use DateTimeInterface;
 /**
  * Aturan absen mandiri siswa (scan QR / selfie + radius) selama absensi sesi dibuka.
  *
- * - Hadir bila absen sebelum atau tepat pada jam mulai sesi, terlambat bila lewat; tanpa toleransi.
+ * - Hadir bila absen sebelum atau tepat pada jam mulai sesi ditambah toleransi keterlambatan siswa
+ *   (pengaturan absensi SSB, default 0 menit), terlambat bila lewat.
  * - Belum ada entry: dicatat dengan status itu.
  * - Hadir / terlambat: sudah absen, ditolak (409 ATTENDANCE_ALREADY_EXISTS).
  * - Alpa / izin / sakit dari pelatih: ditimpa dengan status itu. Pelatih boleh menimpanya
@@ -37,8 +39,11 @@ final class StudentSelfAttendance
             $session->session_date->toDateString() . ' ' . substr((string) $session->start_time, 0, 5),
             $timezone,
         );
+        $toleranceMinutes = (int) AttendanceSetting::query()
+            ->where('tenant_id', $session->tenant_id)
+            ->value('student_late_tolerance_minutes');
 
-        return CarbonImmutable::instance($moment)->timezone($timezone)->startOfMinute()->lessThanOrEqualTo($startsAt)
+        return CarbonImmutable::instance($moment)->timezone($timezone)->startOfMinute()->lessThanOrEqualTo($startsAt->addMinutes($toleranceMinutes))
             ? 'hadir'
             : 'terlambat';
     }

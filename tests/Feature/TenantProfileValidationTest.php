@@ -197,6 +197,7 @@ it('validates attendance settings including nested location tabs and coordinates
             'location_two_longitude' => -185,
             'work_start_time' => '',
             'late_tolerance_minutes' => 1441,
+            'student_late_tolerance_minutes' => 241,
             'attendance_radius_meters' => 0,
         ])
         ->callAction(TestAction::make('saveAttendanceSettings')->schemaComponent(true, 'form'))
@@ -211,6 +212,7 @@ it('validates attendance settings including nested location tabs and coordinates
             'location_two_longitude',
             'work_start_time',
             'late_tolerance_minutes',
+            'student_late_tolerance_minutes',
             'attendance_radius_meters',
         ])
         ->assertNotified('Gagal menyimpan Pengaturan Absensi');
