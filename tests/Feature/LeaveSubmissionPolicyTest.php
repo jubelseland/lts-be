@@ -63,7 +63,7 @@ test('employee can submit again on the next day but not twice on the same day', 
     expect(EmployeeLeaveRequest::query()->where('employee_id', $employee->id)->count())->toBe(2);
 });
 
-test('rejected leave is also subject to the daily submission limit', function (): void {
+test('employee can resubmit on the same day after a leave is rejected', function (): void {
     [$user, $employee] = employeeWithLeaveAccess($this->tenant);
     EmployeeLeaveRequest::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -71,15 +71,35 @@ test('rejected leave is also subject to the daily submission limit', function ()
         'status' => 'rejected',
         'created_at' => now(),
     ]);
+    $token = $user->createToken('leave-rejected')->plainTextToken;
+    $payload = ['start_date' => '2035-11-10', 'end_date' => '2035-11-12', 'reason' => 'Diajukan ulang'];
 
-    $this->withToken($user->createToken('leave-rejected')->plainTextToken)
-        ->postJson('/api/v1/pwa/employee/leaves', [
+    $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)->assertCreated();
+
+    // Pengajuan ulang yang masih menunggu tinjauan tetap kena batas harian.
+    $this->withToken($token)->postJson('/api/v1/pwa/employee/leaves', $payload)
+        ->assertStatus(409)
+        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT');
+
+    expect(EmployeeLeaveRequest::query()->where('employee_id', $employee->id)->count())->toBe(2);
+});
+
+test('student can resubmit on the same day after a leave is rejected', function (): void {
+    $user = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    StudentLeaveRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $user->student->id,
+        'status' => 'rejected',
+        'created_at' => now(),
+    ]);
+
+    $this->withToken($user->createToken('student-leave-rejected')->plainTextToken)
+        ->postJson('/api/v1/pwa/student/leaves', [
             'start_date' => '2035-11-10',
             'end_date' => '2035-11-12',
             'reason' => 'Diajukan ulang',
         ])
-        ->assertStatus(409)
-        ->assertJsonPath('error_code', 'LEAVE_DAILY_LIMIT');
+        ->assertCreated();
 });
 
 test('coach uses the same one-submission-per-day employee policy', function (): void {

@@ -34,7 +34,7 @@ Employee adalah master pegawai; Coach merupakan Employee dengan `coach_profiles`
 
 Template jadwal mingguan menghasilkan `training_sessions` untuk Squad atau Tournament Team. Sesi aktual menyimpan tanggal, jam, pelatih, lokasi, status, materi/fokus, serta status buka/tutup absensi. Perubahan sesi dilakukan pada sesi; kalender `calendar_events` menyimpan libur/kegiatan. Event yang memengaruhi latihan membatalkan sesi terjadwal dalam rentang tanggal dan mencegah pembuatan sesi baru pada tanggal itu.
 
-Pelatih melakukan check-in/out per sesi; pegawai non-pelatih melakukan absensi harian. GPS divalidasi terhadap titik absensi tenant; selfie mengikuti pengaturan tenant. Siswa mempunyai dua alur: memindai QR sesi atau check-in sesi dengan GPS dan selfie sesuai pengaturan. QR sesi adalah kode 5 digit yang disimpan pada `training_sessions.attendance_qr_code` dan dapat diunduh sebagai gambar. Entri siswa unik per siswa dan sesi, dengan status/source serta metadata lokasi/selfie bila memakai check-in lokasi.
+Pelatih melakukan check-in/out per sesi; pegawai non-pelatih melakukan absensi harian. GPS divalidasi terhadap titik absensi tenant; selfie mengikuti pengaturan tenant. Siswa mempunyai dua alur: memindai QR sesi atau check-in sesi dengan GPS dan selfie sesuai pengaturan. QR sesi adalah kode 5 digit yang disimpan pada `training_sessions.attendance_qr_code` dan dapat diunduh sebagai gambar. Entri siswa unik per siswa dan sesi, dengan status/source serta metadata lokasi/selfie bila memakai check-in lokasi. Selama absensi sesi dibuka, absen mandiri siswa menimpa status `alpa`/`izin`/`sakit` yang diisi pelatih lebih dulu menjadi `terlambat` (siswa ternyata datang); koreksi pelatih atas absen mandiri siswa tidak dapat dibatalkan siswa dengan scan ulang.
 
 ## 6. Izin dan kesehatan
 
@@ -104,7 +104,7 @@ Radius dan kewajiban selfie diatur pada Profil Akademi. Foto selfie adalah bukti
 
 ### 12.5 Izin dan laporan cedera
 
-Siswa dan pegawai masing-masing hanya dapat mengirim **satu pengajuan izin per hari kalender tenant**, terlepas dari rentang tanggal izinnya. Student Leave dimulai `submitted`; pelatih yang menangani Squad aktif siswa dapat menyetujui menjadi `coach_approved` atau menolak. Admin dapat memutuskan `submitted` maupun `coach_approved` menjadi `approved`/`rejected`. Tidak ada pekerjaan auto-approve yang aktif meski kolom `auto_approve_at` masih ada.
+Siswa dan pegawai masing-masing hanya dapat mengirim **satu pengajuan izin per hari kalender tenant**, terlepas dari rentang tanggal izinnya. Pengajuan yang `rejected` tidak dihitung, sehingga dapat langsung diajukan ulang di hari yang sama. Student Leave dimulai `submitted`; pelatih yang menangani Squad aktif siswa dapat menyetujui menjadi `coach_approved` atau menolak. Admin dapat memutuskan `submitted` maupun `coach_approved` menjadi `approved`/`rejected`. Tidak ada pekerjaan auto-approve yang aktif meski kolom `auto_approve_at` masih ada.
 
 Employee Leave mempunyai `leave_type`: `permission` (Izin), `sick` (Sakit), atau `annual_leave` (Cuti). Setelah `submitted`, admin/aktor berizin memutuskan `approved` atau `rejected`. Coach memakai identitas Employee untuk pengajuan izinnya.
 

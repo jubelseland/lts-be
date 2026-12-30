@@ -22,7 +22,7 @@ Admin dapat menerima token dan mengakses route shared yang mengizinkan admin. Mi
 
 ## 3. Bentuk respons dan error
 
-Controller API memakai trait `ApiResponse` dengan payload sukses berisi `success=true`, `message`, `data`, dan `meta` (serta `links` bila ada). Respons error berisi `success=false`, `message`, `error_code`, dan `errors`. Validasi Laravel mengembalikan 422; `ApiException` membawa kode domain. Gunakan kode aktual dari action untuk client (misalnya `ACTIVE_ACTOR_REQUIRED`, `RESOURCE_NOT_FOUND`, `SESSION_NOT_OPEN`, `ATTENDANCE_ALREADY_EXISTS`, `QR_TOKEN_INVALID`). Jangan mengandalkan daftar error lama yang belum muncul pada kode.
+Controller API memakai trait `ApiResponse` dengan payload sukses berisi `success=true`, `message`, `data`, dan `meta` (serta `links` bila ada). Respons error berisi `success=false`, `message`, `error_code`, dan `errors`. Validasi Laravel mengembalikan 422; `ApiException` membawa kode domain. Gunakan kode aktual dari action untuk client (misalnya `ACTIVE_ACTOR_REQUIRED`, `RESOURCE_NOT_FOUND`, `SESSION_NOT_OPEN`, `ATTENDANCE_ALREADY_EXISTS`, `ATTENDANCE_SET_BY_COACH`, `QR_TOKEN_INVALID`). Jangan mengandalkan daftar error lama yang belum muncul pada kode.
 
 ## 4. Kepemilikan dan isolasi
 
@@ -33,7 +33,12 @@ Tenant berasal dari User yang login, bukan parameter `tenant_id` bebas. Endpoint
 Ada dua endpoint berbeda:
 
 - `POST /pwa/student/attendance/scan` menerima `qr_code` tepat 5 digit. Kode dikeluarkan oleh `AttendanceQrService`, disimpan di `training_sessions.attendance_qr_code`, dan berlaku untuk sesi itu selama aturan buka/tutup absensi mengizinkan. Kode tidak berotasi tiap menit.
-- `POST /pwa/student/sessions/{session}/attendance/check-in` menerima GPS dan selfie sesuai aturan absensi tenant. Siswa harus berada dalam scope sesi, sesi aktif, absensi terbuka, dan belum mempunyai entri.
+- `POST /pwa/student/sessions/{session}/attendance/check-in` menerima GPS dan selfie sesuai aturan absensi tenant. Siswa harus berada dalam scope sesi, sesi aktif, dan absensi terbuka.
+- Aturan absen mandiri (scan QR dan check-in) terhadap entri yang sudah ada di sesi itu:
+  - Belum ada entri: dibuat (`201`). QR selalu `hadir`; check-in `hadir`/`terlambat` menurut toleransi tenant.
+  - Entri `hadir`/`terlambat`: ditolak `409 ATTENDANCE_ALREADY_EXISTS`.
+  - Entri `alpa`/`izin`/`sakit` dari pelatih/staf sebelum siswa pernah absen sendiri: ditimpa menjadi `terlambat` dengan source QR/selfie (`200`, `data.overridden_status` berisi status lama, `message` menyebut keduanya).
+  - Entri `alpa`/`izin`/`sakit` hasil koreksi pelatih/staf atas absen mandiri siswa (`self_checked_in_at` terisi): ditolak `409 ATTENDANCE_SET_BY_COACH`; koreksi pelatih tetap berlaku.
 
 Coach memakai `/pwa/coach/sessions/{session}/attendance/*` untuk membuka, melihat, menutup, serta mengunduh QR; aktor berizin pada route Employee mempunyai fungsi sesi serupa. Entri unik pada pasangan sesi+siswa.
 
@@ -51,9 +56,9 @@ Daftar endpoint per menu dan aktor ada di [PWA API Contract](PWA_API_CONTRACT_BY
 | Operasi | Input yang divalidasi | Hasil/aturan |
 |---|---|---|
 | `POST /auth/login` | `login` (email, username, atau NISN) dan `password`; `username` lama masih diterima sebagai fallback | Respons `data.token`, `user`, `roles`, `permissions`, `actor_contexts`, `active_actor`, dan `profiles`. |
-| `POST /pwa/student/attendance/scan` | `qr_code` berupa tepat lima digit | Membuat satu entri siswa+sesi bila siswa berada dalam roster dan absensi dibuka. |
+| `POST /pwa/student/attendance/scan` | `qr_code` berupa tepat lima digit | Membuat satu entri siswa+sesi bila siswa berada dalam roster dan absensi dibuka; menimpa `alpa`/`izin`/`sakit` pra-isi pelatih menjadi `terlambat` (lihat aturan absen mandiri). |
 | `POST /pwa/student/sessions/{session}/attendance/check-in` | `latitude` (-90..90), `longitude` (-180..180), `selfie` opsional atau wajib menurut tenant | Lokasi diperiksa terhadap titik tenant yang mempunyai koordinat; foto disimpan privat. |
-| `POST /pwa/student/leaves` dan `POST /pwa/employee/leaves` | `start_date`, `end_date` (tidak sebelum awal), `reason`, `attachment` opsional; Employee juga `leave_type` opsional | Status awal `submitted`; batas satu pengajuan per hari kalender tenant. |
+| `POST /pwa/student/leaves` dan `POST /pwa/employee/leaves` | `start_date`, `end_date` (tidak sebelum awal), `reason`, `attachment` opsional; Employee juga `leave_type` opsional | Status awal `submitted`; batas satu pengajuan per hari kalender tenant (pengajuan `rejected` tidak dihitung, `409 LEAVE_DAILY_LIMIT` bila melewati batas). |
 | `POST /pwa/student/injuries` | `category` maksimal 100 karakter, `detail` maksimal 5000 karakter, `image` opsional | Status awal `pending`. |
 | `GET /pwa/student/bills/{bill}/payment-quote` | Query `amount` opsional | Total transfer dan QRIS Platform. Lihat [Kontrak Pembayaran QRIS Siswa](PWA_STUDENT_QRIS_PAYMENT_CONTRACT.md). |
 | `GET/POST /pwa/student/bills/{bill}/payment-proofs` | POST multipart: `proof_file`, `paid_at`; `amount`, `reference`, `notes` opsional | Riwayat dan unggah bukti QRIS; diverifikasi Platform. |

@@ -9,6 +9,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
 use App\Services\NotificationService;
+use App\Support\StudentSelfAttendance;
 use Illuminate\Support\Facades\DB;
 
 final class ScanStudentAttendanceQr
@@ -57,23 +58,48 @@ final class ScanStudentAttendanceQr
                 throw new ApiException('SESSION_NOT_OPEN', 'Absensi session belum dibuka', 422);
             }
 
-            $entry = StudentAttendanceEntry::query()->firstOrCreate(
-                ['tenant_id' => $studentUser->tenant_id, 'training_session_id' => $session->id, 'student_id' => $student->id],
-                ['status' => 'hadir', 'source' => StudentAttendanceEntry::SOURCE_QR, 'checked_at' => now(), 'recorded_by' => $studentUser->id],
-            );
+            $existing = StudentAttendanceEntry::query()
+                ->where('tenant_id', $studentUser->tenant_id)
+                ->where('training_session_id', $session->id)
+                ->where('student_id', $student->id)
+                ->lockForUpdate()
+                ->first();
 
-            if (! $entry->wasRecentlyCreated) {
-                throw new ApiException('ATTENDANCE_ALREADY_EXISTS', 'Absensi siswa sudah tercatat', 409);
+            StudentSelfAttendance::assertCanRecord($existing);
+
+            if ($existing !== null) {
+                // Pelatih sudah menandai alpa/izin/sakit, tapi siswa ternyata datang
+                // dan scan QR selama sesi masih dibuka: hadir, terlambat.
+                $previousStatus = $existing->status;
+                $existing->fill([
+                    'status' => 'terlambat',
+                    'source' => StudentAttendanceEntry::SOURCE_QR,
+                    'checked_at' => now(),
+                    'self_checked_in_at' => now(),
+                    'recorded_by' => $studentUser->id,
+                ])->save();
+                $existing->overriddenStatus = $previousStatus;
+
+                return $existing;
             }
 
-            return $entry;
+            return StudentAttendanceEntry::query()->create([
+                'tenant_id' => $studentUser->tenant_id,
+                'training_session_id' => $session->id,
+                'student_id' => $student->id,
+                'status' => 'hadir',
+                'source' => StudentAttendanceEntry::SOURCE_QR,
+                'checked_at' => now(),
+                'self_checked_in_at' => now(),
+                'recorded_by' => $studentUser->id,
+            ]);
         });
 
         $this->notifications->create(
             $studentUser,
             'student_attendance_recorded',
             ['id' => 'Absensi siswa tercatat', 'en' => 'Student attendance recorded'],
-            ['id' => 'Absensi Anda berhasil tercatat.', 'en' => 'Your attendance was recorded successfully.'],
+            StudentSelfAttendance::notificationBody($entry),
             ['student_attendance_id' => (string) $entry->id, 'training_session_id' => (string) $entry->training_session_id, 'status' => $entry->status],
             $entry,
         );

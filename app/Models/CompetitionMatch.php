@@ -250,6 +250,12 @@ class CompetitionMatch extends Model
         return $this->events()->inTimeline();
     }
 
+    /** @return HasMany<MatchPenaltyKick, $this> */
+    public function penaltyKicks(): HasMany
+    {
+        return $this->hasMany(MatchPenaltyKick::class, 'competition_match_id')->orderBy('kick_number');
+    }
+
     /** @return HasOne<MatchResult, $this> */
     public function result(): HasOne
     {

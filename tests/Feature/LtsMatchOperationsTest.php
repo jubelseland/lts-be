@@ -180,9 +180,9 @@ it('rejects an unresolved bracket participant when starting a scheduled match', 
     expect(fn () => $matches->start($unresolved, $manager))->toThrow(ValidationException::class);
 });
 
-it('defines only the six initial factual event types', function (): void {
+it('defines the factual event types including penalty goals', function (): void {
     expect(array_map(fn (MatchEventType $type): string => $type->value, MatchEventType::cases()))
-        ->toBe(['goal', 'own_goal', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution']);
+        ->toBe(['goal', 'penalty_goal', 'own_goal', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution']);
 });
 
 it('records goals and own goals as provisional beneficiary-side score only', function (): void {

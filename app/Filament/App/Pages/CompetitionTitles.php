@@ -43,7 +43,7 @@ class CompetitionTitles extends Page
     protected string $view = 'filament.app.pages.competition-titles';
 
     /**
-     * The entry a title notification is about. Its competition is listed first and its card is marked.
+     * The entry a title notification is about. Its competition's cards are listed first and its card is marked.
      */
     #[Url(as: 'tim')]
     public ?string $highlightedEntryId = null;
@@ -68,10 +68,11 @@ class CompetitionTitles extends Page
             'placeCounts' => collect(array_keys(self::PODIUM_RELATIONS))
                 ->mapWithKeys(fn (int $place): array => [$place => $titles->where('place', $place)->count()])
                 ->all(),
-            'titlesByCompetition' => $titles
+            'titles' => $titles
                 ->groupBy('competitionId')
                 ->map(fn (Collection $competitionTitles): Collection => $competitionTitles->sortBy('place')->values())
-                ->sortByDesc(fn (Collection $competitionTitles): bool => $competitionTitles->contains('entryId', $this->highlightedEntryId)),
+                ->sortByDesc(fn (Collection $competitionTitles): bool => $competitionTitles->contains('entryId', $this->highlightedEntryId))
+                ->flatten(1),
             'availableCompetitionsUrl' => AvailableCompetitions::canAccess() ? AvailableCompetitions::getUrl() : null,
         ];
     }

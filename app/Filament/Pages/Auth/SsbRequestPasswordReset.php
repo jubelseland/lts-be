@@ -3,22 +3,26 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Exceptions\OneTimeCodeThrottledException;
+use App\Services\OneTimeCodeService;
 use App\Services\PasswordRecoveryService;
 use App\Support\EmailNormalizer;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset;
+use Filament\Forms\Components\OneTimeCodeInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
@@ -40,6 +44,10 @@ class SsbRequestPasswordReset extends RequestPasswordReset
     /** The address a code was requested for; null while the visitor is still on step one. */
     #[Locked]
     public ?string $email = null;
+
+    /** Unix time from which another code may be asked for; drives the countdown on the resend link. */
+    #[Locked]
+    public ?int $resendAvailableAt = null;
 
     public function request(): void
     {
@@ -75,7 +83,10 @@ class SsbRequestPasswordReset extends RequestPasswordReset
 
     public function useAnotherEmail(): void
     {
+        $previousEmail = $this->email;
+
         $this->showStep(null);
+        $this->form->fill(['email' => $previousEmail]);
     }
 
     public function resetWithCode(): void
@@ -125,16 +136,19 @@ class SsbRequestPasswordReset extends RequestPasswordReset
         }
 
         return $schema->components([
-            TextInput::make('otp')
+            OneTimeCodeInput::make('otp')
                 ->label('Kode verifikasi')
                 ->required()
-                ->rule('digits:6')
-                ->validationMessages(['digits' => 'Kode verifikasi terdiri dari 6 angka.'])
-                ->maxLength(6)
-                ->inputMode('numeric')
-                ->autocomplete('one-time-code')
-                ->placeholder('6 angka dari email')
+                ->validationMessages([
+                    'digits' => 'Kode verifikasi terdiri dari 6 angka.',
+                    'numeric' => 'Kode verifikasi terdiri dari 6 angka.',
+                ])
                 ->autofocus(),
+            View::make('filament.auth.password-reset.resend-code')
+                ->viewData(fn (): array => [
+                    'resendAvailableAt' => $this->resendAvailableAt,
+                    'secondsUntilResend' => $this->secondsUntilResend(),
+                ]),
             TextInput::make('password')
                 ->label('Kata sandi baru')
                 ->password()
@@ -207,22 +221,7 @@ class SsbRequestPasswordReset extends RequestPasswordReset
      */
     protected function getSecondaryActions(): array
     {
-        if ($this->email === null) {
-            return [$this->loginAction];
-        }
-
-        return [
-            Action::make('resendCode')
-                ->label('Kirim ulang kode')
-                ->link()
-                ->action(fn () => $this->resendCode()),
-            Action::make('useAnotherEmail')
-                ->label('Ganti email')
-                ->link()
-                ->color('gray')
-                ->action(fn () => $this->useAnotherEmail()),
-            $this->loginAction,
-        ];
+        return [$this->loginAction];
     }
 
     public function getTitle(): string | Htmlable
@@ -232,7 +231,7 @@ class SsbRequestPasswordReset extends RequestPasswordReset
 
     public function getHeading(): string | Htmlable | null
     {
-        return $this->email === null ? 'Lupa kata sandi?' : 'Masukkan kode verifikasi';
+        return $this->email === null ? 'Lupa kata sandi?' : 'Cek email Anda';
     }
 
     public function getSubheading(): string | Htmlable | null
@@ -241,7 +240,7 @@ class SsbRequestPasswordReset extends RequestPasswordReset
             return 'Masukkan email akun Anda. Kami akan mengirim kode verifikasi 6 angka ke email tersebut.';
         }
 
-        return "Jika {$this->email} terdaftar, kode verifikasi sudah kami kirim ke email itu. Kode berlaku 10 menit. Periksa juga folder spam.";
+        return new HtmlString(view('filament.auth.password-reset.code-sent-to', ['email' => $this->email])->render());
     }
 
     public function getMaxWidth(): Width | string | null
@@ -271,11 +270,18 @@ class SsbRequestPasswordReset extends RequestPasswordReset
         $this->form->fill();
     }
 
+    private function secondsUntilResend(): int
+    {
+        return max(0, ($this->resendAvailableAt ?? 0) - now()->getTimestamp());
+    }
+
     private function sendCodeTo(string $email): void
     {
         try {
             app(PasswordRecoveryService::class)->sendCode($email, PasswordRecoveryService::DASHBOARD_ACCOUNTS);
         } catch (OneTimeCodeThrottledException $exception) {
+            $this->resendAvailableAt = now()->addSeconds($exception->retryAfterSeconds)->getTimestamp();
+
             Notification::make()
                 ->title($exception->userMessage())
                 ->warning()
@@ -284,9 +290,11 @@ class SsbRequestPasswordReset extends RequestPasswordReset
             return;
         }
 
+        $this->resendAvailableAt = now()->addSeconds(OneTimeCodeService::RESEND_COOLDOWN_SECONDS)->getTimestamp();
+
         Notification::make()
             ->title('Permintaan kode diproses')
-            ->body('Jika email terdaftar, kode verifikasi akan masuk dalam beberapa menit.')
+            ->body('Jika email terdaftar, kode verifikasi akan masuk dalam beberapa menit. Cek juga folder spam.')
             ->success()
             ->send();
     }

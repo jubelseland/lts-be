@@ -61,7 +61,7 @@ Alpine.data('matchLiveSnapshot', (url, initialSnapshot) => ({
         this.schedule()
     },
     highlightRows() {
-        const types = ['goal', 'own_goal', 'yellow_card', 'red_card', 'second_yellow_red']
+        const types = ['goal', 'penalty_goal', 'own_goal', 'yellow_card', 'red_card', 'second_yellow_red']
         const rows = new Map()
 
         this.snapshot.events
@@ -71,13 +71,13 @@ Alpine.data('matchLiveSnapshot', (url, initialSnapshot) => ({
                 const minute = event.minute + '\u2032' + (event.stoppage_minute ? '+' + event.stoppage_minute : '')
 
                 if (!rows.has(key)) {
-                    rows.set(key, { key, side: event.side, type: event.type, player_name: event.player_name, is_own_goal: event.is_own_goal, minutes: [] })
+                    rows.set(key, { key, side: event.side, type: event.type, player_name: event.player_name, is_own_goal: event.is_own_goal, is_penalty_goal: event.is_penalty_goal, minutes: [] })
                 }
 
                 rows.get(key).minutes.push(minute)
             })
 
-        return [...rows.values()].map((row) => ({ ...row, label: row.minutes.join(', ') + (row.is_own_goal ? ' (b.d.)' : '') }))
+        return [...rows.values()].map((row) => ({ ...row, label: row.minutes.join(', ') + (row.is_own_goal ? ' (b.d.)' : row.is_penalty_goal ? ' (P)' : '') }))
     },
     formatKickoff(value) {
         if (!value) {

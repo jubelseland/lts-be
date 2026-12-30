@@ -12,6 +12,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantCmsProfile;
+use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -140,6 +141,17 @@ test('59: the public SSB page shows the published profile to a guest', function 
         ->assertOk()
         ->assertSee('Visi publik akademi')
         ->assertSee($this->tenant->name);
+});
+
+test('59: the public SSB page opens when a training schedule has no Indonesian focus', function (): void {
+    publishedProfile($this->tenant);
+    TrainingScheduleTemplate::factory()->create(['tenant_id' => $this->tenant->id, 'training_focus' => null]);
+    TrainingScheduleTemplate::factory()->create(['tenant_id' => $this->tenant->id, 'training_focus' => ['id' => null, 'en' => 'Passing drills']]);
+
+    $this->get(route('ssb.detail', ['slug' => $this->tenant->slug]))
+        ->assertOk()
+        ->assertSee('Sesi latihan reguler')
+        ->assertSee('Passing drills');
 });
 
 test('59: an unknown or inactive SSB slug is not served', function (): void {

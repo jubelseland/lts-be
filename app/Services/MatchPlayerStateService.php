@@ -101,7 +101,7 @@ class MatchPlayerStateService
         $primary = $primaryId === null ? null : $lineups->get($primaryId);
         $secondary = $secondaryId === null ? null : $lineups->get($secondaryId);
 
-        if ($type === MatchEventType::Goal) {
+        if ($type === MatchEventType::Goal || $type === MatchEventType::PenaltyGoal) {
             $scorer = $event->primaryRoster;
 
             if ($scorer === null || $scorer->status !== CompetitionRosterStatus::Verified
