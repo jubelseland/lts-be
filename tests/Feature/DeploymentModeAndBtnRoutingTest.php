@@ -1039,6 +1039,7 @@ it('saves attendance settings and location from the attendance tab action', func
             'maps_longitude' => '106.8000000',
             'work_start_time' => '08:00',
             'late_tolerance_minutes' => 15,
+            'student_late_tolerance_minutes' => 10,
             'attendance_radius_meters' => 150,
             'attendance_require_selfie' => false,
         ])
@@ -1048,6 +1049,7 @@ it('saves attendance settings and location from the attendance tab action', func
     expect($tenant->locations()->where('slot', 1)->value('name'))->toBe('Lapangan Utama')
         ->and($tenant->attendanceSettings()->value('work_start_time'))->toStartWith('08:00')
         ->and($tenant->attendanceSettings()->value('late_tolerance_minutes'))->toBe(15)
+        ->and($tenant->attendanceSettings()->value('student_late_tolerance_minutes'))->toBe(10)
         ->and($tenant->attendanceSettings()->value('radius_meters'))->toBe(150);
 });
 

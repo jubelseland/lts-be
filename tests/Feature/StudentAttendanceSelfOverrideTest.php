@@ -96,6 +96,29 @@ test('a student qr scan is hadir up to the session start minute and terlambat af
     'one minute after the start' => ['16:01:00', 'terlambat'],
 ]);
 
+test('a student qr scan stays hadir within the student late tolerance and is terlambat after it', function (string $scanTime, string $expected): void {
+    AttendanceSetting::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'require_selfie' => false,
+        'late_tolerance_minutes' => 60,
+        'student_late_tolerance_minutes' => 15,
+    ]);
+    [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
+    $qr = openSessionAsCoach($this, $session, $coachToken);
+
+    $this->travelTo(sessionClock($scanTime));
+
+    scanAsStudent($this, $studentToken, $qr)
+        ->assertCreated()
+        ->assertJsonPath('data.status_code', $expected);
+
+    expect(entryStatus($session, $student))->toBe($expected);
+})->with([
+    'within the tolerance' => ['16:10:00', 'hadir'],
+    'within the last tolerance minute' => ['16:15:59', 'hadir'],
+    'one minute after the tolerance' => ['16:16:00', 'terlambat'],
+]);
+
 test('student qr scan before the start replaces a coach alpa with hadir', function (): void {
     AttendanceSetting::factory()->create(['tenant_id' => $this->tenant->id, 'require_selfie' => false]);
     [, $student, $session, $coachToken, $studentToken] = coachSessionWithStudent($this->tenant);
