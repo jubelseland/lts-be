@@ -288,7 +288,7 @@ class ScholarshipStudents extends SsbListPage implements HasTable
                 ->orderBy('name')
                 ->get(['id', 'name', 'age_class_id'])
                 ->mapWithKeys(fn (Squad $squad): array => [
-                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} â€” {$squad->ageClass->name}",
+                    $squad->getKey() => $squad->ageClass === null ? $squad->name : "{$squad->name} — {$squad->ageClass->name}",
                 ])
                 ->all())
             ->searchable()
@@ -422,12 +422,12 @@ class ScholarshipStudents extends SsbListPage implements HasTable
         $placements = $student->squadMemberships
             ->map(fn (StudentSquadMembership $membership): ?string => $membership->squad === null
                 ? null
-                : $membership->squad->name . ' â€” ' . ($membership->squad->ageClass?->name ?? 'Kelompok usia belum ditentukan'))
+                : $membership->squad->name . ' — ' . ($membership->squad->ageClass?->name ?? 'Kelompok usia belum ditentukan'))
             ->filter()
             ->unique()
             ->implode(', ');
 
-        return $student->name . ' â€” ' . ($placements !== '' ? $placements : 'Tim belum ditentukan â€” Kelompok usia belum ditentukan');
+        return $student->name . ' — ' . ($placements !== '' ? $placements : 'Tim belum ditentukan — Kelompok usia belum ditentukan');
     }
 
     /** @return array<string, array<string, mixed>> */
