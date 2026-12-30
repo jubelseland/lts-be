@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PlanChangeTiming;
 use App\Enums\PlatformQrisUsage;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionInvoiceType;
@@ -107,7 +108,7 @@ final class SubscriptionPaymentService
         UploadedFile $file,
     ): SubscriptionPaymentProof {
         return DB::transaction(function () use ($user, $subscription, $plan, $months, $expectedTotal, $file): SubscriptionPaymentProof {
-            $invoice = $this->subscriptions->changePlan($subscription, $plan, $months, $user);
+            $invoice = $this->subscriptions->changePlan($subscription, $plan, $months, $user, PlanChangeTiming::Immediately);
 
             if ($invoice === null || $invoice->total_amount !== $expectedTotal) {
                 throw ValidationException::withMessages(['proof' => 'Harga paket atau biaya QRIS baru saja berubah. Periksa total terbaru, lalu unggah lagi.']);
@@ -128,24 +129,20 @@ final class SubscriptionPaymentService
 
             $today = $this->subscriptions->today();
             $activeUntil = $subscription->active_until;
+            $isUpgrade = $invoice->type === SubscriptionInvoiceType::Upgrade;
             [$remainingDays, $totalDays] = $this->subscriptions->unusedPeriod($subscription);
-            $carried = $remainingDays > 0
+
+            // An upgrade starts now and forfeits what is left of the running period.
+            $carried = ! $isUpgrade && $remainingDays > 0
                 ? $this->calculator->unusedValue($subscription->period_value, $totalDays, $remainingDays)
                 : 0;
-            $isUpgrade = $invoice->type === SubscriptionInvoiceType::Upgrade;
 
             $start = $isUpgrade || $this->access->hasLapsed($activeUntil, $lockedProof->created_at) ? $today : $activeUntil->addDay();
             $end = $this->calculator->periodEnd($start, $invoice->month_count);
-            $bonusDays = 0;
 
-            if ($isUpgrade) {
-                $bonusDays = $this->subscriptions->upgradeBonusDays($subscription, $invoice->price_amount, $this->calculator->days($start, $end));
-                $end = $end->addDays($bonusDays);
-            }
-
-            // A change scheduled after this invoice was issued stays for the next one.
-            $appliesSchedule = $isUpgrade || ($invoice->plan_id === $subscription->next_plan_id
-                && $invoice->month_count === $subscription->next_month_count);
+            // A change scheduled after this invoice was issued stays for the next one. Issuing an upgrade already dropped earlier ones.
+            $appliesSchedule = $invoice->plan_id === $subscription->next_plan_id
+                && $invoice->month_count === $subscription->next_month_count;
 
             // The period carrying a value begins where the paid time does, so free days before it keep none.
             $periodStart = $isUpgrade || $carried === 0 ? $start : $today->max($subscription->period_starts_on ?? $today);
@@ -179,7 +176,7 @@ final class SubscriptionPaymentService
                 'paid_at' => now(),
                 'period_starts_on' => $start,
                 'period_ends_on' => $end,
-                'bonus_days' => $bonusDays,
+                'bonus_days' => 0,
             ]);
 
             $this->review($lockedProof, $actor, SubscriptionPaymentProof::STATUS_APPROVED);

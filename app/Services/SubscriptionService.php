@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PlanChangeTiming;
 use App\Models\PlatformUser;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
@@ -149,15 +150,18 @@ final class SubscriptionService
     }
 
     /**
-     * Change the plan or cycle of a running subscription. A higher price per month is an upgrade: it is billed now,
-     * takes effect once paid, and its invoice is returned. Anything else is billed on the next invoice and
-     * starts with that period, and choosing the plan and cycle already paid for drops a waiting change.
+     * Change the plan or cycle of a running subscription. A higher price per month is an upgrade: done
+     * immediately it is billed now, takes effect once paid (forfeiting what is left of the running period),
+     * and its invoice is returned. A scheduled upgrade and anything else is billed on the next invoice and
+     * starts with that period; a downgrade is always scheduled. Choosing the plan and cycle already paid
+     * for drops a waiting change.
      */
     public function changePlan(
         TenantSubscription $subscription,
         SubscriptionPlan $plan,
         int $months,
         User | PlatformUser $actor,
+        PlanChangeTiming $timing = PlanChangeTiming::Immediately,
     ): ?SubscriptionInvoice {
         if ($actor instanceof User && ($actor->tenant_id !== $subscription->tenant_id || ! $actor->hasRole('admin'))) {
             throw new AuthorizationException('Hanya admin SSB yang dapat mengganti paket.');
@@ -165,7 +169,7 @@ final class SubscriptionService
 
         $this->assertCycleLength($months);
 
-        return DB::transaction(function () use ($subscription, $plan, $months, $actor): ?SubscriptionInvoice {
+        return DB::transaction(function () use ($subscription, $plan, $months, $actor, $timing): ?SubscriptionInvoice {
             // Locks the invoice before the subscription, the same order a payment approval uses.
             SubscriptionInvoice::query()->unsettled()->where('tenant_id', $subscription->tenant_id)->lockForUpdate()->first();
             $locked = $this->applyDueChanges(
@@ -189,7 +193,7 @@ final class SubscriptionService
             $before = $this->snapshot($locked);
             $invoices = app(SubscriptionInvoiceService::class);
 
-            if ($plan->isPricierThan($locked->plan)) {
+            if ($timing === PlanChangeTiming::Immediately && $plan->isPricierThan($locked->plan)) {
                 $invoice = $invoices->issueUpgrade($locked, $plan, $months);
                 $locked->update(self::NO_SCHEDULED_CHANGE);
                 $this->record($locked, 'upgrade_requested', $before, $actor);
@@ -226,41 +230,15 @@ final class SubscriptionService
         return [$remaining, $total];
     }
 
-    /**
-     * Extra days an upgrade earns for what is left of the running period. A trial, and free days before a
-     * paid period, carry over day for day.
-     */
-    public function upgradeBonusDays(TenantSubscription $subscription, int $newPrice, int $newPeriodDays): int
+    /** Days from today to the end of the paid, trial or free time, both included; an immediate upgrade forfeits them. */
+    public function remainingDays(TenantSubscription $subscription): int
     {
-        [$remaining, $total] = $this->unusedPeriod($subscription);
-
-        if ($remaining === 0) {
-            return 0;
-        }
-
-        if ($subscription->trial_ends_on !== null) {
-            return $remaining;
-        }
-
         $today = $this->today();
-        $periodStart = $subscription->period_starts_on;
-        $freeDays = $periodStart !== null && $periodStart->toDateString() > $today->toDateString()
-            ? $this->calculator->days($today, $periodStart) - 1
+        $activeUntil = $subscription->active_until;
+
+        return $activeUntil !== null && $activeUntil->toDateString() >= $today->toDateString()
+            ? $this->calculator->days($today, $activeUntil)
             : 0;
-
-        return $freeDays + $this->calculator->bonusDays($subscription->period_value, $total, $remaining, $newPrice, $newPeriodDays);
-    }
-
-    /** What the bonus would be if the upgrade were approved today. */
-    public function estimatedBonusDays(TenantSubscription $subscription, SubscriptionPlan $plan, int $months): int
-    {
-        $today = $this->today();
-
-        return $this->upgradeBonusDays(
-            $subscription,
-            $plan->price($months),
-            $this->calculator->days($today, $this->calculator->periodEnd($today, $months)),
-        );
     }
 
     /** @param array<string, mixed>|null $before */

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\TenantSubscriptions;
 
+use App\Enums\PlanChangeTiming;
 use App\Filament\Platform\Concerns\OnlyInSaasMode;
 use App\Filament\Platform\Resources\PlatformResource;
 use App\Filament\Platform\Resources\TenantSubscriptions\Pages\ListTenantSubscriptions;
@@ -14,6 +15,7 @@ use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
@@ -173,8 +175,16 @@ class TenantSubscriptionResource extends PlatformResource
             ->icon(Heroicon::OutlinedArrowsRightLeft)
             ->visible(fn (Tenant $record): bool => static::canViewAny() && $record->subscription !== null)
             ->modalHeading(fn (Tenant $record): string => 'Ganti paket: ' . $record->name)
-            ->modalDescription('Paket dengan harga per bulan lebih tinggi menerbitkan tagihan upgrade. Selain itu berlaku mulai tagihan berikutnya.')
-            ->schema(self::planFields())
+            ->modalDescription('Upgrade bisa langsung (tagihan diterbitkan; setelah dibayar, sisa hari paket lama hangus) atau dijadwalkan ke tagihan berikutnya. Turun paket selalu berlaku mulai tagihan berikutnya.')
+            ->schema([
+                ...self::planFields(),
+                Radio::make('timing')
+                    ->label('Kapan berlaku')
+                    ->options(PlanChangeTiming::class)
+                    ->default(PlanChangeTiming::Immediately->value)
+                    ->required()
+                    ->visible(fn (Get $get, Tenant $record): bool => self::isUpgrade($record, $get('plan_id'))),
+            ])
             ->action(function (Tenant $record, array $data): void {
                 try {
                     $invoice = app(SubscriptionService::class)->changePlan(
@@ -182,6 +192,7 @@ class TenantSubscriptionResource extends PlatformResource
                         SubscriptionPlan::query()->findOrFail($data['plan_id']),
                         (int) $data['month_count'],
                         auth('platform')->user(),
+                        PlanChangeTiming::fromState($data['timing'] ?? null),
                     );
                 } catch (ValidationException $exception) {
                     Notification::make()->title('Paket tidak dapat diganti.')->body($exception->getMessage())->danger()->send();
@@ -191,6 +202,15 @@ class TenantSubscriptionResource extends PlatformResource
 
                 Notification::make()->title($invoice === null ? 'Perubahan paket dijadwalkan.' : 'Tagihan upgrade diterbitkan.')->success()->send();
             });
+    }
+
+    /** Only a plan pricier per month than the running one can start right away. */
+    private static function isUpgrade(Tenant $record, mixed $planId): bool
+    {
+        $current = $record->subscription?->plan;
+        $chosen = filled($planId) ? SubscriptionPlan::query()->whereKey($planId)->first() : null;
+
+        return $current !== null && $chosen !== null && $chosen->isPricierThan($current);
     }
 
     /** @return array<int, Select> */
