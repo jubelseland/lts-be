@@ -10,12 +10,12 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AttendanceQrService;
 use App\Services\TrainingSessionService;
+use App\Support\TimeSlotSelect;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
@@ -642,15 +642,12 @@ class TrainingSessionCalendarWidget extends CalendarWidget
                     ->label('Tanggal')
                     ->required(),
 
-                TimePicker::make('start_time')
+                TimeSlotSelect::start('start_time', 'end_time')
                     ->label('Mulai')
-                    ->seconds(false)
                     ->required(),
 
-                TimePicker::make('end_time')
+                TimeSlotSelect::end('end_time', 'start_time')
                     ->label('Selesai')
-                    ->seconds(false)
-                    ->after('start_time')
                     ->required(),
             ])
             ->fillForm(
