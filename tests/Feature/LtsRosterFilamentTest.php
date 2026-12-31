@@ -22,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 test('roster resource is registered only in the LTS panel and exposes no create page', function (): void {
@@ -248,6 +249,24 @@ test('verifying, rejecting and withdrawing a roster confirm success', function (
     'verify' => ['verify', [], 'Roster diverifikasi'],
     'reject' => ['reject', ['rejection_reason' => 'Dokumen tidak sesuai'], 'Roster ditolak'],
     'withdraw' => ['withdraw', ['withdrawal_reason' => 'Pemain cedera'], 'Roster ditarik'],
+]);
+
+test('a roster action the service refuses is explained instead of doing nothing', function (string $action, array $data, string $title): void {
+    $admin = rosterFilamentSystemRoleUser('superadmin');
+    $this->actingAs($admin, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $roster = CompetitionRoster::factory()->create(['competition_entry_id' => rosterFilamentEntry()->getKey()]);
+    $this->mock(CompetitionRosterService::class)->shouldReceive($action)->once()
+        ->andThrow(ValidationException::withMessages(['status' => 'Roster ini sudah diproses admin lain.']));
+
+    Livewire::actingAs($admin, 'lts')->test(ListCompetitionRosters::class)
+        ->callAction(TestAction::make($action)->table($roster), $data)
+        ->assertNotified($title);
+})->with([
+    'verify' => ['verify', [], 'Roster tidak dapat diverifikasi'],
+    'reject' => ['reject', ['rejection_reason' => 'Dokumen tidak sesuai'], 'Roster tidak dapat ditolak'],
+    'withdraw' => ['withdraw', ['withdrawal_reason' => 'Pemain cedera'], 'Roster tidak dapat ditarik'],
 ]);
 
 function rosterFilamentUser(string $permissionKey): LtsUser

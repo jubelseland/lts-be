@@ -560,6 +560,45 @@ test('entries page merges registration and invoice workflows into a single navig
     $this->actingAs($superAdmin, 'lts')->get("/lts/finance/invoices/competition-invoices/{$invoice->getKey()}")->assertOk();
 });
 
+test('a manual payment above the outstanding balance is explained instead of doing nothing', function (): void {
+    app(LtsAuthorizationSynchronizer::class)->sync();
+    $superAdmin = LtsUser::factory()->create();
+    $superAdmin->roles()->attach(LtsRole::query()->where('key', 'superadmin')->value('id'));
+    $this->actingAs($superAdmin, 'lts');
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $tenant = Tenant::factory()->create(['status' => 'active']);
+    $team = TournamentTeam::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $competition = Competition::factory()->create(['type' => CompetitionType::League]);
+    $category = CompetitionCategory::factory()->create(['competition_id' => $competition->getKey(), 'registration_fee' => 350000]);
+    $entry = CompetitionEntry::factory()->create([
+        'competition_category_id' => $category->getKey(),
+        'tenant_id' => $tenant->getKey(),
+        'tournament_team_id' => $team->getKey(),
+    ]);
+    $entry->authorizeLifecycleTransition();
+    $entry->forceFill(['status' => CompetitionEntryStatus::Submitted, 'submitted_at' => now()])->save();
+    $entry->authorizeLifecycleTransition();
+    $entry->forceFill(['status' => CompetitionEntryStatus::Approved, 'reviewed_at' => now()])->save();
+    $invoice = CompetitionInvoice::create([
+        'competition_entry_id' => $entry->getKey(),
+        'invoice_number' => 'INV/2026/12/OVER1',
+        'amount' => 350000,
+        'issued_at' => now(),
+    ]);
+
+    Livewire::actingAs($superAdmin, 'lts')
+        ->test(ListCompetitionEntries::class)
+        ->callTableAction('recordPayment', $entry->refresh(), [
+            'amount' => 500000,
+            'method' => CompetitionPaymentMethod::BankTransfer->value,
+            'paid_at' => now()->toDateTimeString(),
+        ])
+        ->assertNotified('Pembayaran tidak dapat diproses');
+
+    expect($invoice->payments()->count())->toBe(0);
+});
+
 test('finance admin retains invoice route access while /lts/entries remains forbidden', function (): void {
     app(LtsAuthorizationSynchronizer::class)->sync();
 

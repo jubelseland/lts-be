@@ -146,7 +146,9 @@ test('a pure cup still offers the generate button', function (): void {
 test('the generate action refuses a league plus playoff', function (): void {
     [$category] = playoffAdminLeague();
 
-    playoffAdminBracketPage($category)->call('generate')->assertHasErrors(['bracket']);
+    playoffAdminBracketPage($category)->call('generate')->assertNotified('Bagan belum dapat dibuat');
+
+    expect($category->bracket()->exists())->toBeFalse();
 });
 
 test('league plus playoff guide runs from the schedule to the champion', function (): void {

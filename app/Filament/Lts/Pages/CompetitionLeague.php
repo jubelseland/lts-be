@@ -272,12 +272,20 @@ class CompetitionLeague extends Page
         $hasLeagueTemplate = in_array($templateFormat, [CompetitionTemplateFormat::LeagueSingleRound, CompetitionTemplateFormat::LeagueHomeAway], true)
             && $scheduleTemplate?->is_active;
         $actor = auth('lts')->user();
-        $canManageGroups = $category !== null
+        $usesGroups = $category !== null && $this->categoryUsesGroups($category);
+        $canManageGroups = $usesGroups
             && $matchCount === 0
             && $category->competition->status === CompetitionStatus::Registration
             && $actor instanceof LtsUser
             && $actor->hasPermission('competitions.manage');
         $canGenerateGroups = $canManageGroups && $approvedCount >= 4;
+        $requiresGroups = $category?->format() === CompetitionCategoryFormat::GroupKnockout;
+        $canClearGroups = $canManageGroups && ! $requiresGroups;
+        $canGenerateUngroupedSchedule = ! $requiresGroups
+            && $hasLeagueTemplate
+            && $approvedCount >= 2
+            && $actor instanceof LtsUser
+            && $actor->hasPermission('matches.manage');
         $unassignedApprovedEntries = ($category !== null && $groups->isNotEmpty() && $matchCount === 0)
             ? $category->entries()
                 ->approved()
@@ -329,7 +337,11 @@ class CompetitionLeague extends Page
             'approvedCount' => $approvedCount,
             'hasLeagueTemplate' => $hasLeagueTemplate,
             'matchCount' => $matchCount,
+            'usesGroups' => $usesGroups,
+            'requiresGroups' => $requiresGroups,
             'canManageGroups' => $canManageGroups,
+            'canClearGroups' => $canClearGroups,
+            'canGenerateUngroupedSchedule' => $canGenerateUngroupedSchedule,
             'canGenerateGroups' => $canGenerateGroups,
             'unassignedApprovedEntries' => $unassignedApprovedEntries,
         ];
@@ -580,6 +592,14 @@ class CompetitionLeague extends Page
                         ->body(collect($exception->errors())->flatten()->implode(' '))->send();
                 }
             });
+    }
+
+    /**
+     * A league plus playoff ranks every team in one table, so its age groups never use groups.
+     */
+    private function categoryUsesGroups(CompetitionCategory $category): bool
+    {
+        return $category->format() !== CompetitionCategoryFormat::LeaguePlayoff;
     }
 
     private function isGroupStageSelected(): bool
@@ -877,7 +897,9 @@ class CompetitionLeague extends Page
             ->label('Hapus grup (1 klasemen)')
             ->icon('heroicon-o-trash')
             ->color('danger')
-            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true)
+            ->authorize(fn (): bool => auth('lts')->user()?->hasPermission('competitions.manage') === true
+                && $this->categoryUsesGroups($this->selectedCategory())
+                && $this->selectedCategory()->format() !== CompetitionCategoryFormat::GroupKnockout)
             ->requiresConfirmation()
             ->modalHeading('Hapus semua grup?')
             ->modalDescription('Semua grup akan dihapus dan kategori dikembalikan ke 1 klasemen Liga tanpa grup.')
@@ -889,7 +911,8 @@ class CompetitionLeague extends Page
     {
         return Action::make('generateGroups')
             ->label('Buat grup otomatis')
-            ->authorize(fn (): bool => $this->actor()->hasPermission('competitions.manage'))
+            ->authorize(fn (): bool => $this->actor()->hasPermission('competitions.manage')
+                && $this->categoryUsesGroups($this->selectedCategory()))
             ->modalWidth('md')
             ->modalHeading('Buat grup otomatis')
             ->modalDescription('Pilih jumlah grup. Sistem akan membuat grup dan membagikan seluruh tim yang disetujui secara otomatis.')
@@ -925,12 +948,22 @@ class CompetitionLeague extends Page
                 $actor = $this->actor();
                 $category = $this->selectedCategory();
 
-                $createdGroups = app(CompetitionGroupService::class)->autoGenerateGroups(
-                    $category,
-                    (int) ($data['group_count'] ?? 2),
-                    (bool) ($data['shuffle'] ?? true),
-                    $actor,
-                );
+                try {
+                    $createdGroups = app(CompetitionGroupService::class)->autoGenerateGroups(
+                        $category,
+                        (int) ($data['group_count'] ?? 2),
+                        (bool) ($data['shuffle'] ?? true),
+                        $actor,
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Grup tidak dapat dibuat')
+                        ->body(collect($exception->errors())->flatten()->implode(' '))
+                        ->send();
+
+                    return;
+                }
 
                 Notification::make()
                     ->success()

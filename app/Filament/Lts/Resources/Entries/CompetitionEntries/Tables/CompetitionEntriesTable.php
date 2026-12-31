@@ -15,6 +15,7 @@ use App\Models\CompetitionPayment;
 use App\Models\LtsUser;
 use App\Services\CompetitionEntryLifecycleService;
 use App\Services\CompetitionFinanceService;
+use App\Support\ActionRejectionNotice;
 use App\Support\ImageStorage;
 use App\Support\NotificationBody;
 use App\Support\RupiahFormatter;
@@ -182,15 +183,18 @@ class CompetitionEntriesTable
                     ->modalWidth('3xl')
                     ->modalContent(fn (CompetitionEntry $record): View => self::invoicePaymentProofView($record))
                     ->visible(fn (CompetitionEntry $record): bool => self::canManageApprovedPendingProof($record))
-                    ->action(function (CompetitionEntry $record, CompetitionFinanceService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionEntry $record, CompetitionFinanceService $service, LivewireComponent $livewire): void {
                         abort_unless(self::canManageFinance(), 403);
-                        $payment = self::pendingInvoicePayment($record);
 
-                        if (! $payment instanceof CompetitionPayment) {
-                            throw ValidationException::withMessages(['payment' => 'Bukti pembayaran tidak lagi menunggu verifikasi. Muat ulang halaman.']);
-                        }
+                        ActionRejectionNotice::guard($action, 'Pembayaran tidak dapat diproses', function () use ($record, $service): void {
+                            $payment = self::pendingInvoicePayment($record);
 
-                        $service->verifyPaymentProof($payment, self::ltsActor());
+                            if (! $payment instanceof CompetitionPayment) {
+                                throw ValidationException::withMessages(['payment' => 'Bukti pembayaran tidak lagi menunggu verifikasi. Muat ulang halaman.']);
+                            }
+
+                            $service->verifyPaymentProof($payment, self::ltsActor());
+                        });
 
                         Notification::make()->success()->title('Pembayaran diverifikasi')->send();
                         $livewire->dispatch('competition-payment-proof-reviewed');
@@ -209,15 +213,18 @@ class CompetitionEntriesTable
                         Textarea::make('reason')->label('Alasan penolakan')->required()->minLength(3)->maxLength(10000),
                     ])
                     ->visible(fn (CompetitionEntry $record): bool => self::canManageApprovedPendingProof($record))
-                    ->action(function (CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
                         abort_unless(self::canManageFinance(), 403);
-                        $payment = self::pendingInvoicePayment($record);
 
-                        if (! $payment instanceof CompetitionPayment) {
-                            throw ValidationException::withMessages(['payment' => 'Bukti pembayaran tidak lagi menunggu verifikasi. Muat ulang halaman.']);
-                        }
+                        ActionRejectionNotice::guard($action, 'Pembayaran tidak dapat diproses', function () use ($record, $data, $service): void {
+                            $payment = self::pendingInvoicePayment($record);
 
-                        $service->rejectPaymentProof($payment, $data['reason'], self::ltsActor());
+                            if (! $payment instanceof CompetitionPayment) {
+                                throw ValidationException::withMessages(['payment' => 'Bukti pembayaran tidak lagi menunggu verifikasi. Muat ulang halaman.']);
+                            }
+
+                            $service->rejectPaymentProof($payment, $data['reason'], self::ltsActor());
+                        });
 
                         Notification::make()->warning()->title('Bukti pembayaran ditolak')->send();
                         $livewire->dispatch('competition-payment-proof-reviewed');
@@ -241,23 +248,26 @@ class CompetitionEntriesTable
                         'paid_at' => now(),
                     ])
                     ->visible(fn (CompetitionEntry $record): bool => self::canRecordPayment($record))
-                    ->action(function (CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
                         abort_unless(self::canManageFinance(), 403);
-                        $invoice = $record->invoice;
 
-                        if (! $invoice instanceof CompetitionInvoice) {
-                            throw ValidationException::withMessages(['invoice' => 'Tagihan tidak ditemukan.']);
-                        }
+                        ActionRejectionNotice::guard($action, 'Pembayaran tidak dapat diproses', function () use ($record, $data, $service): void {
+                            $invoice = $record->invoice;
 
-                        $service->recordPayment(
-                            $invoice,
-                            $data['amount'],
-                            $data['method'],
-                            CarbonImmutable::parse($data['paid_at']),
-                            self::ltsActor(),
-                            $data['reference'] ?? null,
-                            $data['notes'] ?? null,
-                        );
+                            if (! $invoice instanceof CompetitionInvoice) {
+                                throw ValidationException::withMessages(['invoice' => 'Tagihan tidak ditemukan.']);
+                            }
+
+                            $service->recordPayment(
+                                $invoice,
+                                $data['amount'],
+                                $data['method'],
+                                CarbonImmutable::parse($data['paid_at']),
+                                self::ltsActor(),
+                                $data['reference'] ?? null,
+                                $data['notes'] ?? null,
+                            );
+                        });
 
                         Notification::make()->title('Pembayaran dicatat')->success()->send();
                         $livewire->dispatch('competition-payment-proof-reviewed');
@@ -274,15 +284,18 @@ class CompetitionEntriesTable
                         Textarea::make('reason')->label('Alasan pembatalan')->required()->minLength(3)->maxLength(10000),
                     ])
                     ->visible(fn (CompetitionEntry $record): bool => self::canCancelInvoice($record))
-                    ->action(function (CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionEntry $record, array $data, CompetitionFinanceService $service, LivewireComponent $livewire): void {
                         abort_unless(self::canManageFinance(), 403);
-                        $invoice = $record->invoice;
 
-                        if (! $invoice instanceof CompetitionInvoice) {
-                            throw ValidationException::withMessages(['invoice' => 'Tagihan tidak ditemukan.']);
-                        }
+                        ActionRejectionNotice::guard($action, 'Tagihan tidak dapat dibatalkan', function () use ($record, $data, $service): void {
+                            $invoice = $record->invoice;
 
-                        $service->cancelInvoice($invoice, $data['reason'], self::ltsActor());
+                            if (! $invoice instanceof CompetitionInvoice) {
+                                throw ValidationException::withMessages(['invoice' => 'Tagihan tidak ditemukan.']);
+                            }
+
+                            $service->cancelInvoice($invoice, $data['reason'], self::ltsActor());
+                        });
 
                         Notification::make()->title('Tagihan dibatalkan')->warning()->send();
                         $livewire->dispatch('competition-payment-proof-reviewed');

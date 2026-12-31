@@ -238,7 +238,9 @@ test('the bracket page lists a group cup and explains the automatic bracket', fu
 test('the generate action refuses a group knockout', function (): void {
     [$category] = groupCupBuild([3, 3], 4);
 
-    gkAdminBracketPage($category)->call('generate')->assertHasErrors(['bracket']);
+    gkAdminBracketPage($category)->call('generate')->assertNotified('Bagan belum dapat dibuat');
+
+    expect($category->bracket()->exists())->toBeFalse();
 });
 
 test('group knockout guide runs from the groups to the champion', function (): void {

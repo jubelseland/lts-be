@@ -247,3 +247,57 @@ test('league page rejects selecting a category that is not a league category', f
 
     expect($page->get('categoryId'))->toBeNull();
 });
+
+test('a league plus playoff age group hides every group button and blocks the group actions', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(8);
+    CompetitionCategory::query()->whereKey($category->getKey())->update([
+        'knockout_qualifier_count' => 4,
+        'phase_template_id' => CompetitionTemplate::factory()->create([
+            'format' => CompetitionTemplateFormat::SingleMatch,
+            'is_active' => true,
+        ])->getKey(),
+    ]);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::withQueryParams(['category' => $category->getKey()])
+        ->actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->assertSee('Jadwal liga siap dibuat')
+        ->assertSee('Buat jadwal otomatis')
+        ->assertDontSee('Buat & acak grup otomatis')
+        ->assertDontSee('Jadwal & grup siap dibuat')
+        ->assertActionHidden('generateGroups')
+        ->assertActionHidden('clearGroups');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(0);
+});
+
+test('a plain league age group still offers the group buttons', function (): void {
+    [$actor, , $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    Livewire::withQueryParams(['category' => $category->getKey()])
+        ->actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->assertSee('Jadwal & grup siap dibuat')
+        ->assertSee('Buat & acak grup otomatis')
+        ->assertActionVisible('generateGroups');
+});
+
+test('auto-generating groups shows the service error as a notification instead of failing silently', function (): void {
+    [$actor, $competition, $category] = makeLeagueWithApprovedTeams(4);
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+
+    $livewire = Livewire::withQueryParams(['category' => $category->getKey()])
+        ->actingAs($actor, 'lts')
+        ->test(CompetitionLeague::class)
+        ->mountAction('generateGroups');
+
+    Competition::query()->whereKey($competition->getKey())->update(['status' => CompetitionStatus::Active->value]);
+
+    $livewire->setActionData(['group_count' => '2', 'shuffle' => true])
+        ->callMountedAction()
+        ->assertNotified('Grup tidak dapat dibuat');
+
+    expect(CompetitionGroup::query()->where('competition_category_id', $category->getKey())->count())->toBe(0);
+});
