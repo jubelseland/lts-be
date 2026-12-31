@@ -108,7 +108,7 @@
                             const value = this.positions[from];
                             this.positions[from] = this.positions[to];
                             this.positions[to] = value;
-                            $wire.reorder(this.positions);
+                            $wire.reorder(this.positions).then((saved) => { if (Array.isArray(saved)) this.positions = saved; });
                         }
                     }"
                 @endif

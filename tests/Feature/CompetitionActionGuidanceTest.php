@@ -211,3 +211,51 @@ test('starting a match from the league page is refused out loud until the compet
 
     expect($match->refresh()->status)->toBe(CompetitionMatchStatus::Live);
 });
+
+test('a refused bracket generation is explained instead of doing nothing', function (): void {
+    [$category] = gdnCategory(CompetitionType::Tournament, 1);
+
+    gdnPage(CompetitionBracket::class, $category)
+        ->call('generate')
+        ->assertNotified('Bagan belum dapat dibuat');
+
+    expect($category->bracket()->exists())->toBeFalse();
+});
+
+test('a refused bracket swap is explained and hands back the saved order', function (): void {
+    [$category, $bracket] = gdnLockedGroupCupBracket();
+    $savedOrder = $bracket->ties()->whereHas('round', fn ($query) => $query->where('sort_order', 1))
+        ->orderBy('tie_number')->get()
+        ->flatMap(fn ($tie): array => [$tie->home_entry_id, $tie->away_entry_id])->values()->all();
+
+    $page = gdnPage(CompetitionBracket::class, $category)
+        ->call('reorder', [])
+        ->assertNotified('Susunan bagan tidak dapat diubah');
+
+    expect($page->effects['returns'][0])->toBe($savedOrder);
+});
+
+test('a refused bracket reopen is explained instead of doing nothing', function (): void {
+    [$category] = gdnLockedGroupCupBracket();
+
+    gdnPage(CompetitionBracket::class, $category)
+        ->call('reopen')
+        ->assertNotified('Bagan tidak dapat dibuka kembali');
+});
+
+test('a cup with groups asks for groups first and never offers a single league table', function (): void {
+    [$category] = gdnCategory(CompetitionType::Tournament, 6, groupStage: true);
+
+    gdnPage(CompetitionLeague::class, $category)
+        ->assertSee('Buat grup dulu')
+        ->assertSee('Buat & acak grup otomatis')
+        ->assertDontSee('Jadwal & grup siap dibuat')
+        ->assertDontSee('Buat jadwal otomatis');
+
+    app(CompetitionGroupService::class)->autoGenerateGroups($category, 2, false, gdnActor());
+
+    gdnPage(CompetitionLeague::class, $category->refresh())
+        ->assertSee('Acak / Buat ulang grup')
+        ->assertDontSee('Hapus grup (1 klasemen)')
+        ->assertActionHidden('clearGroups');
+});

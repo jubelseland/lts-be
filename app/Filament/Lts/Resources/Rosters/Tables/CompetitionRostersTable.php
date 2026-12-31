@@ -8,6 +8,7 @@ use App\Models\CompetitionRoster;
 use App\Models\LtsUser;
 use App\Services\CompetitionRosterEligibilityService;
 use App\Services\CompetitionRosterService;
+use App\Support\ActionRejectionNotice;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -66,10 +67,10 @@ class CompetitionRostersTable
                     ->schema([Textarea::make('verification_notes')->label('Catatan verifikasi')->rows(3)->maxLength(3000)])
                     ->visible(fn (CompetitionRoster $record): bool => $record->status === CompetitionRosterStatus::Pending
                         && (auth('lts')->user()?->hasPermission('rosters.verify') ?? false))
-                    ->action(function (CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
                         $actor = auth('lts')->user();
                         abort_unless($actor instanceof LtsUser, 403);
-                        $service->verify($record, $actor, $data['verification_notes'] ?? null);
+                        ActionRejectionNotice::guard($action, 'Roster tidak dapat diverifikasi', fn () => $service->verify($record, $actor, $data['verification_notes'] ?? null));
                         $livewire->dispatch('competition-roster-updated');
                         Notification::make()->success()->title('Roster diverifikasi')->send();
                     }),
@@ -77,10 +78,10 @@ class CompetitionRostersTable
                     Textarea::make('rejection_reason')->label('Alasan penolakan')->required()->minLength(3)->maxLength(5000)->rows(3),
                 ])->visible(fn (CompetitionRoster $record): bool => $record->status === CompetitionRosterStatus::Pending
                     && (auth('lts')->user()?->hasPermission('rosters.verify') ?? false))
-                    ->action(function (CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
                         $actor = auth('lts')->user();
                         abort_unless($actor instanceof LtsUser, 403);
-                        $service->reject($record, $actor, $data['rejection_reason']);
+                        ActionRejectionNotice::guard($action, 'Roster tidak dapat ditolak', fn () => $service->reject($record, $actor, $data['rejection_reason']));
                         $livewire->dispatch('competition-roster-updated');
                         Notification::make()->success()->title('Roster ditolak')->send();
                     }),
@@ -95,10 +96,10 @@ class CompetitionRostersTable
                     ])
                     ->visible(fn (CompetitionRoster $record): bool => in_array($record->status, [CompetitionRosterStatus::Pending, CompetitionRosterStatus::Verified], true)
                         && (auth('lts')->user()?->hasPermission('rosters.manage') ?? false))
-                    ->action(function (CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
+                    ->action(function (Action $action, CompetitionRoster $record, array $data, CompetitionRosterService $service, LivewireComponent $livewire): void {
                         $actor = auth('lts')->user();
                         abort_unless($actor instanceof LtsUser, 403);
-                        $service->withdraw($record, $actor, $data['withdrawal_reason']);
+                        ActionRejectionNotice::guard($action, 'Roster tidak dapat ditarik', fn () => $service->withdraw($record, $actor, $data['withdrawal_reason']));
                         $livewire->dispatch('competition-roster-updated');
                         Notification::make()->success()->title('Roster ditarik')->send();
                     }),

@@ -54,7 +54,7 @@
                 </x-filament::button>
             @endif
 
-            @if ($canManageGroups)
+            @if ($canClearGroups)
                 <x-filament::button
                     type="button"
                     color="danger"
