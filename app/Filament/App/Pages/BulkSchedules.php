@@ -11,13 +11,13 @@ use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
 use App\Support\RichEditorStorage;
+use App\Support\TimeSlotSelect;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
@@ -233,14 +233,11 @@ class BulkSchedules extends Page
                                     ->default(fn (): string => ScheduleResource::dayOptions()[$this->selectedDay] ?? '-')
                                     ->disabled()
                                     ->dehydrated(false),
-                                TimePicker::make('start_time')
+                                TimeSlotSelect::start('start_time', 'end_time')
                                     ->label('Jam mulai')
-                                    ->seconds(false)
                                     ->required(),
-                                TimePicker::make('end_time')
+                                TimeSlotSelect::end('end_time', 'start_time')
                                     ->label('Jam selesai')
-                                    ->seconds(false)
-                                    ->after('start_time')
                                     ->required(),
                             ]),
                     ]),

@@ -17,6 +17,7 @@ use App\Services\CompetitionMatchService;
 use App\Services\FriendlyMatchService;
 use App\Services\LtsAuthorizationSynchronizer;
 use App\Services\StandingsService;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -126,6 +127,26 @@ test('friendly match page denies LTS users without match permissions', function 
     $unauthorized = task20UserWithPermissions('players.view');
 
     $this->actingAs($unauthorized, 'lts')->get('/lts/friendly-matches')->assertForbidden();
+});
+
+test('a friendly match the service refuses is explained instead of doing nothing', function (): void {
+    [$competition, $category, $home, $away, $actor] = task20FriendlyContext();
+    $this->mock(FriendlyMatchService::class)->shouldReceive('create')->once()
+        ->andThrow(ValidationException::withMessages(['participants' => 'Kedua peserta harus merupakan pendaftaran yang disetujui pada kategori terpilih.']));
+
+    Filament::setCurrentPanel(Filament::getPanel('lts'));
+    Livewire::actingAs($actor, 'lts')
+        ->test(FriendlyMatches::class)
+        ->callAction(TestAction::make('createFriendlyMatch')->table(), [
+            'competition_id' => $competition->getKey(),
+            'competition_category_id' => $category->getKey(),
+            'home_entry_id' => $home->getKey(),
+            'away_entry_id' => $away->getKey(),
+            'match_number' => 1,
+        ])
+        ->assertNotified('Laga persahabatan belum dapat dibuat');
+
+    expect(CompetitionMatch::query()->count())->toBe(0);
 });
 
 /** @return array{Competition, CompetitionCategory, CompetitionEntry, CompetitionEntry, LtsUser} */

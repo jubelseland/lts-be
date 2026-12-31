@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AttendanceQrService;
 use App\Services\TrainingSessionService;
 use App\Support\RichEditorStorage;
+use App\Support\TimeSlotSelect;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -21,7 +22,6 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
@@ -130,8 +130,8 @@ class TrainingSessionResource extends TenantResource
                     ->tooltip('Jadwalkan ulang sesi')
                     ->schema([
                         DatePicker::make('session_date')->label('Tanggal')->required(),
-                        TimePicker::make('start_time')->label('Mulai')->seconds(false)->required(),
-                        TimePicker::make('end_time')->label('Selesai')->seconds(false)->required(),
+                        TimeSlotSelect::start('start_time', 'end_time')->label('Mulai')->required(),
+                        TimeSlotSelect::end('end_time', 'start_time')->label('Selesai')->required(),
                     ])
                     ->fillForm(fn (TrainingSession $record): array => $record->only(['session_date', 'start_time', 'end_time']))
                     ->visible(fn (TrainingSession $record): bool => static::canAction($record, 'session.reschedule'))
@@ -356,8 +356,8 @@ class TrainingSessionResource extends TenantResource
     {
         return [
             DatePicker::make('session_date')->label('Tanggal')->required(),
-            TimePicker::make('start_time')->label('Mulai')->seconds(false)->required(),
-            TimePicker::make('end_time')->label('Selesai')->seconds(false)->after('start_time')->required(),
+            TimeSlotSelect::start('start_time', 'end_time')->label('Mulai')->required(),
+            TimeSlotSelect::end('end_time', 'start_time')->label('Selesai')->required(),
             TextInput::make('location')->label('Lokasi')->maxLength(150),
             TextInput::make('training_focus_id')
                 ->label('Materi')

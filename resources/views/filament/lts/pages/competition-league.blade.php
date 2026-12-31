@@ -162,12 +162,20 @@
                         @include('filament.lts.pages.partials.competition-league-section', ['sectionTitle' => $group->name, 'leagueStandings' => $leagueStandings, 'leagueMatchGroups' => $leagueMatchGroups])
                     @endforeach
                 </div>
-            @elseif ($matchCount === 0 && ($canGenerateGroups || ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))))
+            @elseif ($matchCount === 0 && ($canGenerateGroups || $canGenerateUngroupedSchedule))
                 <x-filament::section
                     icon="heroicon-o-sparkles"
                     icon-color="primary"
-                    heading="Jadwal &amp; grup siap dibuat"
-                    description="Saat ini belum ada grup (0 grup), sehingga semua tim disetujui akan masuk ke 1 klasemen Liga tunggal. Anda dapat langsung membuat jadwal atau membagi tim ke beberapa grup otomatis terlebih dahulu."
+                    :heading="match (true) {
+                        $requiresGroups => 'Buat grup dulu',
+                        $usesGroups => 'Jadwal & grup siap dibuat',
+                        default => 'Jadwal liga siap dibuat',
+                    }"
+                    :description="match (true) {
+                        $requiresGroups => 'CUP dengan fase grup wajib membagi tim ke grup sebelum jadwal dibuat. Buat grup otomatis, lalu atur ulang lewat drag & drop bila perlu.',
+                        $usesGroups => 'Saat ini belum ada grup (0 grup), sehingga semua tim disetujui akan masuk ke 1 klasemen Liga tunggal. Anda dapat langsung membuat jadwal atau membagi tim ke beberapa grup otomatis terlebih dahulu.',
+                        default => 'Semua tim disetujui bermain dalam 1 klasemen Liga. Tim teratas lolos ke playoff setelah fase liga ditutup.',
+                    }"
                 >
                     <x-slot name="footer">
                         <div class="flex flex-wrap justify-end gap-2">
@@ -183,7 +191,7 @@
                                 </x-filament::button>
                             @endif
 
-                            @if ($hasLeagueTemplate && $approvedCount >= 2 && auth('lts')->user()?->hasPermission('matches.manage'))
+                            @if ($canGenerateUngroupedSchedule)
                                 <x-filament::button wire:click="mountAction('generateSchedule')" icon="heroicon-o-sparkles" wire:loading.attr="disabled">
                                     Buat jadwal otomatis
                                 </x-filament::button>
@@ -195,7 +203,9 @@
                 <x-filament::section
                     icon="heroicon-o-information-circle"
                     heading="Jadwal belum dapat dibuat"
-                    description="Pastikan template Liga sudah aktif dan minimal dua tim sudah disetujui. Jika kompetisi memakai grup, tempatkan semua tim yang disetujui melalui modul Grup."
+                    :description="$usesGroups
+                        ? 'Pastikan template Liga sudah aktif dan minimal dua tim sudah disetujui. Jika kompetisi memakai grup, tempatkan semua tim yang disetujui melalui modul Grup.'
+                        : 'Pastikan format pertandingan Liga sudah aktif dan minimal dua tim sudah disetujui.'"
                 />
             @endif
         @endif

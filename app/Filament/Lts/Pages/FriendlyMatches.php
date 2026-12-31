@@ -14,6 +14,7 @@ use App\Models\CompetitionMatch;
 use App\Models\LtsUser;
 use App\Models\Venue;
 use App\Services\FriendlyMatchService;
+use App\Support\ActionRejectionNotice;
 use App\Support\TenantTimezone;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -189,14 +190,14 @@ class FriendlyMatches extends Page implements HasTable
                     ->getOptionLabelUsing(fn ($value): ?string => Venue::query()->where('is_active', true)->whereKey($value)->value('name')),
                 Textarea::make('notes')->label('Catatan')->rows(3)->maxLength(10000)->columnSpanFull(),
             ])
-            ->action(function (array $data, FriendlyMatchService $service): void {
+            ->action(function (Action $action, array $data, FriendlyMatchService $service): void {
                 $actor = auth('lts')->user();
 
                 if (! $actor instanceof LtsUser) {
                     abort(403);
                 }
 
-                $service->create(
+                ActionRejectionNotice::guard($action, 'Laga persahabatan belum dapat dibuat', fn () => $service->create(
                     Competition::query()->whereKey($data['competition_id'])->firstOrFail(),
                     CompetitionCategory::query()->whereKey($data['competition_category_id'])->firstOrFail(),
                     CompetitionEntry::query()->whereKey($data['home_entry_id'])->firstOrFail(),
@@ -206,7 +207,7 @@ class FriendlyMatches extends Page implements HasTable
                     $data['kickoff_at'] ?? null,
                     filled($data['venue_id'] ?? null) ? Venue::query()->whereKey($data['venue_id'])->firstOrFail() : null,
                     $data['notes'] ?? null,
-                );
+                ));
 
                 Notification::make()->title('Laga persahabatan dibuat.')->success()->send();
             });

@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\TrainingPeriod;
 use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
+use App\Support\TimeSlotSelect;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -235,4 +236,75 @@ test('schedule sidebar only exposes the bulk schedule action', function (): void
         ->test(ManageSchedules::class)
         ->assertActionExists('bulkSchedule')
         ->assertActionDoesNotExist('createSchedule');
+});
+
+test('schedule time dropdown lists 24-hour slots and keeps an existing off-slot time', function (): void {
+    $options = TimeSlotSelect::options('07:10:00');
+
+    expect($options)
+        ->toHaveKey('05:00')
+        ->toHaveKey('16:15')
+        ->toHaveKey('22:00')
+        ->toHaveKey('07:10')
+        ->not->toHaveKey('22:15')
+        ->and(array_key_first($options))->toBe('05:00')
+        ->and(TimeSlotSelect::normalize('08:00:00'))->toBe('08:00')
+        ->and(TimeSlotSelect::normalize('bukan jam'))->toBeNull();
+});
+
+test('bulk schedule fills the end time after picking a start time and edits saved times without seconds', function (): void {
+    $period = TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-08',
+        'end_date' => '2027-01-07',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(BulkSchedules::class)
+        ->set('squadId', (string) $squad->id)
+        ->call('chooseDay', 2)
+        ->fillForm(['start_time' => '16:00'])
+        ->assertSchemaStateSet(['end_time' => '17:30'], 'mountedActionSchema0')
+        ->fillForm(['end_time' => '18:00'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Jadwal berhasil dibuat');
+
+    $schedule = TrainingScheduleTemplate::query()
+        ->where('squad_id', $squad->id)
+        ->where('training_period_id', $period->id)
+        ->where('day_of_week', 2)
+        ->firstOrFail();
+
+    expect(substr((string) $schedule->start_time, 0, 5))->toBe('16:00')
+        ->and(substr((string) $schedule->end_time, 0, 5))->toBe('18:00');
+
+    Livewire::actingAs($this->admin)
+        ->test(BulkSchedules::class)
+        ->set('squadId', (string) $squad->id)
+        ->call('chooseDay', 2)
+        ->assertSchemaStateSet(['start_time' => '16:00', 'end_time' => '18:00'], 'mountedActionSchema0');
+});
+
+test('bulk schedule explains in hours when the end time is not after the start time', function (): void {
+    TrainingPeriod::factory()->active()->create([
+        'tenant_id' => $this->tenant->id,
+        'start_date' => '2026-09-08',
+        'end_date' => '2027-01-07',
+    ]);
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+
+    Livewire::actingAs($this->admin)
+        ->test(BulkSchedules::class)
+        ->set('squadId', (string) $squad->id)
+        ->call('chooseDay', 3)
+        ->fillForm(['start_time' => '09:30'])
+        ->fillForm(['end_time' => '09:00'])
+        ->callMountedAction()
+        ->assertHasFormErrors(['end_time' => 'Jam selesai harus setelah jam mulai.']);
 });

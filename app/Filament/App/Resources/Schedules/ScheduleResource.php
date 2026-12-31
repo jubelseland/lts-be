@@ -10,6 +10,7 @@ use App\Models\TrainingScheduleTemplate;
 use App\Models\User;
 use App\Services\ScheduleTemplateService;
 use App\Support\RichEditorStorage;
+use App\Support\TimeSlotSelect;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -22,7 +23,6 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
@@ -102,14 +102,12 @@ class ScheduleResource extends TenantResource
                 ->content('Jadwal untuk hari ini sudah diatur. Silakan pilih hari lain.')
                 ->visible(fn (Get $get): bool => static::scheduleExistsForForm($get, $preventConfiguredDay))
                 ->columnSpanFull(),
-            TimePicker::make('start_time')
+            TimeSlotSelect::start('start_time', 'end_time')
                 ->label('Jam mulai')
-                ->seconds(false)
                 ->required(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
                 ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
-            TimePicker::make('end_time')
+            TimeSlotSelect::end('end_time', 'start_time')
                 ->label('Jam selesai')
-                ->seconds(false)
                 ->required(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay))
                 ->visible(fn (Get $get): bool => ! static::scheduleExistsForForm($get, $preventConfiguredDay)),
             TextInput::make('location')

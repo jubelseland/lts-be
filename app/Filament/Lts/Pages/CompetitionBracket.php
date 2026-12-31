@@ -130,8 +130,7 @@ class CompetitionBracket extends Page
         $rounds = $ties->filter(fn ($tie): bool => $tie->round->kind === CompetitionRoundKind::Knockout)
             ->sortBy(fn ($tie): string => sprintf('%03d-%05d', $tie->round->sort_order, $tie->tie_number))
             ->groupBy(fn ($tie): string => $tie->round->name);
-        $openingPositions = $bracket?->ties()->whereHas('round', fn ($query) => $query->where('sort_order', 1))
-            ->orderBy('tie_number')->get()->flatMap(fn ($tie): array => [$tie->home_entry_id, $tie->away_entry_id])->values()->all() ?? [];
+        $openingPositions = $bracket === null ? [] : $this->openingPositions($bracket);
 
         return [
             'guideSteps' => $category === null ? [] : app(CompetitionCategoryStepGuide::class)->steps($category),
@@ -181,21 +180,48 @@ class CompetitionBracket extends Page
     {
         $actor = $this->actor();
         $category = $this->selectedCategory();
-        $service->generate($category, $actor);
+
+        try {
+            $service->generate($category, $actor);
+        } catch (ValidationException $exception) {
+            $this->notifyRejection('Bagan belum dapat dibuat', $exception);
+
+            return;
+        }
+
         Notification::make()->success()->title('Bagan CUP berhasil dibuat')->send();
     }
 
-    /** @param list<?string> $positions */
-    public function reorder(array $positions, CompetitionBracketService $service): void
+    /**
+     * Save a swapped opening round and hand back the saved order, so a rejected swap snaps back in the browser.
+     *
+     * @param  list<?string>  $positions
+     * @return list<?string>
+     */
+    public function reorder(array $positions, CompetitionBracketService $service): array
     {
         $bracket = $this->selectedBracket();
-        $service->reorder($bracket, $positions, $this->actor());
-        Notification::make()->success()->title('Susunan bagan diperbarui')->send();
+
+        try {
+            $service->reorder($bracket, $positions, $this->actor());
+            Notification::make()->success()->title('Susunan bagan diperbarui')->send();
+        } catch (ValidationException $exception) {
+            $this->notifyRejection('Susunan bagan tidak dapat diubah', $exception);
+        }
+
+        return $this->openingPositions($bracket);
     }
 
     public function lock(CompetitionBracketService $service, CompetitionLifecycleService $lifecycle): void
     {
-        $bracket = $service->lock($this->selectedBracket(), $this->actor());
+        try {
+            $bracket = $service->lock($this->selectedBracket(), $this->actor());
+        } catch (ValidationException $exception) {
+            $this->notifyRejection('Bagan belum dapat dikunci', $exception);
+
+            return;
+        }
+
         $competition = $bracket->category()->firstOrFail()->competition()->firstOrFail();
 
         if ($competition->status !== CompetitionStatus::Registration) {
@@ -225,8 +251,33 @@ class CompetitionBracket extends Page
 
     public function reopen(CompetitionBracketService $service): void
     {
-        $service->reopen($this->selectedBracket(), $this->actor());
+        try {
+            $service->reopen($this->selectedBracket(), $this->actor());
+        } catch (ValidationException $exception) {
+            $this->notifyRejection('Bagan tidak dapat dibuka kembali', $exception);
+
+            return;
+        }
+
         Notification::make()->warning()->title('Bagan dibuka kembali')->send();
+    }
+
+    /** @return list<?string> */
+    private function openingPositions(CompetitionBracketRecord $bracket): array
+    {
+        return array_values($bracket->ties()->whereHas('round', fn ($query) => $query->where('sort_order', 1))
+            ->orderBy('tie_number')->get()
+            ->flatMap(fn ($tie): array => [$tie->home_entry_id, $tie->away_entry_id])
+            ->all());
+    }
+
+    private function notifyRejection(string $title, ValidationException $exception): void
+    {
+        Notification::make()
+            ->danger()
+            ->title($title)
+            ->body(collect($exception->errors())->flatten()->unique()->implode(' '))
+            ->send();
     }
 
     public function lockBracketAction(): Action
