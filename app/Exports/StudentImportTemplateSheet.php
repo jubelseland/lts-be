@@ -27,7 +27,8 @@ final class StudentImportTemplateSheet implements FromArray, WithColumnFormattin
             'tempat_lahir',
             'agama',
             'nik',
-            'nisn',
+            'nis_nisn *',
+            'sekolah_asal *',
             'jenis_kelamin',
             'alamat',
             'no_telp *',
@@ -43,7 +44,8 @@ final class StudentImportTemplateSheet implements FromArray, WithColumnFormattin
     {
         return [
             'B:B' => NumberFormat::FORMAT_DATE_YYYYMMDD,
-            'J:J' => NumberFormat::FORMAT_DATE_YYYYMMDD,
+            'E:F' => NumberFormat::FORMAT_TEXT,
+            'K:K' => NumberFormat::FORMAT_DATE_YYYYMMDD,
         ];
     }
 

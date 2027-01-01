@@ -133,14 +133,15 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
                 'distinct',
                 Rule::unique('students', 'nik')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
             ],
-            'nisn' => [
-                'nullable',
+            'nis_nisn' => [
+                'required',
                 'string',
                 'max:32',
                 'regex:' . Student::NIS_NISN_PATTERN,
                 'distinct',
                 Rule::unique('students', 'nisn')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
             ],
+            'sekolah_asal' => ['required', 'string', 'min:3', 'max:150'],
             'jenis_kelamin' => ['nullable', Rule::in(['male', 'female'])],
             'alamat' => ['nullable', 'string'],
             'no_telp' => ['required', 'string', 'max:30'],
@@ -166,9 +167,14 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
             '*.tanggal_bergabung.date_format' => 'Tanggal bergabung harus berupa tanggal Excel atau format YYYY-MM-DD.',
             '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',
             '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
-            '*.nisn.regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
-            '*.nisn.unique' => 'NIS/NISN sudah digunakan oleh siswa lain.',
-            '*.nisn.distinct' => 'NIS/NISN tidak boleh sama di antara baris import.',
+            '*.nis_nisn.required' => 'NIS/NISN siswa wajib diisi.',
+            '*.nis_nisn.max' => 'NIS/NISN maksimal 32 karakter.',
+            '*.nis_nisn.regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
+            '*.nis_nisn.unique' => 'NIS/NISN sudah digunakan oleh siswa lain.',
+            '*.nis_nisn.distinct' => 'NIS/NISN tidak boleh sama di antara baris import.',
+            '*.sekolah_asal.required' => 'Nama sekolah asal siswa wajib diisi.',
+            '*.sekolah_asal.min' => 'Nama sekolah asal minimal 3 karakter.',
+            '*.sekolah_asal.max' => 'Nama sekolah asal maksimal 150 karakter.',
             '*.email_akun.email' => 'Email akun siswa harus berupa email yang valid.',
             '*.email_akun.unique' => 'Email akun siswa sudah digunakan.',
             '*.email_akun.distinct' => 'Email akun siswa tidak boleh sama di antara baris import.',
@@ -186,7 +192,8 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
         $data['agama'] = $this->normalizeString($data['agama'] ?? null);
         $data['tanggal_bergabung'] = $this->normalizeDate($data['tanggal_bergabung'] ?? null);
         $data['nik'] = $this->normalizeString($data['nik'] ?? null);
-        $data['nisn'] = $this->normalizeString($data['nisn'] ?? null);
+        $data['nis_nisn'] = $this->normalizeNisNisn($data['nis_nisn'] ?? $data['nisn'] ?? null);
+        $data['sekolah_asal'] = $this->normalizeString(preg_replace('/\s+/', ' ', (string) ($data['sekolah_asal'] ?? '')));
         $data['no_telp'] = $this->normalizeString($data['no_telp'] ?? null);
         $data['email_akun'] = EmailNormalizer::normalize($data['email_akun'] ?? null);
         $data['jenis_kelamin'] = $this->normalizeGender($data['jenis_kelamin'] ?? null);
@@ -239,7 +246,8 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
             'birth_place' => $row['tempat_lahir'] ?? null,
             'religion' => $this->normalizeReligion($row['agama'] ?? null),
             'nik' => $row['nik'] ?? null,
-            'nisn' => $row['nisn'] ?? null,
+            'nisn' => $row['nis_nisn'] ?? null,
+            'origin_school' => $row['sekolah_asal'] ?? null,
             'gender' => $row['jenis_kelamin'] ?? null,
             'address' => $row['alamat'] ?? null,
             'phone' => $row['no_telp'] ?? null,
@@ -291,6 +299,18 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
         $value = trim((string) $value);
 
         return $value !== '' ? $value : null;
+    }
+
+    /**
+     * Keeps the number as typed; spaces are dropped, like on the public registration form.
+     */
+    private function normalizeNisNisn(mixed $value): ?string
+    {
+        if (is_float($value) && floor($value) === $value) {
+            $value = number_format($value, 0, '', '');
+        }
+
+        return $this->normalizeString(preg_replace('/\s+/', '', (string) ($value ?? '')));
     }
 
     private function normalizeGender(mixed $value): ?string
