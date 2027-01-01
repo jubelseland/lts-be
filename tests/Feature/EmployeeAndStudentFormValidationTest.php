@@ -252,6 +252,8 @@ test('student create form validates all fields and preserves leading zeros on NI
             'birth_date' => 'Tanggal lahir wajib diisi.',
             'nationality' => 'Kewarganegaraan wajib dipilih.',
             'phone' => 'No. telepon wajib diisi.',
+            'nisn' => 'NIS/NISN wajib diisi.',
+            'origin_school' => 'Nama sekolah asal wajib diisi.',
             'registration_status' => 'Status pendaftaran wajib dipilih.',
             'player_status' => 'Status pemain wajib dipilih.',
             'account_mode' => 'Pilihan akun wajib ditentukan.',
@@ -333,6 +335,7 @@ test('student form accepts a school NIS with separators and rejects a trailing s
             'name' => 'Siswa NIS Sekolah',
             'birth_date' => '2012-05-20',
             'nisn' => '2324.',
+            'origin_school' => 'SMP Negeri 4 Bangkalan',
             'phone' => '081993000333',
             'account_mode' => 'none',
         ])
@@ -397,6 +400,42 @@ test('student edit form validates duplicates and join_date against birth_date wh
         ->and($student->nisn)->toBe('0098765888');
 });
 
+test('student create form needs a school name of at least 3 characters', function (): void {
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa Sekolah Pendek',
+            'birth_date' => '2012-05-20',
+            'nisn' => '0098765444',
+            'origin_school' => 'SD',
+            'phone' => '081993000444',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['origin_school' => 'Nama sekolah asal minimal 3 karakter.']);
+});
+
+test('student edit form still saves an older student without NIS/NISN or origin school', function (): void {
+    $student = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'nisn' => null,
+        'origin_school' => null,
+        'phone' => '+6281994000333',
+        'birth_date' => '2013-03-10',
+        'join_date' => '2025-01-10',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $student->getKey()])
+        ->fillForm(['name' => 'Siswa Lama Tanpa NIS'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($student->refresh()->name)->toBe('Siswa Lama Tanpa NIS')
+        ->and($student->nisn)->toBeNull()
+        ->and($student->origin_school)->toBeNull();
+});
+
 test('student edit form creates a new account for a student without one', function (): void {
     $student = Student::factory()->create([
         'tenant_id' => $this->tenant->id,
@@ -433,6 +472,8 @@ test('student forms show the error on the field and as a notification when the a
             'name' => 'Siswa Tanpa Role',
             'birth_date' => '2014-07-16',
             'phone' => $page === EditStudent::class ? '081995000222' : '081995000333',
+            'nisn' => '0098765321',
+            'origin_school' => 'SD Negeri 1 Sampang',
             'account_mode' => 'create',
             'account_email' => 'tanpa.role@example.com',
         ])
