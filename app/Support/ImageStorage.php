@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use RuntimeException;
 
 final class ImageStorage
@@ -24,6 +25,19 @@ final class ImageStorage
     public static function uploadHelperText(): string
     {
         return 'Ukuran maksimal ' . number_format(self::MAX_SIZE_KB / 1024, 0) . ' MB. Format yang didukung: JPG, JPEG, PNG, GIF, WEBP.';
+    }
+
+    /**
+     * Whether an upload field may show image previews. FilePond previews a saved image by fetching it
+     * from the media domain, which sends no CORS headers, so the field would hang on "loading". Files
+     * picked in this form are still in the browser and preview fine.
+     */
+    public static function holdsOnlyNewUploads(mixed $state): bool
+    {
+        $files = is_array($state) ? array_values($state) : [$state];
+
+        return $files !== []
+            && collect($files)->every(fn (mixed $file): bool => $file instanceof TemporaryUploadedFile);
     }
 
     public static function isImage(UploadedFile $file): bool

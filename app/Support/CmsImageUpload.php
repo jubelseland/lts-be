@@ -20,7 +20,7 @@ final class CmsImageUpload
     ): SpatieMediaLibraryFileUpload {
         $upload
             ->image()
-            ->previewable(static fn (SpatieMediaLibraryFileUpload $component): bool => self::containsOnlyTemporaryUploads($component->getState()))
+            ->previewable(static fn (SpatieMediaLibraryFileUpload $component): bool => ImageStorage::holdsOnlyNewUploads($component->getState()))
             ->imageEditor()
             ->disk(CmsMediaPolicy::STORAGE_DISK)
             ->visibility('public')
@@ -100,13 +100,5 @@ final class CmsImageUpload
                 $component->rawState($uploadedMedia);
                 $component->deleteAbandonedFiles();
             });
-    }
-
-    private static function containsOnlyTemporaryUploads(mixed $state): bool
-    {
-        $files = is_array($state) ? array_values($state) : [$state];
-
-        return $files !== []
-            && collect($files)->every(fn (mixed $file): bool => $file instanceof TemporaryUploadedFile);
     }
 }

@@ -780,7 +780,7 @@ class MarketplaceProductResource extends TenantResource
             ->appendFiles()
             ->reorderable()
             ->openable()
-            ->previewable()
+            ->previewable(fn (FileUpload $component): bool => ImageStorage::holdsOnlyNewUploads($component->getState()))
             ->disk('s3')
             ->visibility('public')
             ->maxSize(ImageStorage::MAX_SIZE_KB)

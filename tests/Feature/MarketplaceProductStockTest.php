@@ -19,6 +19,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Components\Section;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -493,8 +494,30 @@ test('edit form fills translated product fields and existing image gallery', fun
 
     expect($imageField)
         ->toBeInstanceOf(FileUpload::class)
-        ->and($imageField->isPreviewable())->toBeTrue()
+        ->and($imageField->isPreviewable())->toBeFalse()
         ->and($imageField->isMultiple())->toBeTrue();
+});
+
+test('the product gallery previews only photos picked in the form, since saved photos cannot be fetched from the media domain', function (): void {
+    Storage::fake('s3');
+    Storage::fake('tmp-for-tests');
+    Filament::setCurrentPanel(Filament::getPanel('ssb'));
+    $product = MarketplaceProduct::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'image_paths' => ['marketplace-products/existing.webp'],
+    ]);
+
+    $gallery = Livewire::actingAs($this->admin)
+        ->test(EditMarketplaceProduct::class, ['record' => $product->id])
+        ->instance()->form->getComponentByStatePath('image_paths');
+
+    $gallery->state(['baru' => TemporaryUploadedFile::createFromLivewire('baru.jpg')]);
+    $previewsNewPhotos = $gallery->isPreviewable();
+
+    $gallery->state(['lama' => 'marketplace-products/existing.webp', 'baru' => TemporaryUploadedFile::createFromLivewire('tambahan.jpg')]);
+
+    expect($previewsNewPhotos)->toBeTrue()
+        ->and($gallery->isPreviewable())->toBeFalse();
 });
 
 test('replacing product and variant images deletes the old s3 files', function (): void {
