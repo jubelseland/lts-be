@@ -67,7 +67,7 @@ class ManageStudents extends ManageTenantRecords
                     ['label' => 'Alamat', 'key' => 'address'],
                     ['label' => 'No. telepon', 'key' => 'phone'],
                     ['label' => 'NIK', 'key' => 'nik', 'mono' => true],
-                    ['label' => 'NISN', 'key' => 'nisn', 'mono' => true],
+                    ['label' => 'NIS/NISN', 'key' => 'nisn', 'mono' => true],
                     ['label' => 'Tanggal bergabung', 'key' => 'join_date'],
                     ['label' => 'Email akun', 'key' => 'email'],
                     ['label' => 'Password awal', 'key' => 'password', 'mono' => true],

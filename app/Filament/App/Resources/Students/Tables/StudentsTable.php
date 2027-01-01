@@ -76,7 +76,7 @@ class StudentsTable
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('nisn')
-                    ->label('NISN')
+                    ->label('NIS/NISN')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('nik')

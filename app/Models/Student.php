@@ -20,11 +20,14 @@ class Student extends Model
 
     public const NATIONALITY_WNA = 'wna';
 
+    /** NIS or NISN: digits, optionally grouped by a dot, slash or hyphen (e.g. 0098765432, 2324.10.001, 21/0123). */
+    public const NIS_NISN_PATTERN = '/^\d+(?:[.\/-]\d+)*$/';
+
     use HasFactory;
     use HasUuids;
     use SyncsPhoneRegistry;
 
-    protected $fillable = ['tenant_id', 'user_id', 'requested_squad_id', 'registration_consent_at', 'registration_consent_version', 'nik', 'nationality', 'nisn', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
+    protected $fillable = ['tenant_id', 'user_id', 'requested_squad_id', 'registration_consent_at', 'registration_consent_version', 'nik', 'nationality', 'nisn', 'origin_school', 'name', 'birth_date', 'birth_place', 'religion', 'gender', 'address', 'phone', 'photo_path', 'join_date', 'registration_status', 'registration_submitted_at', 'registration_reviewed_at', 'registration_reviewed_by', 'registration_notes', 'player_status'];
 
     protected $casts = ['birth_date' => 'date', 'join_date' => 'date', 'registration_submitted_at' => 'datetime', 'registration_reviewed_at' => 'datetime', 'registration_consent_at' => 'immutable_datetime'];
 

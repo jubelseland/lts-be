@@ -20,7 +20,7 @@ final class StudentImportGuideExport implements FromArray, WithHeadings, WithSty
             ['tempat_lahir', 'Opsional', 'Kota atau kabupaten tempat lahir siswa.'],
             ['agama', 'Opsional', 'Agama siswa.'],
             ['nik', 'Opsional', 'Nomor Induk Kependudukan.'],
-            ['nisn', 'Opsional', 'Nomor Induk Siswa Nasional.'],
+            ['nisn', 'Opsional', 'NIS atau NISN. Hanya angka, boleh dipisah titik, garis miring, atau tanda hubung.'],
             ['jenis_kelamin', 'Opsional', 'Gunakan Laki-laki atau Perempuan. Kode male/female lama tetap diterima.'],
             ['alamat', 'Opsional', 'Alamat tempat tinggal siswa.'],
             ['no_telp *', 'Wajib (*)', 'Nomor telepon siswa. Digunakan untuk kebutuhan nomor virtual account.'],

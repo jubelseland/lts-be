@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Actions\Student\CreateStudentWithAccount;
 use App\Imports\Contracts\PreviewableImport;
+use App\Models\Student;
 use App\Models\User;
 use App\Support\EmailNormalizer;
 use DateTimeImmutable;
@@ -136,6 +137,7 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
                 'nullable',
                 'string',
                 'max:32',
+                'regex:' . Student::NIS_NISN_PATTERN,
                 'distinct',
                 Rule::unique('students', 'nisn')->where(fn (QueryBuilder $query): QueryBuilder => $query->where('tenant_id', $this->actor->tenant_id)),
             ],
@@ -164,8 +166,9 @@ final class StudentImport implements PreviewableImport, SkipsEmptyRows, ToCollec
             '*.tanggal_bergabung.date_format' => 'Tanggal bergabung harus berupa tanggal Excel atau format YYYY-MM-DD.',
             '*.nik.unique' => 'NIK sudah digunakan oleh siswa lain.',
             '*.nik.distinct' => 'NIK tidak boleh sama di antara baris import.',
-            '*.nisn.unique' => 'NISN sudah digunakan oleh siswa lain.',
-            '*.nisn.distinct' => 'NISN tidak boleh sama di antara baris import.',
+            '*.nisn.regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
+            '*.nisn.unique' => 'NIS/NISN sudah digunakan oleh siswa lain.',
+            '*.nisn.distinct' => 'NIS/NISN tidak boleh sama di antara baris import.',
             '*.email_akun.email' => 'Email akun siswa harus berupa email yang valid.',
             '*.email_akun.unique' => 'Email akun siswa sudah digunakan.',
             '*.email_akun.distinct' => 'Email akun siswa tidak boleh sama di antara baris import.',

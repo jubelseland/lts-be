@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Exceptions\PhoneNumberValidationException;
+use App\Models\Student;
 use App\Services\PhoneNumberNormalizer;
 use App\Support\EmailNormalizer;
 use Closure;
@@ -30,6 +31,8 @@ class StorePublicStudentRegistrationRequest extends FormRequest
                 'after:' . now()->subYears(30)->format('Y-m-d'),
             ],
             'gender' => ['required', Rule::in(['male', 'female'])],
+            'nisn' => ['required', 'string', 'max:32', 'regex:' . Student::NIS_NISN_PATTERN],
+            'origin_school' => ['required', 'string', 'min:3', 'max:150'],
             'address' => ['nullable', 'string', 'max:2000'],
             'guardian_name' => ['required', 'string', 'min:3', 'max:150', 'regex:' . self::PERSON_NAME_PATTERN],
             'guardian_relation' => ['required', Rule::in(['father', 'mother', 'guardian', 'other'])],
@@ -70,6 +73,12 @@ class StorePublicStudentRegistrationRequest extends FormRequest
             'birth_date.after' => 'Tanggal lahir terlalu lampau. Periksa kembali tanggal lahir calon siswa.',
             'gender.required' => 'Jenis kelamin wajib dipilih.',
             'gender.in' => 'Jenis kelamin yang dipilih tidak tersedia.',
+            'nisn.required' => 'NIS/NISN wajib diisi.',
+            'nisn.max' => 'NIS/NISN maksimal 32 karakter.',
+            'nisn.regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
+            'origin_school.required' => 'Nama sekolah asal wajib diisi.',
+            'origin_school.min' => 'Nama sekolah asal minimal 3 karakter.',
+            'origin_school.max' => 'Nama sekolah asal maksimal 150 karakter.',
             'address.max' => 'Alamat maksimal 2000 karakter.',
             'guardian_name.required' => 'Nama orang tua atau wali wajib diisi.',
             'guardian_name.min' => 'Nama orang tua atau wali minimal 3 karakter.',
@@ -92,6 +101,8 @@ class StorePublicStudentRegistrationRequest extends FormRequest
             'name' => 'nama calon siswa',
             'birth_date' => 'tanggal lahir',
             'gender' => 'jenis kelamin',
+            'nisn' => 'NIS/NISN',
+            'origin_school' => 'nama sekolah asal',
             'address' => 'alamat',
             'guardian_name' => 'nama orang tua atau wali',
             'guardian_relation' => 'hubungan',
@@ -104,6 +115,8 @@ class StorePublicStudentRegistrationRequest extends FormRequest
     {
         $this->merge([
             'name' => $this->collapseWhitespace($this->input('name')),
+            'nisn' => preg_replace('/\s+/', '', (string) $this->input('nisn', '')),
+            'origin_school' => $this->collapseWhitespace($this->input('origin_school')),
             'guardian_name' => $this->collapseWhitespace($this->input('guardian_name')),
             'guardian_phone' => preg_replace('/[\s.\-()]+/', '', trim((string) $this->input('guardian_phone', ''))),
             'email' => EmailNormalizer::normalize($this->input('email')),

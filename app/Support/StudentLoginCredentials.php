@@ -38,6 +38,20 @@ final class StudentLoginCredentials
         ];
     }
 
+    /**
+     * The identifier shown as the student's login username: the NIS/NISN when filled, otherwise the account username.
+     */
+    public static function loginIdentifier(Student $student): string
+    {
+        $credentials = self::for($student);
+
+        if ($credentials === null) {
+            return '-';
+        }
+
+        return filled($student->nisn) ? (string) $student->nisn : $credentials['username'];
+    }
+
     public static function summary(Student $student): string
     {
         $credentials = self::for($student);

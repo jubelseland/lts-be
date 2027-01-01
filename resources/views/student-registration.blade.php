@@ -100,6 +100,18 @@
                                         @error('gender')<p id="gender-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
                                     </div>
 
+                                    <div>
+                                        <label for="nisn" class="mb-2 block text-sm font-bold text-slate-800">NIS/NISN <span class="text-red-600">*</span></label>
+                                        <input id="nisn" name="nisn" value="{{ old('nisn') }}" inputmode="numeric" required maxlength="32" pattern="[0-9]+([.\/\-][0-9]+)*" class="min-h-12 w-full rounded-xl border {{ $errors->has('nisn') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Contoh: 0098765432" @error('nisn') aria-invalid="true" aria-describedby="nisn-error" @else aria-describedby="nisn-hint" @enderror>
+                                        @error('nisn')<p id="nisn-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@else<p id="nisn-hint" class="mt-1.5 text-sm text-slate-500">Nomor ini dipakai siswa untuk login.</p>@enderror
+                                    </div>
+
+                                    <div>
+                                        <label for="origin_school" class="mb-2 block text-sm font-bold text-slate-800">Nama sekolah asal <span class="text-red-600">*</span></label>
+                                        <input id="origin_school" name="origin_school" value="{{ old('origin_school') }}" required minlength="3" maxlength="150" class="min-h-12 w-full rounded-xl border {{ $errors->has('origin_school') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Contoh: SDN 01 Tangerang" @error('origin_school') aria-invalid="true" aria-describedby="origin_school-error" @enderror>
+                                        @error('origin_school')<p id="origin_school-error" class="mt-1.5 text-sm text-red-700">{{ $message }}</p>@enderror
+                                    </div>
+
                                     <div class="sm:col-span-2">
                                         <label for="address" class="mb-2 block text-sm font-bold text-slate-800">Alamat domisili <span class="font-medium text-slate-500">(opsional)</span></label>
                                         <textarea id="address" name="address" rows="3" maxlength="2000" class="w-full rounded-xl border {{ $errors->has('address') ? 'border-red-500' : 'border-slate-300' }} bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#293B91] focus:ring-4 focus:ring-[#293B91]/10" placeholder="Alamat tempat tinggal siswa">{{ old('address') }}</textarea>
