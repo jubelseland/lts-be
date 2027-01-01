@@ -93,8 +93,10 @@ class SubscriptionPlanResource extends PlatformResource
                 ->schema([
                     CheckboxList::make('features')
                         ->hiddenLabel()
-                        ->options(SubscriptionFeature::class)
-                        ->descriptions(collect(SubscriptionFeature::cases())
+                        ->options(collect(SubscriptionFeature::offered())
+                            ->mapWithKeys(fn (SubscriptionFeature $feature): array => [$feature->value => $feature->getLabel()])
+                            ->all())
+                        ->descriptions(collect(SubscriptionFeature::offered())
                             ->mapWithKeys(fn (SubscriptionFeature $feature): array => [$feature->value => $feature->getDescription()])
                             ->all())
                         ->bulkToggleable()

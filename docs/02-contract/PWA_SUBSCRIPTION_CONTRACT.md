@@ -198,11 +198,13 @@ Halaman publik SSB dan formulir pendaftaran siswa di web tetap tampil.
 | `announcement` | Pengumuman | ✓ | ✓ | ✓ | Pengumuman |
 | `personnel_attendance` | Absensi personel dan izin | | ✓ | ✓ | Absensi harian official, riwayat absensi pelatih, semua izin |
 | `achievement` | Rapor dan prestasi | | ✓ | ✓ | Rapor, prestasi |
-| `advanced_finance` | Keuangan lanjutan | | ✓ | ✓ | Tidak ada |
+| `advanced_finance` | Keuangan lanjutan | | | ✓ | Tidak ada |
 | `public_content` | Konten publik | | ✓ | ✓ | Banner beranda |
 | `marketplace` | Toko merchandise | | | ✓ | Seluruh toko |
-| `tournament` | Turnamen internal | | | ✓ | Turnamen |
+| `tournament` | Turnamen internal (tidak ditawarkan lagi) | | | | `/pwa/{student,coach}/tournaments` selalu ditolak untuk SSB berlangganan |
 | `health` | Kesehatan | | | ✓ | Cedera |
+
+Turnamen internal tidak bisa dipilih di paket mana pun: SSB tidak membuat turnamen sendiri, tetapi mengikuti kompetisi LTS lewat `competition`. Jangan jadikan `tournament` sebagai menu PWA.
 
 Kolom Basic, Medium, dan Full adalah **isi awal**. Platform bisa mengubah isi paket kapan saja, jadi **tentukan menu dari `features`, bukan dari nama paket**.
 
