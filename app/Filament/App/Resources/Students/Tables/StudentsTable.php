@@ -130,8 +130,6 @@ class StudentsTable
                     ->sortable(),
             ])
             ->groups([static::ageGroup()])
-            ->defaultGroup('age')
-            ->groupingSettingsHidden()
             ->filters([
                 StudentResource::dateRangeFilter(),
                 SelectFilter::make('squad_id')

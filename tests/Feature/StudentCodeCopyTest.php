@@ -48,3 +48,17 @@ test('team code column can be copied from the teams table', function (): void {
                 && $column->getCopyMessage($squad->code) === 'Kode tim disalin';
         }, $squad);
 });
+
+test('students table lists the newest student first and keeps age grouping optional', function (): void {
+    $oldest = Student::factory()->create(['tenant_id' => $this->tenant->id, 'birth_date' => '2010-05-01', 'created_at' => now()->subDays(3)]);
+    $middle = Student::factory()->create(['tenant_id' => $this->tenant->id, 'birth_date' => '2025-05-01', 'created_at' => now()->subDays(2)]);
+    $newest = Student::factory()->create(['tenant_id' => $this->tenant->id, 'birth_date' => '2008-05-01', 'created_at' => now()->subDay()]);
+
+    $component = Livewire::test(ManageStudents::class);
+
+    expect($component->instance()->getTable()->getDefaultGroup())->toBeNull()
+        ->and($component->instance()->getTable()->getGroup('age'))->not->toBeNull()
+        ->and($component->instance()->getTable()->areGroupingSettingsHidden())->toBeFalse();
+
+    $component->assertCanSeeTableRecords([$newest, $middle, $oldest], inOrder: true);
+});
