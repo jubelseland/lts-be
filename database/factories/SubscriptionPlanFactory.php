@@ -19,7 +19,7 @@ class SubscriptionPlanFactory extends Factory
             'description' => null,
             'cycles' => [['months' => 1, 'price' => 100_000], ['months' => 12, 'price' => 1_000_000]],
             'trial_days' => 0,
-            'features' => array_column(SubscriptionFeature::cases(), 'value'),
+            'features' => array_column(SubscriptionFeature::offered(), 'value'),
             'is_active' => true,
             'is_public' => true,
             'sort_order' => 10,

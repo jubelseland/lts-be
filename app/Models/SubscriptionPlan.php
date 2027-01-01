@@ -195,10 +195,10 @@ class SubscriptionPlan extends Model
      */
     public function featureHighlights(?self $previous = null): array
     {
-        $own = array_values(array_filter(SubscriptionFeature::cases(), $this->hasFeature(...)));
+        $own = array_values(array_filter(SubscriptionFeature::offered(), $this->hasFeature(...)));
         $extras = array_values(array_filter($own, fn (SubscriptionFeature $feature): bool => ! $previous?->hasFeature($feature)));
         $held = count($own) - count($extras);
-        $includesPrevious = $held > 0 && $extras !== [] && $held === count($previous?->features ?? []);
+        $includesPrevious = $held > 0 && $extras !== [] && $held === count($previous?->featureHighlights()['features'] ?? []);
 
         return [
             'inherits' => $includesPrevious ? $previous->name : null,

@@ -8,6 +8,8 @@ use Filament\Support\Contracts\HasLabel;
 /**
  * Modules of the SSB dashboard and PWA that a subscription plan can switch on.
  * Profile, users, roles, the wallet and the plan page are always available.
+ * Plan cards and the plan checklist list them in this order, so the strongest module of each tier
+ * comes first.
  */
 enum SubscriptionFeature: string implements HasDescription, HasLabel
 {
@@ -17,13 +19,28 @@ enum SubscriptionFeature: string implements HasDescription, HasLabel
     case StudentBilling = 'student_billing';
     case Competition = 'competition';
     case Announcement = 'announcement';
-    case PersonnelAttendance = 'personnel_attendance';
     case Achievement = 'achievement';
-    case AdvancedFinance = 'advanced_finance';
     case PublicContent = 'public_content';
+    case PersonnelAttendance = 'personnel_attendance';
     case Marketplace = 'marketplace';
-    case Tournament = 'tournament';
+    case AdvancedFinance = 'advanced_finance';
     case Health = 'health';
+
+    /**
+     * Kept so existing data, routes and hidden screens still resolve, but no longer offered in a plan:
+     * SSBs join tournaments LTS runs through Competition and cannot create their own.
+     */
+    case Tournament = 'tournament';
+
+    /**
+     * Modules Platform can put in a plan and that plan cards list.
+     *
+     * @return list<self>
+     */
+    public static function offered(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $feature): bool => $feature !== self::Tournament));
+    }
 
     public function getLabel(): string
     {

@@ -529,7 +529,7 @@ class Subscription extends Page implements HasTable
             'total' => $quote->grossAmount,
             'startsOn' => $this->changeStartsOn($subscription, $plan->getKey(), $months),
             'lost' => array_values(array_filter(
-                SubscriptionFeature::cases(),
+                SubscriptionFeature::offered(),
                 fn (SubscriptionFeature $feature): bool => $current->hasFeature($feature) && ! $plan->hasFeature($feature),
             )),
         ];

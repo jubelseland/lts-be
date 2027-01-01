@@ -38,9 +38,10 @@ it('seeds the three default plans, hidden until priced', function (): void {
     expect($plans->pluck('name')->all())->toBe(['Basic', 'Medium', 'Full'])
         ->and($plans->pluck('is_public')->unique()->all())->toBe([false])
         ->and($plans->pluck('is_active')->unique()->all())->toBe([true])
-        ->and($plans[0]->features)->toHaveCount(6)
-        ->and($plans[1]->features)->toHaveCount(10)
-        ->and($plans[2]->features)->toHaveCount(13)
+        ->and($plans[0]->features)->toBe(['students', 'personnel', 'training', 'student_billing', 'competition', 'announcement'])
+        ->and($plans[1]->featureHighlights($plans[0])['features'])->toBe([SubscriptionFeature::Achievement, SubscriptionFeature::PublicContent, SubscriptionFeature::PersonnelAttendance])
+        ->and($plans[2]->featureHighlights($plans[1])['features'])->toBe([SubscriptionFeature::Marketplace, SubscriptionFeature::AdvancedFinance, SubscriptionFeature::Health])
+        ->and($plans[2]->features)->toEqualCanonicalizing(array_column(SubscriptionFeature::offered(), 'value'))
         ->and($plans->pluck('is_featured')->all())->toBe([false, true, false])
         ->and($plans->pluck('cycles')->all())->toBe([[], [], []]);
 });
@@ -179,6 +180,30 @@ it('lists only what a bigger plan adds to the one before it', function (): void 
     expect($full->featureHighlights($basic))->toBe(['inherits' => 'Paket Dasar', 'features' => [SubscriptionFeature::Marketplace]])
         ->and($basic->featureHighlights())->toBe(['inherits' => null, 'features' => [SubscriptionFeature::Students]])
         ->and($basic->featureHighlights($full))->toBe(['inherits' => null, 'features' => [SubscriptionFeature::Students]]);
+});
+
+it('does not offer internal tournaments in a plan', function (): void {
+    enableSubscriptionBilling();
+
+    manageSubscriptionPlans()
+        ->callAction(CreateAction::class, subscriptionPlanForm([
+            'features' => [SubscriptionFeature::Students->value, SubscriptionFeature::Tournament->value],
+        ]))
+        ->assertHasFormErrors(['features.1']);
+
+    expect(SubscriptionFeature::offered())->not->toContain(SubscriptionFeature::Tournament)
+        ->and(SubscriptionPlan::query()->where('name', 'Paket Khusus')->exists())->toBeFalse();
+});
+
+it('leaves internal tournaments off the plan cards of a plan that still holds them', function (): void {
+    $basic = SubscriptionPlan::factory()->make(['name' => 'Paket Dasar', 'features' => [SubscriptionFeature::Students->value]]);
+    $full = SubscriptionPlan::factory()->make(['features' => [
+        SubscriptionFeature::Students->value,
+        SubscriptionFeature::Tournament->value,
+        SubscriptionFeature::Health->value,
+    ]]);
+
+    expect($full->featureHighlights($basic))->toBe(['inherits' => 'Paket Dasar', 'features' => [SubscriptionFeature::Health]]);
 });
 
 it('keeps a single recommended plan', function (): void {
