@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\Student\CreateStudentWithAccount;
+use App\Exports\StudentExport;
+use App\Exports\StudentImportExampleSheet;
 use App\Exports\StudentImportTemplateExport;
 use App\Filament\App\Resources\Students\Pages\EditStudent;
 use App\Filament\App\Resources\Students\Pages\ManageStudents;
@@ -191,6 +193,7 @@ test('student import reports duplicate and required fields with clear messages',
                 null,
                 '3201010101010002',
                 '0098765433',
+                null,
                 'Laki-laki',
                 null,
                 null,
@@ -198,6 +201,21 @@ test('student import reports duplicate and required fields with clear messages',
                 'Diajukan',
                 'Menunggu',
                 'duplicate.student@example.com',
+            ], [
+                'Siswa Tanpa NIS',
+                '2012-01-01',
+                null,
+                null,
+                null,
+                null,
+                'SMP Negeri 2 Bangkalan',
+                'Perempuan',
+                null,
+                '081299990000',
+                null,
+                null,
+                null,
+                null,
             ]];
         }
 
@@ -230,6 +248,8 @@ test('student import reports duplicate and required fields with clear messages',
             'Tanggal lahir siswa wajib diisi.',
             'NIK sudah digunakan oleh siswa lain.',
             'NIS/NISN sudah digunakan oleh siswa lain.',
+            'Nama sekolah asal siswa wajib diisi.',
+            'NIS/NISN siswa wajib diisi.',
             'Email akun siswa sudah digunakan.',
         );
 });
@@ -527,14 +547,36 @@ test('student import template is downloadable for an administrator', function ()
             'tanggal_lahir *',
             'tempat_lahir',
             'agama',
+            'nis_nisn *',
+            'sekolah_asal *',
             'no_telp *',
             'email_akun',
         )
+        ->and($sheets[0]->headings())->not->toContain('nisn')
         ->and($sheets[0]->columnFormats())->toMatchArray([
             'B:B' => 'yyyy-mm-dd',
-            'J:J' => 'yyyy-mm-dd',
+            'E:F' => '@',
+            'K:K' => 'yyyy-mm-dd',
         ])
+        ->and($sheets[1]->headings())->toBe($sheets[0]->headings())
         ->and($sheets[1]->array())->toHaveCount(7);
+
+    $headings = $sheets[0]->headings();
+    $nisColumn = array_search('nis_nisn *', $headings, true);
+    $schoolColumn = array_search('sekolah_asal *', $headings, true);
+
+    foreach ($sheets[1]->array() as $exampleRow) {
+        expect($exampleRow)->toHaveCount(count($headings))
+            ->and($exampleRow[$nisColumn])->toMatch(Student::NIS_NISN_PATTERN)
+            ->and($exampleRow[$schoolColumn])->not->toBeEmpty();
+    }
+
+    $guide = collect($sheets[2]->array())->keyBy(0);
+
+    expect($guide->get('nis_nisn *'))->toContain('Wajib (*)')
+        ->and($guide->get('nis_nisn *')[2])->toContain('login')
+        ->and($guide->get('sekolah_asal *'))->toContain('Wajib (*)')
+        ->and($guide->has('nisn'))->toBeFalse();
 
     $import = new StudentImport($this->admin);
 
@@ -553,7 +595,8 @@ test('student import creates students and accounts from the template columns', f
                 'Jakarta',
                 'Islam',
                 '1234567890123456',
-                '1234567890',
+                '2324.10.001',
+                'SMP Negeri 1 Jakarta',
                 'Laki-laki',
                 'Jl. Stadion',
                 '08123456789',
@@ -582,6 +625,8 @@ test('student import creates students and accounts from the template columns', f
 
     expect($import->importedRows())->toBe(1)
         ->and($student->birth_place)->toBe('Jakarta')
+        ->and($student->nisn)->toBe('2324.10.001')
+        ->and($student->origin_school)->toBe('SMP Negeri 1 Jakarta')
         ->and($student->religion)->toBe('islam')
         ->and($student->phone)->toBe('+628123456789')
         ->and($student->user)->not->toBeNull()
@@ -596,6 +641,69 @@ test('student import creates students and accounts from the template columns', f
         'username' => $student->user->username,
         'password' => '150713',
     ])->assertOk();
+
+    $this->postJson('/api/v1/auth/login', [
+        'username' => '2324.10.001',
+        'password' => '150713',
+    ])->assertOk();
+});
+
+test('student import still reads the NIS/NISN from the old nisn column', function (): void {
+    $export = new class implements FromArray, WithHeadings
+    {
+        public function array(): array
+        {
+            return [['Sinta Lama', '2012-03-04', '0098765111', 'MI Al-Hikmah', '081277770001']];
+        }
+
+        public function headings(): array
+        {
+            return ['nama_lengkap *', 'tanggal_lahir *', 'nisn', 'sekolah_asal *', 'no_telp *'];
+        }
+    };
+
+    Excel::import(new StudentImport($this->admin), UploadedFile::fake()->createWithContent(
+        'old-template.xlsx',
+        Excel::raw($export, ExcelFormat::XLSX),
+    ));
+
+    expect(Student::query()->where('tenant_id', $this->tenant->id)->where('name', 'Sinta Lama')->firstOrFail())
+        ->nisn->toBe('0098765111')
+        ->origin_school->toBe('MI Al-Hikmah');
+});
+
+test('the example sheet imports as is and keeps NIK and NIS/NISN digits', function (): void {
+    $file = UploadedFile::fake()->createWithContent(
+        'example-students.xlsx',
+        Excel::raw(new StudentImportExampleSheet, ExcelFormat::XLSX),
+    );
+    $import = new StudentImport($this->admin);
+
+    Excel::import($import, $file);
+
+    $alya = Student::query()->where('tenant_id', $this->tenant->id)->where('nisn', '0098765432')->firstOrFail();
+
+    expect($import->importedRows())->toBe(7)
+        ->and($alya->nik)->toBe('3174010101120001')
+        ->and($alya->origin_school)->toBe('SMP Negeri 1 Jakarta')
+        ->and(Student::query()->where('tenant_id', $this->tenant->id)->where('nisn', '2324.10.001')->exists())->toBeTrue();
+});
+
+test('student export lists the NIS/NISN and origin school', function (): void {
+    Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'name' => 'Ekspor Sekolah',
+        'nisn' => '21/0123',
+        'origin_school' => 'SD Negeri 3 Sampang',
+    ]);
+
+    $export = new StudentExport($this->admin);
+    $headings = $export->headings();
+    $row = $export->collection()->first(fn (array $row): bool => $row[1] === 'Ekspor Sekolah');
+
+    expect($headings)->toContain('NIS/NISN', 'Sekolah asal')
+        ->and($row[array_search('NIS/NISN', $headings, true)])->toBe('21/0123')
+        ->and($row[array_search('Sekolah asal', $headings, true)])->toBe('SD Negeri 3 Sampang');
 });
 
 test('student import rejects ambiguous text dates instead of guessing the password date', function (): void {
@@ -603,7 +711,7 @@ test('student import rejects ambiguous text dates instead of guessing the passwo
     {
         public function array(): array
         {
-            return [array_merge(['Tanggal Ambigu', '15/07/2013'], array_fill(0, 11, null))];
+            return [array_merge(['Tanggal Ambigu', '15/07/2013'], array_fill(0, 12, null))];
         }
 
         public function headings(): array

@@ -76,7 +76,8 @@ function importTestStudentRow(string $name, ?string $phone, ?string $nik = null,
         'Bandung',
         'Islam',
         $nik,
-        null,
+        sprintf('%010d', crc32($name)),
+        'SMP Negeri 1 Bandung',
         'Perempuan',
         'Jl. Lapangan',
         $phone,
@@ -372,7 +373,7 @@ test('team wizard does not let one student appear twice and keeps the first vali
 });
 
 test('import kinds expose template columns without the required marker', function (): void {
-    expect(ImportKind::Student->templateKeys())->toContain('nama_lengkap', 'tanggal_lahir', 'no_telp')
+    expect(ImportKind::Student->templateKeys())->toContain('nama_lengkap', 'tanggal_lahir', 'nis_nisn', 'sekolah_asal', 'no_telp')
         ->and(ImportKind::Employee->templateKeys())->toContain('peran', 'email_akun', 'password_akun')
         ->and(ImportKind::GlobalSquadStudent->templateKeys())->toBe(['kode_tim', 'kode_siswa', 'tanggal_mulai', 'catatan']);
 });

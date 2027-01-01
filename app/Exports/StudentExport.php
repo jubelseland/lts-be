@@ -38,6 +38,7 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
                 'religion',
                 'nik',
                 'nisn',
+                'origin_school',
                 'gender',
                 'address',
                 'phone',
@@ -73,6 +74,7 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
                 StudentValueLabel::religion($student->religion),
                 $student->nik,
                 $student->nisn,
+                $student->origin_school,
                 StudentValueLabel::gender($student->gender),
                 $student->address,
                 $student->phone,
@@ -86,6 +88,6 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
 
     public function headings(): array
     {
-        return ['Kode siswa', 'Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NIS/NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
+        return ['Kode siswa', 'Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NIS/NISN', 'Sekolah asal', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
     }
 }
