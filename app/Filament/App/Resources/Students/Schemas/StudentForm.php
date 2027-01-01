@@ -96,6 +96,7 @@ class StudentForm
                                 ->label('NIS/NISN')
                                 ->trim()
                                 ->nullable()
+                                ->required(fn (string $operation): bool => $operation === 'create')
                                 ->regex(Student::NIS_NISN_PATTERN)
                                 ->maxLength(32)
                                 ->scopedUnique(
@@ -106,6 +107,7 @@ class StudentForm
                                 )
                                 ->helperText('Isi NIS dari sekolah atau NISN. Siswa dapat login memakai nomor ini.')
                                 ->validationMessages([
+                                    'required' => 'NIS/NISN wajib diisi.',
                                     'regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
                                     'max' => 'NIS/NISN maksimal 32 karakter.',
                                     'unique' => 'NIS/NISN sudah digunakan oleh siswa lain.',
@@ -114,8 +116,14 @@ class StudentForm
                                 ->label('Nama sekolah asal')
                                 ->trim()
                                 ->nullable()
+                                ->required(fn (string $operation): bool => $operation === 'create')
+                                ->minLength(3)
                                 ->maxLength(150)
-                                ->validationMessages(['max' => 'Nama sekolah asal maksimal 150 karakter.']),
+                                ->validationMessages([
+                                    'required' => 'Nama sekolah asal wajib diisi.',
+                                    'min' => 'Nama sekolah asal minimal 3 karakter.',
+                                    'max' => 'Nama sekolah asal maksimal 150 karakter.',
+                                ]),
                             Select::make('gender')
                                 ->label('Jenis kelamin')
                                 ->options([
