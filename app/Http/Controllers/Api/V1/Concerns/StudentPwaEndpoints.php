@@ -401,18 +401,13 @@ trait StudentPwaEndpoints
             'training_period_id' => ['sometimes', 'uuid'],
             'from' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date', 'after_or_equal:from'],
-            'month' => ['sometimes', 'integer', 'between:1,12', 'required_with:year'],
-            'year' => ['sometimes', 'integer', 'between:2000,2100', 'required_with:month'],
         ]);
-        $calendarMonth = isset($filters['month'], $filters['year']) && ! isset($filters['from']) && ! isset($filters['until'])
-            ? CarbonImmutable::create((int) $filters['year'], (int) $filters['month'], 1)
-            : null;
 
         return $this->success(app(AttendanceSummaryService::class)->student(
             $user,
             $student,
-            $filters['from'] ?? $calendarMonth?->toDateString(),
-            $filters['until'] ?? $calendarMonth?->endOfMonth()->toDateString(),
+            $filters['from'] ?? null,
+            $filters['until'] ?? null,
             $filters['period'] ?? null,
             $filters['training_period_id'] ?? null,
         ));
