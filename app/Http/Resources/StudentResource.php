@@ -28,6 +28,7 @@ class StudentResource extends JsonResource
             'nationality' => Student::nationalityLabel($this->nationality),
             'nationality_code' => $this->nationality,
             'nisn' => $this->nisn,
+            'origin_school' => $this->origin_school,
             'name' => $this->name,
             'birth_date' => $this->formatDate($this->birth_date),
             'birth_place' => $this->birth_place,

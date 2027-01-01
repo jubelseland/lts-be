@@ -21,7 +21,7 @@ class PublicStudentRegistrationService
     ) {}
 
     /**
-     * @param  array{name: string, birth_date: string, gender: string, address?: ?string, guardian_name: string, guardian_relation: string, guardian_phone: string, email?: ?string}  $data
+     * @param  array{name: string, birth_date: string, gender: string, nisn: string, origin_school: string, address?: ?string, guardian_name: string, guardian_relation: string, guardian_phone: string, email?: ?string}  $data
      */
     public function register(Tenant $tenant, array $data): Student
     {
@@ -53,6 +53,8 @@ class PublicStudentRegistrationService
                 'name' => trim($data['name']),
                 'birth_date' => $data['birth_date'],
                 'gender' => $data['gender'],
+                'nisn' => $data['nisn'],
+                'origin_school' => $data['origin_school'],
                 'address' => filled($data['address'] ?? null) ? trim((string) $data['address']) : null,
                 'phone' => null,
                 'registration_status' => 'submitted',
@@ -87,10 +89,21 @@ class PublicStudentRegistrationService
     }
 
     /**
-     * @param  array{name: string, birth_date: string}  $data
+     * @param  array{name: string, birth_date: string, nisn: string}  $data
      */
     private function assertNotAlreadyRegistered(Tenant $tenant, array $data): void
     {
+        $nisnTaken = Student::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('nisn', $data['nisn'])
+            ->exists();
+
+        if ($nisnTaken) {
+            throw ValidationException::withMessages([
+                'nisn' => 'NIS/NISN ini sudah terdaftar di akademi ini. Periksa kembali atau hubungi akademi.',
+            ]);
+        }
+
         $alreadyRegistered = Student::query()
             ->where('tenant_id', $tenant->getKey())
             ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['name']))])

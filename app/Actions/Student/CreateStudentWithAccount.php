@@ -51,6 +51,7 @@ final class CreateStudentWithAccount
                 'nik' => $this->nullableString($data['nik'] ?? null),
                 'nationality' => $data['nationality'] ?? Student::NATIONALITY_WNI,
                 'nisn' => $this->nullableString($data['nisn'] ?? null),
+                'origin_school' => $this->nullableString($data['origin_school'] ?? null),
                 'name' => trim((string) $data['name']),
                 'birth_date' => $data['birth_date'] ?? null,
                 'birth_place' => $this->nullableString($data['birth_place'] ?? null),
@@ -280,7 +281,7 @@ final class CreateStudentWithAccount
             ->where('nisn', $nisn)
             ->when($student !== null, fn (Builder $query): Builder => $query->where($student->getKeyName(), '!=', $student->getKey()))
             ->exists()) {
-            $errors['nisn'] = 'NISN sudah digunakan oleh siswa lain.';
+            $errors['nisn'] = 'NIS/NISN sudah digunakan oleh siswa lain.';
         }
 
         if ($errors !== []) {

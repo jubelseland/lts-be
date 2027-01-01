@@ -121,6 +121,8 @@ test('public registration closes when its configured quota is full', function ()
         'name' => 'Calon Pemain Pertama',
         'birth_date' => '2015-05-01',
         'gender' => 'male',
+        'nisn' => '0098765401',
+        'origin_school' => 'SDN 01 Tangerang',
         'guardian_name' => 'Orang Tua Pertama',
         'guardian_relation' => 'father',
         'guardian_phone' => '081234567890',
@@ -141,6 +143,8 @@ test('public registration closes when its configured quota is full', function ()
         'name' => 'Calon Pemain Kedua',
         'birth_date' => '2015-05-01',
         'gender' => 'male',
+        'nisn' => '0098765402',
+        'origin_school' => 'SDN 01 Tangerang',
         'guardian_name' => 'Orang Tua Kedua',
         'guardian_relation' => 'father',
         'guardian_phone' => '081234567891',
@@ -161,6 +165,8 @@ test('public student registration creates a pending student and inactive account
         'name' => 'Calon Pemain Development',
         'birth_date' => '2015-05-01',
         'gender' => 'male',
+        'nisn' => ' 2324.10.001 ',
+        'origin_school' => '  SDN   02 Tangerang ',
         'guardian_name' => 'Orang Tua Development',
         'guardian_relation' => 'father',
         'guardian_phone' => '081234567890',
@@ -174,6 +180,8 @@ test('public student registration creates a pending student and inactive account
     $user = User::query()->findOrFail($student->user_id);
 
     expect($student->registration_status)->toBe('submitted')
+        ->and($student->nisn)->toBe('2324.10.001')
+        ->and($student->origin_school)->toBe('SDN 02 Tangerang')
         ->and($student->player_status)->toBe('pending')
         ->and($student->phone)->toBeNull()
         ->and($student->user_id)->toBe($user->getKey())
@@ -210,6 +218,8 @@ function validStudentRegistrationPayload(array $overrides = []): array
         'name' => 'Calon Pemain Valid',
         'birth_date' => '2015-05-01',
         'gender' => 'male',
+        'nisn' => '0098765432',
+        'origin_school' => 'SDN 01 Tangerang',
         'guardian_name' => 'Orang Tua Valid',
         'guardian_relation' => 'father',
         'guardian_phone' => '081234567890',
@@ -237,6 +247,12 @@ test('student registration rejects invalid input per field with indonesian messa
     'birth date too old' => ['birth_date', '1900-01-01', 'Tanggal lahir terlalu lampau. Periksa kembali tanggal lahir calon siswa.'],
     'birth date wrong format' => ['birth_date', '01/05/2015', 'Tanggal lahir tidak valid. Pilih tanggal dari kalender.'],
     'gender unknown' => ['gender', 'other', 'Jenis kelamin yang dipilih tidak tersedia.'],
+    'nisn empty' => ['nisn', '', 'NIS/NISN wajib diisi.'],
+    'nisn with letters' => ['nisn', '00987A', 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.'],
+    'nisn trailing separator' => ['nisn', '2324.', 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.'],
+    'nisn too long' => ['nisn', str_repeat('1', 33), 'NIS/NISN maksimal 32 karakter.'],
+    'origin school empty' => ['origin_school', '', 'Nama sekolah asal wajib diisi.'],
+    'origin school too short' => ['origin_school', 'SD', 'Nama sekolah asal minimal 3 karakter.'],
     'guardian name digits' => ['guardian_name', '12345', 'Nama orang tua atau wali hanya boleh berisi huruf, spasi, titik, apostrof, dan tanda hubung.'],
     'relation unknown' => ['guardian_relation', 'uncle', 'Hubungan yang dipilih tidak tersedia.'],
     'phone empty' => ['guardian_phone', '', 'Nomor WhatsApp orang tua atau wali wajib diisi.'],
@@ -269,13 +285,36 @@ test('student registration rejects the same student registered twice but allows 
     $this->post($url, validStudentRegistrationPayload())
         ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
 
-    $this->post($url, validStudentRegistrationPayload(['name' => 'calon pemain valid']))
+    $this->post($url, validStudentRegistrationPayload(['name' => 'calon pemain valid', 'nisn' => '0098765439']))
         ->assertSessionHasErrors(['name' => 'Calon siswa dengan nama dan tanggal lahir yang sama sudah terdaftar di akademi ini.']);
 
-    $this->post($url, validStudentRegistrationPayload(['name' => 'Adik Pemain Valid', 'guardian_phone' => '081234567899']))
+    $this->post($url, validStudentRegistrationPayload(['name' => 'Adik Pemain Valid', 'guardian_phone' => '081234567899', 'nisn' => '0098765433']))
         ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
 
     expect(Student::query()->where('tenant_id', $tenant->getKey())->count())->toBe(2);
+});
+
+test('student registration rejects a NIS/NISN already used by another student of the academy', function (): void {
+    $tenant = createOpenStudentRegistrationTenant();
+    $url = route('ssb.registration.store', ['slug' => $tenant->slug]);
+
+    $this->post($url, validStudentRegistrationPayload())
+        ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
+
+    $this->post($url, validStudentRegistrationPayload(['name' => 'Adik Pemain Valid', 'guardian_phone' => '081234567899']))
+        ->assertSessionHasErrors(['nisn' => 'NIS/NISN ini sudah terdaftar di akademi ini. Periksa kembali atau hubungi akademi.']);
+
+    expect(Student::query()->where('tenant_id', $tenant->getKey())->count())->toBe(1);
+});
+
+test('student registration page asks for the NIS/NISN and origin school as required fields', function (): void {
+    $tenant = createOpenStudentRegistrationTenant();
+
+    $this->get(route('ssb.registration.create', ['slug' => $tenant->slug]))
+        ->assertOk()
+        ->assertSeeInOrder(['NIS/NISN', 'Nama sekolah asal'])
+        ->assertSee('name="nisn"', false)
+        ->assertSee('name="origin_school"', false);
 });
 
 test('student registration form keeps old input and flags invalid fields after a validation error', function (): void {
@@ -326,7 +365,7 @@ test('student registration reports a phone number already claimed by another ide
     $this->post($url, validStudentRegistrationPayload())
         ->assertRedirect(route('ssb.registration.success', ['slug' => $tenant->slug]));
 
-    $this->post($url, validStudentRegistrationPayload(['name' => 'Adik Pemain Valid']))
+    $this->post($url, validStudentRegistrationPayload(['name' => 'Adik Pemain Valid', 'nisn' => '0098765433']))
         ->assertSessionHasErrors('guardian_phone');
 
     expect(Student::query()->where('tenant_id', $tenant->getKey())->count())->toBe(1);

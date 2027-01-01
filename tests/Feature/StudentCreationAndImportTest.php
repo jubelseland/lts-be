@@ -164,7 +164,7 @@ test('student creation reports duplicate NIK and NISN on their corresponding fie
     expect($exception)->toBeInstanceOf(ValidationException::class)
         ->and($exception->errors())->toMatchArray([
             'nik' => ['NIK sudah digunakan oleh siswa lain.'],
-            'nisn' => ['NISN sudah digunakan oleh siswa lain.'],
+            'nisn' => ['NIS/NISN sudah digunakan oleh siswa lain.'],
         ]);
 });
 
@@ -229,7 +229,7 @@ test('student import reports duplicate and required fields with clear messages',
             'Nama lengkap siswa wajib diisi.',
             'Tanggal lahir siswa wajib diisi.',
             'NIK sudah digunakan oleh siswa lain.',
-            'NISN sudah digunakan oleh siswa lain.',
+            'NIS/NISN sudah digunakan oleh siswa lain.',
             'Email akun siswa sudah digunakan.',
         );
 });

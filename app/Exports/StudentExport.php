@@ -86,6 +86,6 @@ final class StudentExport extends SafeExcelValueBinder implements FromCollection
 
     public function headings(): array
     {
-        return ['Kode siswa', 'Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
+        return ['Kode siswa', 'Nama lengkap', 'Tanggal lahir', 'Tempat lahir', 'Agama', 'NIK', 'NIS/NISN', 'Jenis kelamin', 'Alamat', 'No. telepon', 'Tanggal bergabung', 'Status pendaftaran', 'Status pemain', 'Username', 'Email akun'];
     }
 }

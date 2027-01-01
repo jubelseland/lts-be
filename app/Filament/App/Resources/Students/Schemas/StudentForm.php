@@ -93,11 +93,10 @@ class StudentForm
                                     'in' => 'Kewarganegaraan tidak valid.',
                                 ]),
                             TextInput::make('nisn')
-                                ->label('NISN')
+                                ->label('NIS/NISN')
                                 ->trim()
                                 ->nullable()
-                                ->inputMode('numeric')
-                                ->regex('/^\d+$/')
+                                ->regex(Student::NIS_NISN_PATTERN)
                                 ->maxLength(32)
                                 ->scopedUnique(
                                     Student::class,
@@ -105,11 +104,18 @@ class StudentForm
                                     ignoreRecord: true,
                                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('tenant_id', auth()->user()?->tenant_id),
                                 )
+                                ->helperText('Isi NIS dari sekolah atau NISN. Siswa dapat login memakai nomor ini.')
                                 ->validationMessages([
-                                    'regex' => 'NISN hanya boleh berisi angka.',
-                                    'max' => 'NISN maksimal 32 karakter.',
-                                    'unique' => 'NISN sudah digunakan oleh siswa lain.',
+                                    'regex' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
+                                    'max' => 'NIS/NISN maksimal 32 karakter.',
+                                    'unique' => 'NIS/NISN sudah digunakan oleh siswa lain.',
                                 ]),
+                            TextInput::make('origin_school')
+                                ->label('Nama sekolah asal')
+                                ->trim()
+                                ->nullable()
+                                ->maxLength(150)
+                                ->validationMessages(['max' => 'Nama sekolah asal maksimal 150 karakter.']),
                             Select::make('gender')
                                 ->label('Jenis kelamin')
                                 ->options([
@@ -258,7 +264,7 @@ class StudentForm
                         TextEntry::make('login_username')
                             ->label('Username login')
                             ->state(fn (?Student $record): string => $record instanceof Student
-                                ? (StudentLoginCredentials::for($record)['username'] ?? '-')
+                                ? StudentLoginCredentials::loginIdentifier($record)
                                 : '-')
                             ->copyable(),
                         TextEntry::make('login_password')

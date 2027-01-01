@@ -275,7 +275,7 @@ test('student create form validates all fields and preserves leading zeros on NI
             'birth_date' => 'Tanggal lahir tidak boleh melebihi hari ini.',
             'join_date' => 'Tanggal bergabung tidak boleh sebelum tanggal lahir.',
             'nik' => 'NIK hanya boleh berisi angka.',
-            'nisn' => 'NISN hanya boleh berisi angka.',
+            'nisn' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.',
             'phone' => 'Format nomor telepon tidak valid. Masukkan nomor telepon yang benar.',
             'account_email' => 'Format email akun tidak valid.',
             'account_password' => 'Kata sandi akun minimal 6 karakter.',
@@ -295,7 +295,7 @@ test('student create form validates all fields and preserves leading zeros on NI
         ->call('create')
         ->assertHasFormErrors([
             'nik' => 'NIK sudah digunakan oleh siswa lain.',
-            'nisn' => 'NISN sudah digunakan oleh siswa lain.',
+            'nisn' => 'NIS/NISN sudah digunakan oleh siswa lain.',
             'phone' => 'Nomor telepon sudah digunakan oleh siswa lain.',
             'account_email' => 'Email akun sudah digunakan.',
         ]);
@@ -308,6 +308,7 @@ test('student create form validates all fields and preserves leading zeros on NI
             'join_date' => '2025-01-10',
             'nik' => '0074010101010001',
             'nisn' => '0012345678',
+            'origin_school' => '  SMPN 3 Tangerang  ',
             'nationality' => Student::NATIONALITY_WNI,
             'gender' => 'male',
             'religion' => 'islam',
@@ -321,7 +322,27 @@ test('student create form validates all fields and preserves leading zeros on NI
 
     expect($created->name)->toBe('Siswa Baru Valid')
         ->and($created->nik)->toBe('0074010101010001')
-        ->and($created->nisn)->toBe('0012345678');
+        ->and($created->nisn)->toBe('0012345678')
+        ->and($created->origin_school)->toBe('SMPN 3 Tangerang');
+});
+
+test('student form accepts a school NIS with separators and rejects a trailing separator', function (): void {
+    Livewire::actingAs($this->admin)
+        ->test(CreateStudent::class)
+        ->fillForm([
+            'name' => 'Siswa NIS Sekolah',
+            'birth_date' => '2012-05-20',
+            'nisn' => '2324.',
+            'phone' => '081993000333',
+            'account_mode' => 'none',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['nisn' => 'NIS/NISN hanya boleh berisi angka, boleh dipisah titik, garis miring, atau tanda hubung.'])
+        ->fillForm(['nisn' => '21/2324.10-001'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Student::query()->where('tenant_id', $this->tenant->id)->where('nisn', '21/2324.10-001')->exists())->toBeTrue();
 });
 
 test('student edit form validates duplicates and join_date against birth_date while preserving own values', function (): void {
@@ -353,7 +374,7 @@ test('student edit form validates duplicates and join_date against birth_date wh
         ->call('save')
         ->assertHasFormErrors([
             'nik' => 'NIK sudah digunakan oleh siswa lain.',
-            'nisn' => 'NISN sudah digunakan oleh siswa lain.',
+            'nisn' => 'NIS/NISN sudah digunakan oleh siswa lain.',
             'phone' => 'Nomor telepon sudah digunakan oleh siswa lain.',
             'join_date' => 'Tanggal bergabung tidak boleh sebelum tanggal lahir.',
         ]);
@@ -425,3 +446,27 @@ test('student forms show the error on the field and as a notification when the a
     'edit' => [EditStudent::class, 'save'],
     'create' => [CreateStudent::class, 'create'],
 ]);
+
+test('student edit form shows the NIS/NISN as the login username and falls back to the account username', function (): void {
+    $studentAccount = User::factory()->create(['tenant_id' => $this->tenant->id, 'username' => 'donald_tes001']);
+    $studentWithNisn = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $studentAccount->id,
+        'nisn' => '0098765499',
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $studentWithNisn->getKey()])
+        ->assertSeeInOrder(['Username login', '0098765499', 'Kata sandi awal']);
+
+    $accountWithoutNisn = User::factory()->create(['tenant_id' => $this->tenant->id, 'username' => 'tanpa_nisn001']);
+    $studentWithoutNisn = Student::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $accountWithoutNisn->id,
+        'nisn' => null,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(EditStudent::class, ['record' => $studentWithoutNisn->getKey()])
+        ->assertSeeInOrder(['Username login', 'tanpa_nisn001', 'Kata sandi awal']);
+});
