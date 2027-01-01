@@ -18,6 +18,7 @@ use App\Models\TrainingPeriod;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Support\TenantTimezone;
+use Carbon\CarbonImmutable;
 
 beforeEach(function (): void {
     $this->seed();
@@ -60,6 +61,59 @@ test('student attendance summary counts expected sessions and missing attendance
         ->assertJsonMissingPath('data.attendance_percentage_formatted')
         ->assertJsonMissingPath('data.effective_percentage_formatted')
         ->assertJsonPath('data.percentage', 50);
+});
+
+test('student attendance summary follows the month and year the calendar asks for', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-01 20:00:00', 'Asia/Jakarta'));
+    $studentUser = User::factory()->asStudent()->create(['tenant_id' => $this->tenant->id]);
+    $student = $studentUser->student;
+    $squad = Squad::factory()->create(['tenant_id' => $this->tenant->id]);
+    StudentSquadMembership::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'student_id' => $student->id,
+        'squad_id' => $squad->id,
+        'starts_at' => '2026-12-01',
+    ]);
+
+    foreach (['2026-12-01' => 'hadir', '2026-12-03' => 'sakit', '2026-12-05' => 'izin', '2027-01-01' => 'hadir'] as $date => $status) {
+        $session = TrainingSession::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'squad_id' => $squad->id,
+            'session_date' => $date,
+            'status' => TrainingSession::STATUS_COMPLETED,
+        ]);
+        StudentAttendanceEntry::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'training_session_id' => $session->id,
+            'student_id' => $student->id,
+            'recorded_by' => $studentUser->id,
+            'status' => $status,
+        ]);
+    }
+
+    $token = $studentUser->createToken('attendance-month')->plainTextToken;
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/attendance/summary?month=12&year=2026')
+        ->assertOk()
+        ->assertJsonPath('data.period.from', '2026-12-01')
+        ->assertJsonPath('data.period.until', '2026-12-31')
+        ->assertJsonPath('data.total', 3)
+        ->assertJsonPath('data.present_sessions', 1)
+        ->assertJsonPath('data.permission_sessions', 1)
+        ->assertJsonPath('data.sick_sessions', 1);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/attendance/summary?month=1&year=2027')
+        ->assertOk()
+        ->assertJsonPath('data.period.from', '2027-01-01')
+        ->assertJsonPath('data.period.until', '2027-01-01')
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.present_sessions', 1);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/pwa/student/attendance/summary?month=13&year=2026')
+        ->assertUnprocessable();
 });
 
 test('student attendance summary counts tournament sessions', function (): void {
