@@ -18,9 +18,9 @@ enum SubscriptionFeature: string implements HasDescription, HasLabel
     case Training = 'training';
     case StudentBilling = 'student_billing';
     case Competition = 'competition';
-    case Announcement = 'announcement';
-    case Achievement = 'achievement';
     case PublicContent = 'public_content';
+    case Achievement = 'achievement';
+    case Announcement = 'announcement';
     case PersonnelAttendance = 'personnel_attendance';
     case Marketplace = 'marketplace';
     case AdvancedFinance = 'advanced_finance';

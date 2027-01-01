@@ -195,11 +195,11 @@ Halaman publik SSB dan formulir pendaftaran siswa di web tetap tampil.
 | `training` | Latihan | ✓ | ✓ | ✓ | Jadwal, sesi, absensi siswa, check-in sesi pelatih |
 | `student_billing` | Tagihan siswa | ✓ | ✓ | ✓ | Tagihan, pembayaran, riwayat |
 | `competition` | Kompetisi LTS | ✓ | ✓ | ✓ | Tidak ada |
-| `announcement` | Pengumuman | ✓ | ✓ | ✓ | Pengumuman |
+| `announcement` | Pengumuman | | ✓ | ✓ | Pengumuman |
 | `personnel_attendance` | Absensi personel dan izin | | ✓ | ✓ | Absensi harian official, riwayat absensi pelatih, semua izin |
 | `achievement` | Rapor dan prestasi | | ✓ | ✓ | Rapor, prestasi |
 | `advanced_finance` | Keuangan lanjutan | | | ✓ | Tidak ada |
-| `public_content` | Konten publik | | ✓ | ✓ | Banner beranda |
+| `public_content` | Konten publik | ✓ | ✓ | ✓ | Banner beranda |
 | `marketplace` | Toko merchandise | | | ✓ | Seluruh toko |
 | `tournament` | Turnamen internal (tidak ditawarkan lagi) | | | | `/pwa/{student,coach}/tournaments` selalu ditolak untuk SSB berlangganan |
 | `health` | Kesehatan | | | ✓ | Cedera |
@@ -210,7 +210,8 @@ Kolom Basic, Medium, dan Full adalah **isi awal**. Platform bisa mengubah isi pa
 
 Yang mudah terlewat pada paket Basic:
 
-- Beranda: `GET /pwa/home/banners` ditolak. Jangan panggil bila `public_content` tidak ada, atau abaikan errornya.
+- Pengumuman: `GET /pwa/announcements` ditolak. Sembunyikan menu pengumuman bila `announcement` tidak ada. Kotak notifikasi (`/pwa/notifications`) tetap terbuka.
+- Beranda: `GET /pwa/home/banners` terbuka di Basic, tetapi tetap jangan dipanggil bila Platform mengeluarkan `public_content` dari paket.
 - Pelatih bisa check-in dan check-out **sesi** (`training`), tetapi tidak bisa melihat riwayat absensinya (`personnel_attendance`).
 - Official tidak bisa check-in harian.
 - Siswa tidak bisa mengajukan izin.
